@@ -29,7 +29,7 @@ void ARangeShooter::Select(int32 Id)
     if(Id==Caliber && Weapon->GetStaticMesh()) return;
     Caliber=Id;
     ReloadAge=-1;
-    Sight=0;
+    Sight=SightRate=0;
     const FString Model=Id==0?TEXT("Pistol"):Id==1?TEXT("P90"):TEXT("Rifle");
     auto* Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
     auto Equip=[&](UStaticMeshComponent* Component,const FString& Part)
@@ -63,8 +63,16 @@ void ARangeShooter::PoseWeapon(float Dt)
 {
     const bool Pistol=Caliber==0, Top=Caliber==1;
     const bool Aiming=Zoom && ReloadAge<0;
-    Sight=FMath::FInterpConstantTo(Sight,Aiming?1.f:0.f,Dt,Aiming?(Pistol?6.f:4.7f):6.5f);
-    const double Ads=FMath::SmoothStep(0.,1.,double(Sight));
+    // Preserve the outgoing velocity even if aim is released mid-raise.
+    const double Goal=Aiming?1.:0.;
+    const double Omega=Aiming?(Pistol?31.:26.):32.;
+    const double Error=Sight-Goal, Damp=FMath::Exp(-Omega*Dt);
+    const double C=SightRate+Omega*Error;
+    Sight=Goal+(Error+C*Dt)*Damp;
+    SightRate=(SightRate-Omega*C*Dt)*Damp;
+    if(FMath::Abs(Sight-Goal)<.0005 && FMath::Abs(SightRate)<.02){Sight=Goal;SightRate=0;}
+    const double Ads=FMath::Clamp(double(Sight),0.,1.);
+    const double Raise=4.*Ads*(1.-Ads);
     View->SetFieldOfView(FMath::Lerp(84.,Pistol?60.:55.,Ads));
     double T=0;
     if(ReloadAge>=0)
@@ -76,21 +84,31 @@ void ARangeShooter::PoseWeapon(float Dt)
     auto Ease=[T](double A,double B){return FMath::SmoothStep(A,B,T);};
     const double Lift=Ease(0,.24)*(1.-Ease(.73,1));
     const double Seat=Ease(.63,.71)*(1.-Ease(.71,.79));
-    const FVector Hip=Pistol?FVector(42,13,-16):Top?FVector(32,13,-19):FVector(40,12,-14);
-    const FVector Eye=Pistol?FVector(43,0,-7.22):Top?FVector(33,0,-12.45):FVector(43,0,-7.5);
-    const FVector Service=Pistol?FVector(37,3,-1):Top?FVector(42,3,-12):FVector(51,0,0);
-    const FVector Base=FMath::Lerp(FMath::Lerp(Hip,Eye,Ads),Service,Lift)+FVector(0,0,Seat*1.1);
-    const FRotator Cant=FRotator(Pistol?6:Top?-9:4,Pistol?-38:Top?-24:-36,Top?42:48)*Lift;
+    const FVector Hip=Pistol?FVector(51,12,-14):Top?FVector(44,14,-12.9):FVector(48,12,-12);
+    const FVector Eye=Pistol?FVector(54,0,-7.22):Top?FVector(36,0,-12.45):FVector(48,0,-7.5);
+    const FVector Service=Pistol?FVector(48,6,3):Top?FVector(48,8,-8):FVector(56,4,2);
+    const FVector Base=FMath::Lerp(FMath::Lerp(Hip,Eye,Ads),Service,Lift)+FVector(1.45*Raise,.75*Raise,Seat*.72+.66*Raise);
+    const FRotator Cant=FRotator(Pistol?-4:Top?2:-5,Pistol?-28:Top?-43:-29,Top?-51:45)*Lift+
+        FRotator(-1.65,.6,-3.1)*Raise+FRotator(-2.8,-7,-4)*(Top?(1.-Ads)*(1.-Lift):0.);
     const FQuat Rot=Recoil->WeaponOffset.GetRotation()*Cant.Quaternion();
     Weapon->SetRelativeLocationAndRotation(Base+Locomotion.WeaponOffset*(1.-Ads)+Recoil->WeaponOffset.GetLocation(),Rot);
-    const double Out=Ease(.18,.38)*(1.-Ease(.53,.71));
-    const double Away=Ease(.29,.45)*(1.-Ease(.45,.61));
+    const double Out=Ease(.215,.395)*(1.-Ease(.53,.715));
+    const double Away=Ease(.34,.46)*(1.-Ease(.48,.595));
     const FVector Extract=Pistol?FVector(-4,0,-12):Top?FVector(-5,0,8):FVector(0,0,-16);
-    Magazine->SetRelativeLocationAndRotation(Extract*Out+FVector(-6,-29,Top?42:-30)*Away,FRotator(0,-13*Away,19*Away));
-    Magazine->SetVisibility(T<.439 || T>.462);
+    // Move the spent magazine below the view, then bring up the replacement.
+    const FVector Pocket=Weapon->GetRelativeTransform().InverseTransformPosition(FVector(27,-23,-44));
+    // The replacement approaches from farther left, straightening before contact.
+    const double Fresh=Ease(.46,.48);
+    const FVector Exit=Top?FVector(-2,-13,2):FVector(-1,-4,0);
+    const FVector Retrieve=Weapon->GetRelativeTransform().InverseTransformVectorNoScale(FVector(4,-6,1.5));
+    const double Arc=4.*Away*(1.-Away);
+    Magazine->SetRelativeLocationAndRotation(FMath::Lerp(Extract*Out,Pocket,Away)+(Exit+Retrieve*Fresh)*Arc,
+        FRotator(0,(-13+Fresh*22)*Away,(19-Fresh*24)*Away));
+    Magazine->SetVisibility(T<.458 || T>.477);
     const double Rack=Ease(.72,.81)*(1.-Ease(.81,.87));
     const double Kick=1.-FMath::SmoothStep(.024,.105,double(SinceShot));
     Slide->SetRelativeLocation(FVector(-2.8*FMath::Max(Rack,Kick),0,0));
+    PoseHands(T);
     Flash->SetRelativeLocation(Weapon->GetRelativeLocation()+Rot.RotateVector(Pistol?FVector(13,0,5.7):Top?FVector(34,0,4):FVector(44,0,4)));
 }
 
@@ -99,12 +117,19 @@ void ARangeShooter::CheckWeapons(float Dt)
     if(TestTime==0){EnterBay(1);Select(TestStage-1);}
     TestTime+=Dt;
     auto Cross=[&](float At){return TestTime>=At && TestTime-Dt<At;};
+    const bool Hands=FParse::Param(FCommandLine::Get(),TEXT("HandsCheck"));
     Zoom=TestTime>.55f && TestTime<1.38f;
+    if(Hands && TestTime>.625f && TestTime<.70f) Zoom=false;
     if(Cross(1.24f)) Fire();
     if(Cross(1.52f)) StartReload();
     if(Cross(1.9f)){Fire();ensureAlways(Ammo[Caliber]==Capacity()-1);}
     PoseWeapon(Dt);
+    if(Hands && Cross(1.16f)) ensureAlways(Sight>.999f && FMath::Abs(Weapon->GetRelativeLocation().Y)<.05);
     const float End=1.52f+ReloadDuration();
+    if(FParse::Param(FCommandLine::Get(),TEXT("HandsCheck")))
+        for(int Phase:{10,21,34,45,55,64,71,82,91})
+            if(Cross(1.52f+.01f*Phase*ReloadDuration()))
+                FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Grip%d_%d.png"),Caliber,Phase),true,false);
     for(float At:{.47f,1.16f,1.52f+.28f*ReloadDuration(),End+.22f})
         if(Cross(At))
         {

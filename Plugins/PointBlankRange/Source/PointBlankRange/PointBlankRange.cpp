@@ -1,5 +1,6 @@
 #include "PointBlankRange.h"
 #include "Camera/CameraComponent.h"
+#include "Components/PoseableMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
@@ -57,6 +58,15 @@ ARangeShooter::ARangeShooter()
     SetRootComponent(CreateDefaultSubobject<USceneComponent>("Stand"));
     View=CreateDefaultSubobject<UCameraComponent>("View");
     View->SetupAttachment(RootComponent);
+    Arms=CreateDefaultSubobject<UPoseableMeshComponent>("FirstPersonArms");
+    Arms->SetupAttachment(View);
+    Arms->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Arms->SetGenerateOverlapEvents(false);
+    Arms->SetCastShadow(false);
+    Arms->SetOnlyOwnerSee(true);
+    Arms->SetForcedLOD(1);
+    Arms->SetBoundsScale(3.f);
+    Arms->AddTickPrerequisiteActor(this);
     Weapon=CreateDefaultSubobject<UStaticMeshComponent>("Weapon");
     Weapon->SetupAttachment(View);
     Weapon->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -211,7 +221,7 @@ void ARangeShooter::BuildRoom()
 void ARangeShooter::ResetTargets()
 {
     ReloadAge=-1;
-    Sight=0;
+    Sight=SightRate=0;
     Ammo[0]=15;
     Ammo[1]=Ammo[2]=30;
     PoseWeapon(0);
@@ -271,10 +281,13 @@ void ARangeShooter::BeginPlay()
     View->SetRelativeRotation(Aim);
     View->PostProcessSettings.bOverride_AutoExposureBias=true;
     View->PostProcessSettings.AutoExposureBias=-.85f;
+    View->PostProcessSettings.bOverride_MotionBlurAmount=true;
+    View->PostProcessSettings.MotionBlurAmount=.15f;
     auto* Data=NewObject<UCombatCalibers>(this);
     Data->Profiles=GetDefault<UCombatCalibers>()->Profiles;
     Recoil->Calibers=Data;
     Shot=LoadObject<USoundBase>(nullptr,TEXT("/Game/XRFramework/Audio/Fire01.Fire01"));
+    SetupHands();
     Select(1);
     int32 Start=FParse::Param(FCommandLine::Get(),TEXT("RangeCheck"))?8:1;
     FParse::Value(FCommandLine::Get(),TEXT("RangeBay="),Start);

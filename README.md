@@ -35,6 +35,18 @@ To check timing and wall contact, run the following from the project directory a
 
 1 selects the pistol, 2 the compact and 3 the wood-finished rifle. Hold right mouse to aim down the sights. R reloads a partial or empty magazine with unlimited reserve. Switching slots cancels a reload and preserves the current round count. [Preview-Weapons.cmd](Previews/Preview-Weapons.cmd) runs all three in sequence. See [source and license](ArtSource/RangeWeapons/README.md).
 
+### Arm and hand animation
+
+[PlayerHands.cpp](Plugins/PointBlankRange/Source/PointBlankRange/PlayerHands.cpp) poses the local mannequin against the final weapon transform, including recoil. The right hand keeps its firing grip while the left hand transfers from the support position to the magazine. The pistol and wood rifle load from below. The compact uses a top grip. The old and new magazines share a mesh that is reused below the camera.
+
+[WeaponView.cpp](Plugins/PointBlankRange/Source/PointBlankRange/WeaponView.cpp) controls the aim spring, weapon-specific grip transitions and magazine timing. To exercise an interrupted aim raise and log grip checks, run the following in PowerShell after building.
+
+~~~powershell
+.\Play.cmd -RangeCheck -WeaponCheck -HandsCheck -benchmark -fps=60
+~~~
+
+The test checks the middle knuckle against its target on each frame, checks that the sights settle, attempts to fire during the reload and verifies the magazine returns to its seated position. Finger clipping still needs visual review.
+
 ## Test ranges
 
 Choose a launcher in [Ranges](Ranges). Use F5 to reset the targets.

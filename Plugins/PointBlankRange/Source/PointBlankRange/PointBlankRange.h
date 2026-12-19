@@ -244,6 +244,11 @@ public:
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Weapon;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Magazine;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Slide;
+    UPROPERTY() TObjectPtr<class UPoseableMeshComponent> Arms;
+    TArray<FTransform> ArmBind;
+    void SetupHands();
+    void PoseHands(double T);
+    float SightRate=0;
     int Ammo[3]={15,30,30};
     float ReloadAge=-1, Sight=0;
     int Capacity() const {return Caliber==0?15:30;}
