@@ -45,7 +45,7 @@ To check timing and wall contact, run the following from the project directory a
 .\Play.cmd -RangeCheck -WeaponCheck -HandsCheck -benchmark -fps=60
 ~~~
 
-The test checks the middle knuckle against its target on each frame, checks that the sights settle, attempts to fire during the reload and verifies the magazine returns to its seated position. Finger clipping still needs visual review.
+[HandFits.h](Plugins/PointBlankRange/Source/PointBlankRange/HandFits.h) stores weapon-specific grip frames and joint angles. If a mesh changes, check each of its three poses in the preview. The test flags wrist bends above 45 degrees and checks the middle knuckle against its target on each frame, checks that the sights settle, attempts to fire during the reload and verifies the magazine returns to its seated position. Finger clipping still needs visual review.
 
 ## Test ranges
 

@@ -1,4 +1,5 @@
 #include "PointBlankRange.h"
+#include "HandFits.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -28,14 +29,13 @@ struct FGripPose
 {
     FVector Knuckle;
     FQuat Frame;
-    double Close;
-    static FGripPose Make(FVector P,FVector Fingers,FVector Index,double Grip)
+    static FGripPose Make(const FHandFit& Fit)
     {
-        return {P,FRotationMatrix::MakeFromXZ(Fingers,Index).ToQuat(),Grip};
+        return {Fit.Anchor,FRotationMatrix::MakeFromXZ(Fit.Forward,Fit.Up).ToQuat()};
     }
     FGripPose ToView(const FTransform& Space) const
     {
-        return {Space.TransformPosition(Knuckle),Space.GetRotation()*Frame,Close};
+        return {Space.TransformPosition(Knuckle),Space.GetRotation()*Frame};
     }
 };
 }
@@ -50,23 +50,36 @@ void ARangeShooter::PoseHands(double T)
     const FTransform Gun=Weapon->GetRelativeTransform();
     auto Ease=[T](double A,double B){return FMath::SmoothStep(A,B,T);};
     const double Reach=Ease(.025,.215)*(1.-Ease(.745,.955));
-    const double Exchange=Ease(.415,.46)*(1.-Ease(.48,.515));
-    const double Release=Ease(.0,.085)*(1.-Ease(.14,.215))+Exchange+Ease(.72,.78)*(1.-Ease(.885,.97));
+    const double Exchange=Ease(.436,.46)*(1.-Ease(.48,.50));
     const double Arc=4.*Reach*(1.-Reach);
-    const FVector X=FVector::ForwardVector,Y=FVector::RightVector,Z=FVector::UpVector;
-    const FGripPose Firing=FGripPose::Make(Pistol?FVector(-3.4,1.95,-1.85):Top?FVector(6.1,2.9,-1.8):FVector(-19.35,1.85,-1.35),
-        FVector(1,-.24,.04),FVector(.19,0,1),.98).ToView(Gun);
-    FGripPose OffHand=Pistol?FGripPose::Make({-3.2,-3.1,-2.45},{1,.18,.1},Z,.81):
-        FGripPose::Make(Top?FVector(15,1.3,-5.45):FVector(5.8,.42,.0),{.39,1,.12},{1,-.39,.12},Top?.60:.87);
-    OffHand=OffHand.ToView(Gun);
-    const FGripPose Contact=(Top?FGripPose::Make({1,1.9,8.35},{.45,1,-.14},-X,.67):
-        FGripPose::Make(Pistol?FVector(-8.1,-1.58,-8.5):FVector(-8.6,-1.62,-9.5),{.64,.09,1},{-1,0,.4},.79))
-        .ToView(Magazine->GetRelativeTransform()*Gun);
-    OffHand.Knuckle=FMath::Lerp(OffHand.Knuckle,Contact.Knuckle,Reach)+FVector(-3.,Top?-14.:-6.,Top?1.:-5.)*Arc;
-    OffHand.Frame=FQuat::Slerp(OffHand.Frame,Contact.Frame,Reach);
-    OffHand.Close=FMath::Lerp(OffHand.Close,Contact.Close,Reach)*(1.-.8*Release);
+    const auto& Main=RangeGrips::Firing[Caliber];
+    const auto& Rest=RangeGrips::Support[Caliber];
+    const auto& AmmoGrip=RangeGrips::Magazine[Caliber];
+    const FGripPose Firing=FGripPose::Make(Main).ToView(Gun);
+    FGripPose OffHand=FGripPose::Make(Rest).ToView(Gun);
+    const FGripPose Contact=FGripPose::Make(AmmoGrip).ToView(Magazine->GetRelativeTransform()*Gun);
+    // Leave the fore-end before rotating the palm and approach the
+    // replacement from the side. Both ends ease into a firm contact.
+    const double Return=Ease(.715,.745);
+    const double Wrap=FMath::SmoothStep(.05,.92,Reach);
+    const FVector Sweep=FVector(-5.,-15.,FMath::Lerp(-17.,17.,Wrap));
+    const FVector Clear=Top?Gun.TransformVectorNoScale(Sweep):Pistol?FVector(-1,-7,-6):FVector(-3,-9,-8);
+    OffHand.Knuckle=FMath::Lerp(OffHand.Knuckle,Contact.Knuckle,Reach)+
+        (Clear+Return*FVector(2,-1,1))*Arc;
+    // The compact's loading port sits above the receiver. Clear its lip
+    // before rolling the wrist over the magazine, in both directions.
+    const double Over=Top?Ease(.132,.172)*(1.-Ease(.184,.215)):0.;
+    const double Peel=Ease(.715,.765)*(1.-Ease(.78,.86));
+    const double Lift=Ease(.005,.045)*(1.-Ease(.055,.11))+Ease(.855,.899)*(1.-Ease(.916,.955));
+    const FVector Unseat=Top?FVector(0,0,6.5):FVector(0,-4.5,-2.5);
+    const FVector Detach=Pistol?FVector(0,-1.7,-.4):FVector(0,1.2,-4.);
+    OffHand.Knuckle+=Gun.TransformVectorNoScale(Peel*Unseat+Lift*Detach+FVector(0,.85*Over,5.4*Over));
+    const double Turn=Ease(.066,.189)*(1.-Ease(.782,.912));
+    OffHand.Frame=FQuat::Slerp(OffHand.Frame,Contact.Frame,Turn);
 
     const FTransform ToMesh=Arms->GetRelativeTransform().Inverse();
+    const bool Validate=TestStage && FParse::Param(FCommandLine::Get(),TEXT("HandsCheck"));
+    const bool Check=TestStage && FParse::Param(FCommandLine::Get(),TEXT("GripTrace"));
     for(int Side:{-1,1})
     {
         const bool Left=Side<0;
@@ -87,14 +100,46 @@ void ARangeShooter::PoseHands(double T)
         const double D=FMath::Clamp((End-Shoulder).Size(),FMath::Abs(A-B)+.5,A+B-1.);
         Shoulder=End-Dir*D;
         const double Along=(D*D+A*A-B*B)/(2.*D);
-        const FVector Pole=FVector::VectorPlaneProject(ToMesh.TransformVectorNoScale({-.22,Side*.63,-1}),Dir).GetSafeNormal();
-        const FVector Joint=Shoulder+Dir*Along+Pole*FMath::Sqrt(FMath::Max(0.,A*A-Along*Along));
+        // Steer the elbow toward the neutral forearm line. When the
+        // resulting bend is still excessive the shoulder follows through.
+        const FVector Neutral=Change.RotateVector((Pos(Wrist)-Pos(Elbow)).GetSafeNormal());
+        const FVector Outward=ToMesh.TransformVectorNoScale({-.22,Side*.63,-1});
+        const FVector Pole=FVector::VectorPlaneProject(Outward-Neutral*.72,Dir).GetSafeNormal();
+        FVector Joint=Shoulder+Dir*Along+Pole*FMath::Sqrt(FMath::Max(0.,A*A-Along*Along));
+        const FVector LowDir=(End-Joint).GetSafeNormal();
+        const double FlexAngle=FMath::Acos(FMath::Clamp(FVector::DotProduct(LowDir,Neutral),-1.,1.));
+        const double Relax=FMath::DegreesToRadians(33.);
+        if(FlexAngle>Relax)
+        {
+            const double Excess=FlexAngle-Relax;
+            const double Correction=Excess*FMath::SmoothStep(0.,.22,Excess)*.82;
+            const FQuat Swing=FQuat::Slerp(FQuat::Identity,FQuat::FindBetweenNormals(LowDir,Neutral),Correction/FlexAngle);
+            Joint=End-Swing.RotateVector(LowDir)*B;
+            Shoulder=Joint+(Shoulder-Joint).GetSafeNormal()*A;
+        }
         const FQuat TopQ=FQuat::FindBetweenNormals((Pos(Elbow)-Pos(Upper)).GetSafeNormal(),(Joint-Shoulder).GetSafeNormal())*ArmBind[Upper].GetRotation();
         const FQuat LowQ=FQuat::FindBetweenNormals(Change.RotateVector((Pos(Wrist)-Pos(Elbow)).GetSafeNormal()),(End-Joint).GetSafeNormal())*Change*ArmBind[Elbow].GetRotation();
         const FTransform TopPose(TopQ,Shoulder),LowPose(LowQ,Joint),HandPose(Change*ArmBind[Wrist].GetRotation(),End,FVector(GloveScale));
         Local[Upper]=TopPose.GetRelativeTransform(ArmBind[Skeleton.GetParentIndex(Upper)]);
         Local[Elbow]=LowPose.GetRelativeTransform(TopPose);
         Local[Wrist]=HandPose.GetRelativeTransform(LowPose);
+        if(Validate)
+            ensureAlwaysMsgf(LowQ.AngularDistance(Change*ArmBind[Elbow].GetRotation())<FMath::DegreesToRadians(45.),TEXT("Excess wrist bend at %.3f"),T);
+        // Optional offline clearance check. Positions are in cm in weapon
+        // space, including a short extension beyond each distal joint.
+        FString Samples;
+        if(Check)
+        {
+            const double Flex=FMath::RadiansToDegrees(LowQ.AngularDistance(Change*ArmBind[Elbow].GetRotation()));
+            Samples=FString::Printf(TEXT("%d %d %.5f %.3f %.3f"),Caliber,Side,T,Flex,Reach);
+            auto Sample=[&](FVector V){Samples+=FString::Printf(TEXT(" %.3f %.3f %.3f"),V.X,V.Y,V.Z);};
+            Sample(Arms->GetRelativeTransform().TransformPosition(End));
+            Sample(Arms->GetRelativeTransform().TransformPosition(Joint));
+            Sample(Gun.GetLocation());
+            Sample(Gun.Rotator().Euler());
+            Sample(Magazine->GetRelativeLocation());
+            Sample(Magazine->GetRelativeRotation().Euler());
+        }
         // Curve each phalanx in the palm plane. The index rests nearer the trigger.
         int Finger=0;
         for(const TCHAR* Stem:{TEXT("index_01"),TEXT("middle_01"),TEXT("ring_01"),TEXT("pinky_01"),TEXT("thumb_01")})
@@ -104,36 +149,53 @@ void ARangeShooter::PoseHands(double T)
             const bool Thumb=Finger==4;
             const bool Trigger=!Left && Finger==0;
             const double Pull=1.-FMath::SmoothStep(.02,.13,double(SinceShot));
+            // Uncurl before the support hand travels. Index leads the return.
+            const double Lag=(Thumb?1:Finger)*.006;
+            const double Release=Left?Ease(.015+Lag,.067+Lag)*(1.-Ease(.128+Lag,.196+Lag))+
+                Exchange*.17+Ease(.739+Lag,.789+Lag)*(1.-Ease(.87+Lag,.95+Lag)):0.;
+            const double* From=Left?Rest.Finger[Finger]:Main.Finger[Finger];
+            const double* To=Left?AmmoGrip.Finger[Finger]:From;
+            FVector JointPos=End+Change.RotateVector(Pos(Start)-Pos(Wrist))*GloveScale;
             FQuat ParentChange=Change;
             for(int Link=0;Link<3;++Link)
             {
                 const int I=Start+Link;
                 if(!Local.IsValidIndex(I) || (Link && Skeleton.GetParentIndex(I)!=I-1)) break;
                 const FVector Natural=Link<2?Pos(I+1)-Pos(I):Pos(I)-Pos(I-1);
-                const double Curl=Link==0?65.:Link==1?128.:170.;
-                const double Bend=Trigger?(Link==0?6.:Link==1?53.:106.)+Pull*11.:Curl*Goal.Close;
+                const int J=Link*2;
+                const double Open=Thumb?(Top?69.:25.):10.+Link*12.;
+                const double Bend=FMath::Lerp(FMath::Lerp(From[J],To[J],Turn),Open,Release)+
+                    (Trigger?Pull*(Link?6.:1.5):0.);
+                const double Pitch=FMath::Lerp(FMath::Lerp(From[J+1],To[J+1],Turn),Thumb?(Top?65.:36.):0.,Release);
                 const double Angle=FMath::DegreesToRadians(Bend);
-                FVector Target(FMath::Cos(Angle),-Side*FMath::Sin(Angle),Trigger?.04:-.04);
-                if(Thumb)
-                {
-                    const FVector Base(.36,-Side*.94,.04),Tip(1.,Side*.08,-.16);
-                    Target=FMath::Lerp(FVector(.72,-Side*.48,.4),Link?Tip:Base,Goal.Close);
-                    if(Left && !Pistol)
-                        Target=FMath::Lerp(Target,Link?FVector(.48,-.08,.98):FVector(.58,.68,.5),1.-Reach);
-                }
+                const double Elevation=FMath::DegreesToRadians(Pitch);
+                const FVector Target(FMath::Cos(Angle)*FMath::Cos(Elevation),
+                    -Side*FMath::Sin(Angle)*FMath::Cos(Elevation),FMath::Sin(Elevation));
                 // Bind fingers already have a partial curl. Align their
                 // directions in the palm frame to avoid adding it twice.
                 const FQuat Align=FQuat::FindBetweenNormals(ParentChange.RotateVector(Natural.GetSafeNormal()),
                     Goal.Frame.RotateVector(Target.GetSafeNormal()));
                 const FQuat Parent=ParentChange*ArmBind[Skeleton.GetParentIndex(I)].GetRotation();
                 ParentChange=Align*ParentChange;
+                if(Check)
+                {
+                    const FVector P=Gun.InverseTransformPosition(Arms->GetRelativeTransform().TransformPosition(JointPos));
+                    Samples+=FString::Printf(TEXT(" %.3f %.3f %.3f"),P.X,P.Y,P.Z);
+                    JointPos+=ParentChange.RotateVector(Natural.GetSafeNormal())*(Link==2?1.85:Natural.Size()*GloveScale);
+                    if(Link==2)
+                    {
+                        const FVector Tip=Gun.InverseTransformPosition(Arms->GetRelativeTransform().TransformPosition(JointPos));
+                        Samples+=FString::Printf(TEXT(" %.3f %.3f %.3f"),Tip.X,Tip.Y,Tip.Z);
+                    }
+                }
                 Local[I].SetRotation((Parent.Inverse()*ParentChange*ArmBind[I].GetRotation()).GetNormalized());
             }
             ++Finger;
         }
+        if(Check) UE_LOG(LogTemp,Display,TEXT("GripTrace %s"),*Samples);
     }
     Arms->MarkRefreshTransformDirty();
-    if(TestStage && FParse::Param(FCommandLine::Get(),TEXT("HandsCheck")))
+    if(Validate)
     {
         // Compare the final chain against the camera-space grip targets,
         // including the moving magazine from the first pull through seating.

@@ -88,7 +88,7 @@ void ARangeShooter::PoseWeapon(float Dt)
     const FVector Eye=Pistol?FVector(54,0,-7.22):Top?FVector(36,0,-12.45):FVector(48,0,-7.5);
     const FVector Service=Pistol?FVector(48,6,3):Top?FVector(48,8,-8):FVector(56,4,2);
     const FVector Base=FMath::Lerp(FMath::Lerp(Hip,Eye,Ads),Service,Lift)+FVector(1.45*Raise,.75*Raise,Seat*.72+.66*Raise);
-    const FRotator Cant=FRotator(Pistol?-4:Top?2:-5,Pistol?-28:Top?-43:-29,Top?-51:45)*Lift+
+    const FRotator Cant=FRotator(Pistol?-4:Top?2:-5,Pistol?-28:Top?-43:-29,Top?-45:33)*Lift+
         FRotator(-1.65,.6,-3.1)*Raise+FRotator(-2.8,-7,-4)*(Top?(1.-Ads)*(1.-Lift):0.);
     const FQuat Rot=Recoil->WeaponOffset.GetRotation()*Cant.Quaternion();
     Weapon->SetRelativeLocationAndRotation(Base+Locomotion.WeaponOffset*(1.-Ads)+Recoil->WeaponOffset.GetLocation(),Rot);
