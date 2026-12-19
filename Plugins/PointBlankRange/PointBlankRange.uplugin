@@ -1,0 +1,1 @@
+{"FileVersion":3,"Version":1,"VersionName":"0.1","FriendlyName":"PointBlank Range","EnabledByDefault":true,"Modules":[{"Name":"PointBlankRange","Type":"Runtime","LoadingPhase":"Default"}],"Plugins":[{"Name":"GroundedCombat","Enabled":true}]}

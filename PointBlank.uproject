@@ -1,0 +1,30 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.9",
+  "Category": "",
+  "Description": "",
+  "Plugins": [
+    {
+      "Name": "ModelingToolsEditorMode",
+      "Enabled": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
+    },
+    {
+      "Enabled": true,
+      "Name": "GroundedCombat"
+    },
+    {
+      "Enabled": true,
+      "Name": "PointBlankRange"
+    }
+  ],
+  "Modules": [
+    {
+      "Type": "Runtime",
+      "Name": "PointBlank",
+      "LoadingPhase": "Default"
+    }
+  ]
+}
