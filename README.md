@@ -19,7 +19,7 @@ Setup restores the 146 stock assets listed in TemplateAssets.txt from your insta
 
 ## First-person movement
 
-Use WASD relative to the camera. Q and E also strafe. Hold Left Shift to jog forward. Right mouse zoom takes priority and steadies the weapon. G toggles target armor. R clears momentum and resets the lane.
+Use WASD relative to the camera. Q and E also strafe. Hold Left Shift to jog forward. Right mouse zoom takes priority and steadies the weapon. G toggles target armor. R reloads after firing. F5 clears momentum and resets the lane.
 
 Try Range 07. Walk up to the low barrier, hold forward and add a strafe, then switch sides. Release the keys to feel the short braking step. Try the same sequence while zoomed.
 
@@ -31,9 +31,13 @@ To check timing and wall contact, run the following from the project directory a
 .\Play.cmd -RangeCheck -MovementCheck -benchmark -fps=60
 ~~~
 
+## First-person weapon skins
+
+1 selects the pistol, 2 the compact and 3 the wood-finished rifle. Hold right mouse to aim down the sights. R reloads a partial or empty magazine with unlimited reserve. Switching slots cancels a reload and preserves the current round count. [Preview-Weapons.cmd](Previews/Preview-Weapons.cmd) runs all three in sequence. See [source and license](ArtSource/RangeWeapons/README.md).
+
 ## Test ranges
 
-Choose a launcher in [Ranges](Ranges). Use R to reset the targets.
+Choose a launcher in [Ranges](Ranges). Use F5 to reset the targets.
 
 | Range | What to try |
 | --- | --- |

@@ -1,3 +1,4 @@
+#include "RangeMovement.h"
 #include "PointBlankRange.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"

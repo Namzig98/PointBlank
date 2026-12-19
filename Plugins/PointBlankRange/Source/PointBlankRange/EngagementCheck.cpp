@@ -35,11 +35,11 @@ void ARangeShooter::CheckEngagement(float Dt)
         if(TestStage==13 && Subject->Hiding && Subject->Relocate<.05f)
         {
             ++TestStage;
-            FCollisionQueryParams Sight(NAME_None,false,Subject);
+            FCollisionQueryParams SightQuery(NAME_None,false,Subject);
             // The range shooter owns the cover meshes, so retain those in the query.
             int Visible=0;
             for(FName Bone: TArray<FName>{"head","spine_04","pelvis","lowerarm_l","lowerarm_r","hand_l","hand_r","foot_l","foot_r"})
-                if(!GetWorld()->LineTraceTestByChannel(Eye,Subject->Body->GetSocketLocation(Bone),ECC_Visibility,Sight))
+                if(!GetWorld()->LineTraceTestByChannel(Eye,Subject->Body->GetSocketLocation(Bone),ECC_Visibility,SightQuery))
                 {
                     ++Visible;
                     UE_LOG(LogTemp,Display,TEXT("Survival exposed bone %s"),*Bone.ToString());

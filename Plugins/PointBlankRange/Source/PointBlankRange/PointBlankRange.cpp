@@ -61,6 +61,14 @@ ARangeShooter::ARangeShooter()
     Weapon->SetupAttachment(View);
     Weapon->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Weapon->CastShadow=false;
+    Magazine=CreateDefaultSubobject<UStaticMeshComponent>("Magazine");
+    Slide=CreateDefaultSubobject<UStaticMeshComponent>("Slide");
+    for(UStaticMeshComponent* Part:{Magazine.Get(),Slide.Get()})
+    {
+        Part->SetupAttachment(Weapon);
+        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Part->CastShadow=false;
+    }
     Flash=CreateDefaultSubobject<UPointLightComponent>("Pulse");
     Flash->SetupAttachment(View);
     Flash->SetRelativeLocation({85,14,-6});
@@ -200,15 +208,13 @@ void ARangeShooter::BuildRoom()
     }
 }
 
-void ARangeShooter::Select(int32 Id)
-{
-    Caliber=Id;
-    Weapon->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,Id==0?
-        TEXT("/Game/Weapons/Pistol/Meshes/SM_Pistol.SM_Pistol"):TEXT("/Game/Weapons/Rifle/Meshes/SM_Rifle.SM_Rifle")));
-}
-
 void ARangeShooter::ResetTargets()
 {
+    ReloadAge=-1;
+    Sight=0;
+    Ammo[0]=15;
+    Ammo[1]=Ammo[2]=30;
+    PoseWeapon(0);
     ClearPlan(0);
     for(ARangeDummy* Target:Targets) if(IsValid(Target)) Target->Destroy();
     Targets.Empty();
@@ -279,6 +285,11 @@ void ARangeShooter::BeginPlay()
 
 void ARangeShooter::Fire()
 {
+    if(!TestStage || FParse::Param(FCommandLine::Get(),TEXT("WeaponCheck")))
+    {
+        if(ReloadAge>=0 || !Ammo[Caliber]) return;
+        --Ammo[Caliber];
+    }
     SinceShot=0;
     ++Shots;
     Recoil->PredictShot(Caliber);

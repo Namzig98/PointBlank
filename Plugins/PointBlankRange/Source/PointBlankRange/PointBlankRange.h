@@ -242,6 +242,15 @@ public:
     virtual void Tick(float Delta) override;
     UPROPERTY() TObjectPtr<class UCameraComponent> View;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Weapon;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> Magazine;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> Slide;
+    int Ammo[3]={15,30,30};
+    float ReloadAge=-1, Sight=0;
+    int Capacity() const {return Caliber==0?15:30;}
+    float ReloadDuration() const {return Caliber==0?1.42f:Caliber==1?1.98f:1.74f;}
+    void StartReload();
+    void PoseWeapon(float Dt);
+    void CheckWeapons(float Dt);
     UPROPERTY() TObjectPtr<UProceduralRecoilComponent> Recoil;
     UPROPERTY() TObjectPtr<class UPointLightComponent> Flash;
     UPROPERTY() TObjectPtr<class USoundBase> Shot;

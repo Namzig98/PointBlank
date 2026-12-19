@@ -22,6 +22,7 @@ void ARangeShooter::Tick(float Delta)
     auto* PC=Cast<APlayerController>(GetController());
     if(!PC || !PC->IsLocalController()) return;
     SinceShot+=Delta;
+    if(TestStage && FParse::Param(FCommandLine::Get(),TEXT("WeaponCheck"))){CheckWeapons(Delta);return;}
     if(TestStage && FParse::Param(FCommandLine::Get(),TEXT("MovementCheck"))){CheckMovement(Delta);return;}
     auto Press=[PC](FKey Key){return PC->WasInputKeyJustPressed(Key);};
     if(TestStage && (FParse::Param(FCommandLine::Get(),TEXT("DragCheck")) || FParse::Param(FCommandLine::Get(),TEXT("ProneCheck")))){CheckDrag(Delta);return;}
@@ -49,7 +50,8 @@ void ARangeShooter::Tick(float Delta)
             return;
         }
     }
-    Zoom=PC->IsInputKeyDown(EKeys::RightMouseButton);
+    if(Press(EKeys::R)) StartReload();
+    Zoom=ReloadAge<0 && PC->IsInputKeyDown(EKeys::RightMouseButton);
     float DX,DY;
     PC->GetInputMouseDelta(DX,DY);
     const float Sens=Zoom?.055f:.12f;
@@ -76,7 +78,7 @@ void ARangeShooter::Tick(float Delta)
         else if(!Collapse) Collapse=true;
         else {AutoReact=true;Collapse=false;}
     }
-    if(Press(EKeys::R)){ResetMovement();SetActorLocation(FVector(0,0,163));ResetTargets();Aim=StartAim();}
+    if(Press(EKeys::F5)){ResetMovement();SetActorLocation(FVector(0,0,163));ResetTargets();Aim=StartAim();}
     if(Press(EKeys::LeftBracket)||Press(EKeys::RightBracket))
     {
         Power=FMath::Clamp(Power+(Press(EKeys::LeftBracket)?-.1f:.1f),.1f,3.f);
@@ -91,9 +93,7 @@ void ARangeShooter::Tick(float Delta)
         }
     }
     View->SetRelativeRotation(Aim+Recoil->CameraOffset);
-    View->SetFieldOfView(FMath::FInterpTo(View->FieldOfView,Zoom?49.f:84.f,Delta,14));
-    const FVector Base=Caliber==0?FVector(45,13,-14):FVector(29,16,-22);
-    Weapon->SetRelativeLocationAndRotation(Base+Locomotion.WeaponOffset+Recoil->WeaponOffset.GetLocation(),Recoil->WeaponOffset.GetRotation()*FRotator(0,-97,0).Quaternion());
+    PoseWeapon(Delta);
     if(Press(EKeys::LeftMouseButton)||(Caliber && PC->IsInputKeyDown(EKeys::LeftMouseButton) && SinceShot>(Caliber==1?.095f:.14f))) Fire();
     if(Bay==8) Coordinate(Delta);
     if(TestStage && FParse::Param(FCommandLine::Get(),TEXT("BraceCheck"))){CheckBrace(Delta);return;}
@@ -290,7 +290,15 @@ void ARangeDisplay::DrawHUD()
     DrawRect(Ink,0,H-76*K,W,76*K);
     Txt(TEXT("TAB   RANGES      Z / X   PREV / NEXT"),30*K,H-63*K,1.f,Amber);
     Txt(S->BayHint(S->Bay),364*K,H-63*K,1.f,Paper);
-    Txt(TEXT("WASD Move   Shift Jog   LMB Fire   RMB Zoom   1/2/3 Caliber   [ ] Power   G Armor   F Reaction   T Return fire   R Reset"),30*K,H-33*K,.98f,Grey);
+    Txt(TEXT("WASD Move   Shift Jog   LMB Fire   RMB Aim   R Reload   1/2/3 Weapon   [ ] Power   G Armor   F Reaction   T Duel   F5 Reset"),30*K,H-33*K,.98f,Grey);
+    if(!S->TestStage || FParse::Param(FCommandLine::Get(),TEXT("WeaponCheck")))
+    {
+        DrawRect(Ink,W-248*K,H-129*K,224*K,42*K);
+        const TCHAR* Name=S->ReloadAge>=0?TEXT("RELOADING"):!S->Ammo[S->Caliber]?TEXT("R  RELOAD"):S->Caliber==0?TEXT("PISTOL"):S->Caliber==1?TEXT("COMPACT"):TEXT("RIFLE");
+        Txt(Name,W-234*K,H-117*K,1.f,Paper);
+        Txt(FString::Printf(TEXT("%02d / %02d"),S->Ammo[S->Caliber],S->Capacity()),W-117*K,H-118*K,1.12f,Amber);
+        if(S->ReloadAge>=0) DrawRect(Amber,W-248*K,H-90*K,224*K*S->ReloadAge/S->ReloadDuration(),3*K);
+    }
     if(S->Bay<=5 && S->Targets.Num()==1 && IsValid(S->Targets[0]))
     {
         const auto* D=S->Targets[0].Get();
@@ -339,6 +347,7 @@ void ARangeDisplay::DrawHUD()
     }
     for(int I:{-1,1})
     {
+        if(S->Sight>.65f || S->ReloadAge>=0) break;
         DrawLine(X+I*4*K,Y,X+I*10*K,Y,Paper,1.6f*K);
         DrawLine(X,Y+I*4*K,X,Y+I*10*K,Paper,1.6f*K);
         if(S->LastHit && S->SinceShot<.16f)
