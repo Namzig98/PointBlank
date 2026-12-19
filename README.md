@@ -17,6 +17,20 @@ Unreal Engine 5.9 combat prototype for testing how procedural hit reactions, mot
 
 Setup restores the 146 stock assets listed in TemplateAssets.txt from your installation, leaves existing assets alone and builds PointBlankEditor. Run Setup.ps1 again after C++ changes. The project runs in standalone game mode through Unreal Editor.
 
+## First-person movement
+
+Use WASD relative to the camera. Q and E also strafe. Hold Left Shift to jog forward. Right mouse zoom takes priority and steadies the weapon. G toggles target armor. R clears momentum and resets the lane.
+
+Try Range 07. Walk up to the low barrier, hold forward and add a strafe, then switch sides. Release the keys to feel the short braking step. Try the same sequence while zoomed.
+
+The flat-floor range pawn uses a swept capsule and world-space velocity. [RangeMovement.h](Plugins/PointBlankRange/Source/PointBlankRange/RangeMovement.h) sets movement speeds, acceleration, braking and the camera and weapon offsets. [RangeMovement.cpp](Plugins/PointBlankRange/Source/PointBlankRange/RangeMovement.cpp) handles wall contact and the scripted movement check. There is no jump, terrain traversal or network prediction in this pass.
+
+To check timing and wall contact, run the following from the project directory after building. Repeat with 30 and 120 fps and inspect Saved/Logs/PointBlank.log for Movement samples and failed ensures.
+
+~~~powershell
+.\Play.cmd -RangeCheck -MovementCheck -benchmark -fps=60
+~~~
+
 ## Test ranges
 
 Choose a launcher in [Ranges](Ranges). Use R to reset the targets.

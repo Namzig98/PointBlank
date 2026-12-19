@@ -22,6 +22,7 @@ void ARangeShooter::Tick(float Delta)
     auto* PC=Cast<APlayerController>(GetController());
     if(!PC || !PC->IsLocalController()) return;
     SinceShot+=Delta;
+    if(TestStage && FParse::Param(FCommandLine::Get(),TEXT("MovementCheck"))){CheckMovement(Delta);return;}
     auto Press=[PC](FKey Key){return PC->WasInputKeyJustPressed(Key);};
     if(TestStage && (FParse::Param(FCommandLine::Get(),TEXT("DragCheck")) || FParse::Param(FCommandLine::Get(),TEXT("ProneCheck")))){CheckDrag(Delta);return;}
     if(TestStage && FParse::Param(FCommandLine::Get(),TEXT("TransferCheck"))){CheckTransfer(Delta);return;}
@@ -36,6 +37,7 @@ void ARangeShooter::Tick(float Delta)
         if(Press(EKeys::Tab))
         {
             Picker=!Picker;
+            ResetMovement();
             Flash->SetIntensity(0);
         }
         if(Press(EKeys::Z)){EnterBay(Bay==1?9:Bay-1);return;}
@@ -51,14 +53,14 @@ void ARangeShooter::Tick(float Delta)
     float DX,DY;
     PC->GetInputMouseDelta(DX,DY);
     const float Sens=Zoom?.055f:.12f;
-    Aim.Yaw=FMath::Clamp(Aim.Yaw+DX*Sens,-76.,76.);
+    Aim.Yaw=FRotator::NormalizeAxis(Aim.Yaw+DX*Sens);
     Aim.Pitch=FMath::Clamp(Aim.Pitch+DY*Sens,-32.,24.);
-    const int Strafe=int(PC->IsInputKeyDown(EKeys::E))-int(PC->IsInputKeyDown(EKeys::Q));
-    if(Strafe)
+    if(!TestStage)
     {
-        FVector Loc=GetActorLocation();
-        Loc.Y=FMath::Clamp(Loc.Y+Strafe*270.*Delta,-340.,340.);
-        SetActorLocation(Loc);
+        const int Forward=int(PC->IsInputKeyDown(EKeys::W))-int(PC->IsInputKeyDown(EKeys::S));
+        const int Right=int(PC->IsInputKeyDown(EKeys::D) || PC->IsInputKeyDown(EKeys::E))-
+            int(PC->IsInputKeyDown(EKeys::A) || PC->IsInputKeyDown(EKeys::Q));
+        MovePlayer(FVector(Forward,Right,0),PC->IsInputKeyDown(EKeys::LeftShift),Delta);
     }
     if(Press(EKeys::One)) Select(0);
     if(Press(EKeys::Two)) Select(1);
@@ -67,14 +69,14 @@ void ARangeShooter::Tick(float Delta)
     if(Bay==9 && Press(EKeys::B)){ShowBack=!ShowBack;ResetTargets();Aim=StartAim();return;}
     if((Bay==5 || Bay==8) && Press(EKeys::B)) ToggleRail();
     if(TestStage && FParse::Param(FCommandLine::Get(),TEXT("SupportCheck"))){CheckSupport(Delta);return;}
-    if(Press(EKeys::A)) Armor=!Armor;
+    if(Press(EKeys::G)) Armor=!Armor;
     if(Press(EKeys::F))
     {
         if(AutoReact){AutoReact=false;Collapse=false;}
         else if(!Collapse) Collapse=true;
         else {AutoReact=true;Collapse=false;}
     }
-    if(Press(EKeys::R)){SetActorLocation(FVector(0,0,163));ResetTargets();Aim=StartAim();}
+    if(Press(EKeys::R)){ResetMovement();SetActorLocation(FVector(0,0,163));ResetTargets();Aim=StartAim();}
     if(Press(EKeys::LeftBracket)||Press(EKeys::RightBracket))
     {
         Power=FMath::Clamp(Power+(Press(EKeys::LeftBracket)?-.1f:.1f),.1f,3.f);
@@ -91,7 +93,7 @@ void ARangeShooter::Tick(float Delta)
     View->SetRelativeRotation(Aim+Recoil->CameraOffset);
     View->SetFieldOfView(FMath::FInterpTo(View->FieldOfView,Zoom?49.f:84.f,Delta,14));
     const FVector Base=Caliber==0?FVector(45,13,-14):FVector(29,16,-22);
-    Weapon->SetRelativeLocationAndRotation(Base+Recoil->WeaponOffset.GetLocation(),Recoil->WeaponOffset.GetRotation()*FRotator(0,-97,0).Quaternion());
+    Weapon->SetRelativeLocationAndRotation(Base+Locomotion.WeaponOffset+Recoil->WeaponOffset.GetLocation(),Recoil->WeaponOffset.GetRotation()*FRotator(0,-97,0).Quaternion());
     if(Press(EKeys::LeftMouseButton)||(Caliber && PC->IsInputKeyDown(EKeys::LeftMouseButton) && SinceShot>(Caliber==1?.095f:.14f))) Fire();
     if(Bay==8) Coordinate(Delta);
     if(TestStage && FParse::Param(FCommandLine::Get(),TEXT("BraceCheck"))){CheckBrace(Delta);return;}
@@ -288,7 +290,7 @@ void ARangeDisplay::DrawHUD()
     DrawRect(Ink,0,H-76*K,W,76*K);
     Txt(TEXT("TAB   RANGES      Z / X   PREV / NEXT"),30*K,H-63*K,1.f,Amber);
     Txt(S->BayHint(S->Bay),364*K,H-63*K,1.f,Paper);
-    Txt(TEXT("LMB Fire    RMB Zoom    Q/E Strafe    1/2/3 Caliber    [ ] Power    A Armor    F Reaction    T Return fire    R Reset"),30*K,H-33*K,.98f,Grey);
+    Txt(TEXT("WASD Move   Shift Jog   LMB Fire   RMB Zoom   1/2/3 Caliber   [ ] Power   G Armor   F Reaction   T Return fire   R Reset"),30*K,H-33*K,.98f,Grey);
     if(S->Bay<=5 && S->Targets.Num()==1 && IsValid(S->Targets[0]))
     {
         const auto* D=S->Targets[0].Get();

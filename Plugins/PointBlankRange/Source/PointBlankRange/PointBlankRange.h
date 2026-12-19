@@ -7,6 +7,7 @@
 #include "Animation/AnimInstance.h"
 #include "RangeFunction.h"
 #include "ImpactSway.h"
+#include "RangeMovement.h"
 #include "PointBlankRange.generated.h"
 
 // Signed side in Manny component space, +1 left, -1 right.
@@ -253,6 +254,10 @@ public:
     int32 TestStage=0;
     bool Duel=true;
     TWeakObjectPtr<ARangeDummy> Focus;
+    FRangeMovement Locomotion;
+    void MovePlayer(FVector Input,bool Jog,float Dt);
+    void ResetMovement();
+    void CheckMovement(float Dt);
     void CheckFunction(float Delta);
     void CheckLegs(float Delta);
     void CheckRecovery(float Delta);

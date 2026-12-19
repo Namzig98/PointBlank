@@ -34,6 +34,7 @@ FRotator ARangeShooter::StartAim() const
 void ARangeShooter::EnterBay(int32 Number)
 {
     Bay=FMath::Clamp(Number,1,9);
+    ResetMovement();
     ShowBack=false;
     Picker=false;
     if(Rail.IsValid()) ToggleRail();

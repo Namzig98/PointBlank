@@ -102,6 +102,12 @@ void ARangeShooter::BuildRoom()
     };
     Block({850,0,-10},{2300,1950,20},Steel,true);
     Block({850,0,540},{2300,1950,20},Dark);
+    // Close the view behind the firing line without introducing a new
+    // candidate for the AI cover search. Movement enforces the rear limit.
+    Block({-307,0,260},{14,1950,540},Dark);
+    Block({-299,0,151},{2,1900,7},Orange);
+    for(int Y=-900;Y<=900;Y+=150)
+        Block({-298,double(Y),257},{4,6,510},Steel);
     Block({1930,0,260},{40,1950,540},Dark,true);
     for(int Side:{-1,1})
     {
