@@ -105,7 +105,7 @@ public:
     UPROPERTY(BlueprintAssignable) FImpactCue OnCollapse;
     // Supply a server trace result. Returns a damage multiplier for the health system.
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly)
-    float ApplyServerHit(const FHitResult& Result, uint8 Id, bool Armored, bool Collapse, bool Interactive);
+    float ApplyServerHit(const FHitResult& Result, uint8 Id, bool Armored, bool Collapse, bool Interactive, float ImpactScale=1.f);
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly) void Recover();
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;

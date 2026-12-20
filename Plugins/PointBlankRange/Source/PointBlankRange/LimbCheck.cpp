@@ -29,7 +29,10 @@ void ARangeShooter::CheckLimbs(float Dt)
         FHitResult H;
         H.TraceStart=View->GetComponentLocation();
         H.BoneName=Bone;
-        H.ImpactPoint=D->Body->GetSocketLocation(Bone);
+        // Bone origins are the shoulder and knee. Aim mid-segment to keep
+        // the original upper-arm and calf calibration cases meaningful.
+        const FName EndBone=Bone=="calf_l"?"foot_l":Bone=="calf_r"?"foot_r":Bone=="upperarm_l"?"lowerarm_l":"lowerarm_r";
+        H.ImpactPoint=FMath::Lerp(D->Body->GetSocketLocation(Bone),D->Body->GetSocketLocation(EndBone),.5);
         D->NoticeShot(H.TraceStart);
         D->Engaged=true;
         D->Respond(H,Id,false,false,true);

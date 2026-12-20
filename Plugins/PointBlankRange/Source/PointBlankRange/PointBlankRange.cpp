@@ -302,6 +302,7 @@ void ARangeShooter::BeginPlay()
     int32 Start=FParse::Param(FCommandLine::Get(),TEXT("RangeCheck"))?8:1;
     FParse::Value(FCommandLine::Get(),TEXT("RangeBay="),Start);
     EnterBay(Start);
+    if(FParse::Param(FCommandLine::Get(),TEXT("RangePistol"))) Select(0);
     if(FParse::Param(FCommandLine::Get(),TEXT("RangeCheck"))) TestStage=1;
     UE_LOG(LogTemp,Display,TEXT("Range ready: %d dummies, weapon %s, audio %s"),Targets.Num(),*GetNameSafe(Weapon->GetStaticMesh()),*GetNameSafe(Shot));
 }
@@ -353,6 +354,8 @@ void ARangeShooter::Fire()
     if(Target)
     {
         Target->Reaction->Calibers=Recoil->Calibers;
+        const ERangePart Part=Target->RegionAt(Hit);
+        const auto& Region=FRegionProfile::Get(Part);
         if(Target->Reaction->State==ECombatReaction::Collapsed)
         {
             LastHit=Target->HitRagdoll(Hit,Caliber,Armor,AutoReact || Collapse);
@@ -360,20 +363,22 @@ void ARangeShooter::Fire()
             {
                 Focus=Target;
                 ++Hits;
-                Result=FString::Printf(TEXT("HIT / %s"),*Hit.BoneName.ToString().ToUpper());
+                Result=FString::Printf(TEXT("%s / DOWN"),Region.Name);
             }
             return;
         }
-        LastHit=Target->Reaction->ApplyServerHit(Hit,Caliber,Armor,false,false)>0;
+        LastHit=Target->Reaction->ApplyServerHit(Hit,Caliber,Armor && Region.Protected(),false,false,Region.Kick)>0;
         if(LastHit)
         {
             ++Hits;
 
             Focus=Target;
             Target->Engaged=Duel && !Target->Motion.Drop;
-            Result=Target->Respond(Hit,Caliber,Armor,Collapse,AutoReact);
-            if(Target->Motion.Critical==ERangeCritical::None)
-                Result+=TEXT(" / ")+Hit.BoneName.ToString().ToUpper();
+            Result=Target->Respond(Hit,Caliber,Armor,Collapse,AutoReact,Part);
+            if(Target->Dead) Result+=TEXT(" / DEAD");
+            else if(Region.Critical!=ERangeCritical::None && Target->Motion.Critical==Region.Critical)
+                Result+=Region.Critical==ERangeCritical::Heart?TEXT(" / FADING"):TEXT(" / DOWN");
+            else Result+=FString::Printf(TEXT(" / %d%% INJURY"),FMath::RoundToInt(100*Target->Injuries.At(Part)));
         }
     }
     if(TestStage) UE_LOG(LogTemp,Display,TEXT("Range shot %d: %s state=%d"),Caliber,*Result,Target?int(Target->Reaction->State):-1);

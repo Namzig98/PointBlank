@@ -44,7 +44,7 @@ void UPhysicsHitReactionComponent::GetLifetimeReplicatedProps(TArray<FLifetimePr
     DOREPLIFETIME(UPhysicsHitReactionComponent,CollapseMode);
 }
 
-float UPhysicsHitReactionComponent::ApplyServerHit(const FHitResult& Result,uint8 Id,bool Armored,bool Collapse,bool Interactive)
+float UPhysicsHitReactionComponent::ApplyServerHit(const FHitResult& Result,uint8 Id,bool Armored,bool Collapse,bool Interactive,float ImpactScale)
 {
     if (!GetOwner()->HasAuthority() || CollapseMode || !Mesh || !Result.bBlockingHit ||
         Result.GetComponent()!=Mesh || !Mesh->GetBodyInstance(Result.BoneName) || Result.BoneName.IsNone()
@@ -57,7 +57,7 @@ float UPhysicsHitReactionComponent::ApplyServerHit(const FHitResult& Result,uint
     Hit.CaliberID = Id;
     Hit.Direction = Travel;
     const float Incidence = FMath::Clamp(float(-FVector::DotProduct(Travel,Result.ImpactNormal)),.2f,1.f);
-    Hit.Strength = uint8(FMath::Clamp(FMath::RoundToInt(100.f*Incidence*(Armored?ArmorStagger:1.f)),0,255));
+    Hit.Strength = uint8(FMath::Clamp(FMath::RoundToInt(100.f*Incidence*(Armored?ArmorStagger:1.f)*FMath::Clamp(ImpactScale,.1f,2.f)),0,255));
     if (Collapse)
     {
         CollapseHit = Hit;

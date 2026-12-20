@@ -17,35 +17,47 @@ void ARangeDummy::BeginPlay()
 void ARangeDummy::Fallback(FCaliberHitPayload Hit){}
 void ARangeDummy::Stumble(FCaliberHitPayload Hit){Motion.Strength=FMath::Min(1.45f,Motion.Strength+.12f);}
 
-FString ARangeDummy::Respond(const FHitResult& Hit,int32 Id,bool Armor,bool ForceDrop,bool Auto)
+FString ARangeDummy::Respond(const FHitResult& Hit,int32 Id,bool Armor,bool ForceDrop,bool Auto,ERangePart Part)
 {
-    const FString Name=Hit.BoneName.ToString();
+    using P=ERangePart;
+    if(Part==P::Count) Part=RegionAt(Hit);
+    const auto& Region=FRegionProfile::Get(Part);
     const FVector Local=Body->GetComponentTransform().InverseTransformPosition(Hit.ImpactPoint);
-    const bool PalmHit=Name.Contains("hand") || Name.StartsWith("index_") || Name.StartsWith("middle_") ||
-        Name.StartsWith("pinky_") || Name.StartsWith("ring_") || Name.StartsWith("thumb_");
-    const bool Arm=Name.Contains("arm") || PalmHit || Name.Contains("clavicle");
-    const bool Leg=Name.Contains("thigh") || Name.Contains("calf") || Name.Contains("foot");
-    const ERangeCritical Zone=CriticalAt(Hit);
+    const bool PalmHit=Part==P::HandL || Part==P::HandR;
+    const bool Arm=Region.Arm(),Leg=Region.Leg();
+    const ERangeCritical Zone=Region.Critical;
     const bool Head=Zone==ERangeCritical::Head;
     const bool Neck=Zone==ERangeCritical::Neck;
     const bool Heart=Zone==ERangeCritical::Heart;
     const bool Spine=Zone==ERangeCritical::Spine;
     const bool Special=(Auto || ForceDrop) && Zone!=ERangeCritical::None;
-    const bool Belly=!Arm && !Leg && !Head && (Name.Contains("pelvis") || Name=="spine_01" || Name=="spine_02" || (Name=="spine_03" && Local.Z<Body->GetSocketTransform("spine_04",RTS_Component).GetLocation().Z));
-    const bool Chest=!Arm && !Leg && !Head && !Belly;
-    const TCHAR* Label=Heart?TEXT("HEART"):Neck?TEXT("NECK"):Spine?TEXT("SPINE"):Head?TEXT("HEAD"):Leg?TEXT("LEG"):PalmHit?TEXT("HAND"):Arm?TEXT("ARM"):Belly?TEXT("ABDOMEN"):TEXT("CHEST");
+    const bool Belly=Region.Zone==ERangeZone::Belly,Chest=Region.Zone==ERangeZone::Chest;
+    const TCHAR* Label=Region.Name;
     if(Dead) return Label;
+    Armor=Armor && Region.Protected();
     const float Force=Id==0?.68f:Id==1?1.f:1.22f;
-    const bool Left=Name.EndsWith("_l");
+    const bool Left=(int32(Part)%2)==0;
     const int32 OldHand=Function.Hand;
     const auto* Profile=UCombatCalibers::Resolve(Reaction->Calibers,Id);
     const auto* Base=UCombatCalibers::Resolve(nullptr,Id);
     const float Power=Profile && Base && Base->Impulse>0?Profile->Impulse/Base->Impulse:1.f;
+    const FVector Ray=(Hit.ImpactPoint-Hit.TraceStart).GetSafeNormal();
+    const float Contact=Hit.ImpactNormal.IsNearlyZero()?1.f:.72f+.28f*FMath::Clamp(float(-Ray.Dot(Hit.ImpactNormal)),0.f,1.f);
+    const float Energy=Power*Contact;
+    const float Loss=Injuries.Record(Part,Function.CaliberLoss(Id)*Energy*(Armor?.45f:1.f));
+    const float Damage=Force*Energy*Region.Kick;
+    ImpactJoint(Hit,Region,Force*Energy*(Armor?.55f:1.f));
     bool LostSupport=false;
-    if(Arm || Leg)
-        LostSupport=Function.Damaged(Arm,Left,Id,Power*(PalmHit?1.36f:1.f));
-    else Load+=(Head?3.f:Belly?.81f:1.04f)*Force*(Armor && !Head?.45f:1.f);
-    if(Arm && Name.Contains("upperarm"))
+    if(Arm || Leg) LostSupport=Function.Damaged(Arm,Left,Loss);
+    else Load+=Loss*Force*(Head?3.f:1.f)/FMath::Max(.01f,Function.CaliberLoss(Id));
+    if(Part==P::Pelvis)
+    {
+        // A pelvic injury compromises support on both sides.
+        Function.LeftLeg=FMath::Max(0.f,Function.LeftLeg-Loss*(Local.X>=0?.78f:.36f));
+        Function.RightLeg=FMath::Max(0.f,Function.RightLeg-Loss*(Local.X<0?.78f:.36f));
+        LostSupport=FMath::Max(Function.LeftLeg,Function.RightLeg)<.32f;
+    }
+    if(Part==P::UpperArmL || Part==P::UpperArmR || Part==P::ShoulderL || Part==P::ShoulderR)
     {
         (Left?WeakLeft:WeakRight)=true;
         const int32 SideHit=Left?1:-1;
@@ -118,6 +130,10 @@ FString ARangeDummy::Respond(const FHitResult& Hit,int32 Id,bool Armor,bool Forc
                 S.Linear-=GetActorForwardVector()*85.;
         }
         ReleaseFall();
+        // Immediate critical falls replace flinch velocities at handoff.
+        // Carry a bounded contact impulse into the newly dynamic body.
+        if(Profile && Body->IsSimulatingPhysics(Hit.BoneName))
+            Body->AddImpulseAtLocation(Ray*FMath::Min(380.,Profile->Impulse*Region.Kick*Contact*(Armor?.19:.38)),Hit.ImpactPoint,Hit.BoneName);
         SinceImpact=0;
         return Label;
     }
@@ -125,12 +141,11 @@ FString ARangeDummy::Respond(const FHitResult& Hit,int32 Id,bool Armor,bool Forc
         Travel.Size2D()>110. && !Stance.Knee && !Stance.Grounded;
     const FVector Velocity=Running?MeshFrame.InverseTransformVectorNoScale(Travel):FVector(LateralSpeed,RunSpeed,0);
     const bool Loaded=Leg && PlantedSide==(Left?1:-1);
-    const float Damage=Force*Power;
     const float Remaining=Left?Function.LeftLeg:Function.RightLeg;
     const bool Trip=Running && Leg && (Remaining<.5f || (Loaded && Remaining<Function.StepBelow && Travel.Size2D()>180.));
     const double Side=(Arm || Leg)?(Left?1.:-1.):(Local.X>=0?1.:-1.);
     if(Motion.Time<0) Motion.Sway=FImpactSway();
-    Motion.Sway.Add(Incoming,Local,Velocity,Side,Force*Power*(Armor && Chest?.74:1.),
+    Motion.Sway.Add(Incoming,Local,Velocity,Side,Damage*(Armor?.74:1.),
         Arm,Leg,Belly,Head,Stance.Knee || Stance.Grounded);
     // Score torso contacts independently of limb hits and missed rounds.
     // Keep the original animation clock so another round never delays a fall.
@@ -176,6 +191,7 @@ FString ARangeDummy::Respond(const FHitResult& Hit,int32 Id,bool Armor,bool Forc
     const bool FromKnee=Stance.Knee && (Stance.Lower>.1f || Stance.DragWeight>0);
     // Delay a forced recovery kneel until the runner has braked.
     if(Leg && !Stance.Grounded && !(Running && (ForceDrop || Trip))) LegImpact(Left);
+    if(Part==P::Pelvis && !Stance.Grounded) LegImpact(Local.X>=0);
     if(LostSupport && !Stance.Grounded && !ForceDrop)
     {
         if(FromKnee)
@@ -242,11 +258,11 @@ FString ARangeDummy::Respond(const FHitResult& Hit,int32 Id,bool Armor,bool Forc
     TravelDistance=TravelYaw=0;
     FallSamples.Reset();
     Motion.Time=0;
-    Motion.Zone=Head?ERangeZone::Head:Arm?ERangeZone::Arm:Leg?ERangeZone::Leg:Belly?ERangeZone::Belly:ERangeZone::Chest;
+    Motion.Zone=Region.Zone;
     Motion.Side=(Arm||Leg)?(Left?1:-1):(Local.X>=0?1:-1);
     Motion.CatchOffset=FVector::ZeroVector;
     Motion.Twist=FMath::FRandRange(.84f,1.16f);
-    Motion.Strength=Force;
+    Motion.Strength=FMath::Clamp(Damage,.18f,1.5f);
     Motion.Bone=Hit.BoneName;
     Motion.LocalContact=Body->GetSocketTransform(Hit.BoneName).InverseTransformPosition(Hit.ImpactPoint);
     Motion.Drop=Fatal;
@@ -279,9 +295,18 @@ void ARangeDummy::Tick(float Delta)
             BlendFall(Delta);
             if(Motion.Critical==ERangeCritical::Neck) HoldNeck(Delta);
         }
+        // Once the fall handoff is complete, Chaos owns the corpse.
+        // Keep the mesh and its collision live but stop AI and animation work.
+        if(Dead && FallAge>=.85f)
+        {
+            Body->bPauseAnims=true;
+            ScheduleRestCheck();
+            SetActorTickEnabled(false);
+        }
         return;
     }
     TorsoGap+=Delta;
+    Injuries.Advance(Delta);
     Catching=false;
     // Track active bodies before an unexpected collapse, including a
     // planted sidestep, a prone pull, or a change of grip.

@@ -6,7 +6,7 @@
 #include "CombatSystem.h"
 #include "Animation/AnimInstance.h"
 #include "RangeFunction.h"
-#include "ImpactSway.h"
+#include "RangeRegions.h"
 #include "RangeMovement.h"
 #include "PointBlankRange.generated.h"
 
@@ -63,8 +63,6 @@ struct FRangeStance
     }
 };
 
-enum class ERangeCritical : uint8 { None, Head, Heart, Neck, Spine };
-enum class ERangeZone : uint8 { Chest, Belly, Arm, Leg, Head };
 struct FRangeBrace
 {
     FVector Target=FVector::ZeroVector, Normal=FVector::UpVector;
@@ -107,6 +105,9 @@ public:
     UFUNCTION() void Stumble(FCaliberHitPayload Hit);
     UPROPERTY() TObjectPtr<class UAnimSequence> Idle;
     FRangeMotion Motion;
+    FRegionInjuries Injuries;
+    ERangePart RegionAt(const FHitResult& Hit) const;
+    void ImpactJoint(const FHitResult& Hit,const FRegionProfile& Profile,double Strength);
     struct FFallSample
     {
         FTransform Last=FTransform::Identity;
@@ -114,6 +115,8 @@ public:
         bool Valid=false;
     };
     TMap<FName,FFallSample> FallSamples;
+    FTimerHandle RestCheck;
+    void ScheduleRestCheck(bool Confirm=false);
     FVector StaggerVelocity=FVector::ZeroVector, ImpactHeading=FVector::ZeroVector;
     FQuat ImpactFrame=FQuat::Identity;
     float TravelYaw=0, TravelDistance=0, FallAge=-1;
@@ -227,7 +230,7 @@ public:
     float BurstLoad=0, TorsoGap=10, CollapseIn=-1;
     int32 TorsoHits=0;
     bool HitRagdoll(const FHitResult& Hit,int32 Id,bool Armor,bool AllowCritical);
-    FString Respond(const FHitResult& Hit,int32 Id,bool Armor,bool ForceDrop,bool Auto);
+    FString Respond(const FHitResult& Hit,int32 Id,bool Armor,bool ForceDrop,bool Auto,ERangePart Part=ERangePart::Count);
     virtual void BeginPlay() override;
     virtual void Tick(float Delta) override;
 };
@@ -246,8 +249,11 @@ public:
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Slide;
     UPROPERTY() TObjectPtr<class UPoseableMeshComponent> Arms;
     TArray<FTransform> ArmBind;
+    UPROPERTY(Transient) TObjectPtr<UAnimSequence> FirstPersonReloads[3];
+    TArray<int32> ReloadArmBones;
     void SetupHands();
-    void PoseHands(double T);
+    void PoseHands(double T,const FTransform& ReloadReference);
+    void PoseProceduralHands(double T);
     float SightRate=0;
     int Ammo[3]={15,30,30};
     float ReloadAge=-1, Sight=0;
@@ -313,6 +319,7 @@ public:
     void CheckStride(float Dt);
     void CheckBuckle(float Dt);
     void CheckCritical(float Dt);
+    void CheckRegions(float Dt);
     void CheckBurst(float Dt);
     void CheckLimbs(float Dt);
     void CheckDrag(float Dt);

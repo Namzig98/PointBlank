@@ -231,7 +231,9 @@ void ARangeDummy::FollowRoute(float Dt)
     }
     if(Bay==2 && !DroppedGun && Error>24) return;
     const float Limp=Function.Limp();
-    const float SpeedLimit=(DroppedGun?345.f:300.f)*FMath::Min(Function.LeftLeg,Function.RightLeg)*(1.f-.28f*Limp);
+    const float PushOff=FMath::Max(Injuries.At(ERangePart::FootL),Injuries.At(ERangePart::FootR));
+    const float SpeedLimit=(DroppedGun?345.f:300.f)*FMath::Min(Function.LeftLeg,Function.RightLeg)*
+        (1.f-.28f*Limp)*(1.f-.22f*PushOff-.12f*Injuries.At(ERangePart::Pelvis));
     const float Brake=FMath::Sqrt(2.f*1120.f*float(Left)+(HasBend?145.f*145.f:0.f));
     TravelSpeed=FMath::FInterpConstantTo(TravelSpeed,FMath::Min(SpeedLimit,Brake),Dt,1050.f*(1.f-.67f*Limp));
     // Hesitate under load without braking the underlying route planner.

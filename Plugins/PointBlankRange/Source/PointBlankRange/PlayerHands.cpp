@@ -1,5 +1,10 @@
 #include "PointBlankRange.h"
 #include "HandFits.h"
+#include "Animation/AnimationPoseData.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/AnimAttributes.h"
+#include "BonePose.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -21,6 +26,34 @@ void ARangeShooter::SetupHands()
     const auto& Skeleton=Mesh->GetRefSkeleton();
     ArmBind=Skeleton.GetRefBonePose();
     for(int I=1;I<ArmBind.Num();++I) ArmBind[I]*=ArmBind[Skeleton.GetParentIndex(I)];
+
+    // Resolve once, never while firing or scrubbing a reload.
+    const TCHAR* Keys[]={TEXT("Pistol"),TEXT("Compact"),TEXT("Rifle")};
+    for(int Slot=0;Slot<3;++Slot)
+    {
+        FString Path;
+        if(!GConfig->GetString(TEXT("PointBlank.FirstPersonReload"),Keys[Slot],Path,GGameIni)
+            || Path.IsEmpty() || Path==TEXT("None")) continue;
+        UAnimSequence* Clip=Cast<UAnimSequence>(FSoftObjectPath(Path).TryLoad());
+        if(!Clip || !Clip->GetSkeleton() || Clip->GetSkeleton()!=Mesh->GetSkeleton()
+            || Clip->GetAdditiveAnimType()!=AAT_None || !Clip->IsValidToPlay() || Clip->GetNumberOfSampledKeys()<2)
+        {
+            UE_LOG(LogTemp,Warning,TEXT("First-person reload %s rejected %s; using procedural hands"),Keys[Slot],*Path);
+            continue;
+        }
+        FirstPersonReloads[Slot]=Clip;
+        UE_LOG(LogTemp,Display,TEXT("First-person reload %s loaded %s"),Keys[Slot],*Path);
+    }
+    if(FirstPersonReloads[0] || FirstPersonReloads[1] || FirstPersonReloads[2])
+    {
+        for(FName Root:{FName("clavicle_l"),FName("clavicle_r")})
+        {
+            const int32 Parent=Skeleton.FindBoneIndex(Root);
+            if(Parent==INDEX_NONE) continue;
+            for(int32 I=Parent;I<Skeleton.GetNum();++I)
+                if(I==Parent || Skeleton.BoneIsChildOf(I,Parent)) ReloadArmBones.Add(I);
+        }
+    }
 }
 
 namespace
@@ -40,12 +73,63 @@ struct FGripPose
 };
 }
 
-void ARangeShooter::PoseHands(double T)
+void ARangeShooter::PoseHands(double T,const FTransform& ReloadReference)
 {
     if(ArmBind.IsEmpty() || !Arms->GetSkinnedAsset()) return;
-    const auto& Skeleton=Arms->GetSkinnedAsset()->GetRefSkeleton();
     auto& Local=Arms->BoneSpaceTransforms;
     if(Local.Num()!=ArmBind.Num()) return;
+    const auto& Ref=Arms->GetSkinnedAsset()->GetRefSkeleton().GetRefBonePose();
+    // Restore even the twist and clavicle bones the procedural solver never
+    // writes. This also handles slot changes and cancelled reloads.
+    for(int32 I:ReloadArmBones) Local[I]=Ref[I];
+    const UAnimSequence* Clip=FirstPersonReloads[Caliber];
+    const FBoneContainer& Bones=Arms->RequiredBones;
+    const double Weight=Clip && !ReloadArmBones.IsEmpty() && Bones.IsValid() &&
+        Bones.GetCompactPoseNumBones()==Local.Num() ?
+        FMath::SmoothStep(0.,.12,T)*(1.-FMath::SmoothStep(.86,1.,T)) : 0.;
+    if(Weight<1.) PoseProceduralHands(T);
+    if(Weight>0.)
+    {
+        FMemMark Mark(FMemStack::Get());
+        FCompactPose Pose;
+        Pose.SetBoneContainer(&Bones);
+        FBlendedCurve Curve;
+        Curve.InitFrom(Bones);
+        UE::Anim::FStackAttributeContainer Attributes;
+        FAnimationPoseData Data(Pose,Curve,Attributes);
+        const double Seconds=T*Clip->GetPlayLength();
+        Clip->GetAnimationPose(Data,FAnimExtractContext(Seconds));
+        // Follow only the difference from the baked gun path (ADS exit,
+        // locomotion and recoil). Apply once at each branch root.
+        const FTransform Delta=ReloadReference.Inverse()*Weapon->GetRelativeTransform();
+        const auto& RefSkeleton=Arms->GetSkinnedAsset()->GetRefSkeleton();
+        for(FName Root:{FName("clavicle_l"),FName("clavicle_r")})
+        {
+            const int32 I=RefSkeleton.FindBoneIndex(Root);
+            if(I==INDEX_NONE) continue;
+            const FTransform Parent=ArmBind[RefSkeleton.GetParentIndex(I)]*Arms->GetRelativeTransform();
+            FTransform& Shoulder=Pose[FCompactPoseBoneIndex(I)];
+            Shoulder=(Shoulder*Parent*Delta).GetRelativeTransform(Parent);
+        }
+        // PoseableMesh requires every mesh bone in mesh order. Both
+        // sources are absolute parent-local poses, never additive offsets.
+        for(int32 I:ReloadArmBones)
+        {
+            const FCompactPoseBoneIndex Index(I);
+            checkSlow(Bones.MakeMeshPoseIndex(Index).GetInt()==I);
+            Local[I].BlendWith(Pose[Index],Weight);
+        }
+        if(TestStage && FParse::Param(FCommandLine::Get(),TEXT("HandsCheck")))
+            UE_LOG(LogTemp,Display,TEXT("Reload sample slot=%d phase=%.6f seconds=%.6f weight=%.6f bones=%d"),
+                Caliber,T,Seconds,Weight,ReloadArmBones.Num());
+    }
+    Arms->MarkRefreshTransformDirty();
+}
+
+void ARangeShooter::PoseProceduralHands(double T)
+{
+    const auto& Skeleton=Arms->GetSkinnedAsset()->GetRefSkeleton();
+    auto& Local=Arms->BoneSpaceTransforms;
     const bool Pistol=Caliber==0, Top=Caliber==1;
     const FTransform Gun=Weapon->GetRelativeTransform();
     auto Ease=[T](double A,double B){return FMath::SmoothStep(A,B,T);};
@@ -58,6 +142,7 @@ void ARangeShooter::PoseHands(double T)
     const FGripPose Firing=FGripPose::Make(Main).ToView(Gun);
     FGripPose OffHand=FGripPose::Make(Rest).ToView(Gun);
     const FGripPose Contact=FGripPose::Make(AmmoGrip).ToView(Magazine->GetRelativeTransform()*Gun);
+    const bool Author=Pistol && TestStage && FParse::Param(FCommandLine::Get(),TEXT("BakeFPPistol"));
     // Leave the fore-end before rotating the palm and approach the
     // replacement from the side. Both ends ease into a firm contact.
     const double Return=Ease(.715,.745);
@@ -76,6 +161,15 @@ void ARangeShooter::PoseHands(double T)
     OffHand.Knuckle+=Gun.TransformVectorNoScale(Peel*Unseat+Lift*Detach+FVector(0,.85*Over,5.4*Over));
     const double Turn=Ease(.066,.189)*(1.-Ease(.782,.912));
     OffHand.Frame=FQuat::Slerp(OffHand.Frame,Contact.Frame,Turn);
+    // Bake-only keys. Clear the grip heel in a shallow arc, square up
+    // for the pull, then roll the palm out as the fresh magazine seats.
+    const double SweepOut=Author?Ease(.025,.097)*(1.-Ease(.097,.18)):0.;
+    const double Recover=Author?Ease(.719,.794)*(1.-Ease(.794,.948)):0.;
+    if(Author)
+    {
+        OffHand.Knuckle+=FVector(1.35,-2.2,-1.1)*SweepOut+FVector(2.1,-1.6,1.35)*Recover;
+        OffHand.Frame=FRotator(7.*SweepOut-6.*Recover,-9.*SweepOut,13.*Recover-8.*SweepOut).Quaternion()*OffHand.Frame;
+    }
 
     const FTransform ToMesh=Arms->GetRelativeTransform().Inverse();
     // Open the thumb away from the well before wrapping the magazine.
@@ -105,7 +199,9 @@ void ARangeShooter::PoseHands(double T)
         // Steer the elbow toward the neutral forearm line. When the
         // resulting bend is still excessive the shoulder follows through.
         const FVector Neutral=Change.RotateVector((Pos(Wrist)-Pos(Elbow)).GetSafeNormal());
-        const FVector Outward=ToMesh.TransformVectorNoScale({-.22,Side*.63,-1});
+        const double Flare=Author && Left?.23*Ease(.04,.195)*(1.-Ease(.27,.425))+
+            .18*Ease(.5,.66)*(1.-Ease(.74,.925)):0.;
+        const FVector Outward=ToMesh.TransformVectorNoScale({-.22,Side*(.63+Flare),-1});
         const FVector Pole=FVector::VectorPlaneProject(Outward-Neutral*.72,Dir).GetSafeNormal();
         FVector Joint=Shoulder+Dir*Along+Pole*FMath::Sqrt(FMath::Max(0.,A*A-Along*Along));
         const FVector LowDir=(End-Joint).GetSafeNormal();
@@ -152,7 +248,7 @@ void ARangeShooter::PoseHands(double T)
             const bool Trigger=!Left && Finger==0;
             const double Pull=1.-FMath::SmoothStep(.02,.13,double(SinceShot));
             // Uncurl before the support hand travels. Index leads the return.
-            const double Lag=(Thumb?1:Finger)*.006;
+            const double Lag=Author?(Thumb?.003:Finger*.009):(Thumb?1:Finger)*.006;
             const double Release=!Left?0.:Top?Ease(.015+Lag,.067+Lag)*(1.-Ease(.128+Lag,.196+Lag))+
                 Exchange*.17+Ease(.739+Lag,.789+Lag)*(1.-Ease(.87+Lag,.95+Lag)):
                 Ease(.015+Lag,.075+Lag)*(1.-Ease(.17+Lag,.237+Lag))+
@@ -168,9 +264,17 @@ void ARangeShooter::PoseHands(double T)
                 const FVector Natural=Link<2?Pos(I+1)-Pos(I):Pos(I)-Pos(I-1);
                 const int J=Link*2;
                 const double Open=Thumb?(Top?69.:25.+53.*Spread):10.+Link*12.;
-                const double Bend=FMath::Lerp(FMath::Lerp(From[J],To[J],Turn),Open,Release)+
+                // Index comes off the trigger and the thumb reaches the catch.
+                const double IndexOut=Author && Trigger?Ease(.077,.172)*(1.-Ease(.787,.882)):0.;
+                const double Catch=Author && Thumb && !Left?Ease(.035,.096)*(1.-Ease(.11,.195)):0.;
+                // Withdraw the fingertip through the guard before extending it.
+                const double Withdraw=4.*IndexOut*(1.-IndexOut);
+                const double Bend=FMath::Lerp(FMath::Lerp(From[J],To[J],Turn),Open,Release)-
+                    IndexOut*(Link==0?23.:Link==1?44.49:76.)-Catch*5.+
+                    Withdraw*(Link==0?-30.2:Link==1?6.2:26.8)+
                     (Trigger?Pull*(Link?6.:1.5):0.);
-                const double Pitch=FMath::Lerp(FMath::Lerp(From[J+1],To[J+1],Turn),Thumb?(Top?65.:36.-48.*Spread):0.,Release);
+                const double Pitch=FMath::Lerp(FMath::Lerp(From[J+1],To[J+1],Turn),Thumb?(Top?65.:36.-48.*Spread):0.,Release)+
+                    IndexOut*5.+Catch*7.-Withdraw*(Link==0?2.3:Link==1?16.9:5.7);
                 const double Angle=FMath::DegreesToRadians(Bend);
                 const double Elevation=FMath::DegreesToRadians(Pitch);
                 const FVector Target(FMath::Cos(Angle)*FMath::Cos(Elevation),
@@ -198,7 +302,6 @@ void ARangeShooter::PoseHands(double T)
         }
         if(Check) UE_LOG(LogTemp,Display,TEXT("GripTrace %s"),*Samples);
     }
-    Arms->MarkRefreshTransformDirty();
     if(Validate)
     {
         // Compare the final chain against the camera-space grip targets,

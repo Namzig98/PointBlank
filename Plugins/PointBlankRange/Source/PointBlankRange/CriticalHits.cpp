@@ -32,8 +32,8 @@ ERangeCritical ARangeDummy::CriticalAt(const FHitResult& Hit) const
         return ERangeCritical::None;
     const FChestFrame Frame(Body);
     const FVector Ray=(Hit.ImpactPoint-Hit.TraceStart).GetSafeNormal();
-    const FVector End=Hit.ImpactPoint+Ray*26.;
-    auto Pass=[&](FVector Center){return FMath::PointDistToSegment(Center,Hit.TraceStart,End);};
+    const FVector End=Hit.ImpactPoint+Ray*24.;
+    auto Pass=[&](FVector Center){return FMath::PointDistToSegment(Center,Hit.ImpactPoint-Ray*3.,End);};
     // The lower rim of the head collision shape can overlap the neck.
     const FVector Neck=Body->GetSocketLocation("neck_01");
     const FVector Head=Body->GetSocketLocation("head");
@@ -59,6 +59,64 @@ ERangeCritical ARangeDummy::CriticalAt(const FHitResult& Hit) const
     if(FVector::DotProduct(Ray,Frame.Front)<-.15 && Pass(HeartCenter())<4.4)
         return ERangeCritical::Heart;
     return ERangeCritical::None;
+}
+
+ERangePart ARangeDummy::RegionAt(const FHitResult& Hit) const
+{
+    using P=ERangePart;
+    const FString Name=Hit.BoneName.ToString();
+    const bool Left=Name.EndsWith("_l");
+    auto Side=[Left](P L){return P(int32(L)+(Left?0:1));};
+    auto At=[this](FName N){return Body->GetSocketLocation(N);};
+    const FVector Point=Hit.ImpactPoint;
+    const FVector Ray=(Point-Hit.TraceStart).GetSafeNormal();
+    // Refine only the first blocking body. A joint can straddle the two
+    // adjacent capsules, especially during a bend or a planted step.
+    auto Near=[&](FName Joint,double Radius)
+    {
+        return FMath::PointDistToSegment(At(Joint),Point,Point+Ray*6.)<Radius;
+    };
+    if(Name.Contains("hand") || Name.StartsWith("index_") || Name.StartsWith("middle_") ||
+       Name.StartsWith("pinky_") || Name.StartsWith("ring_") || Name.StartsWith("thumb_")) return Side(P::HandL);
+    if(Name.Contains("arm"))
+    {
+        const bool Upper=Name.Contains("upperarm");
+        if(Near(Left?"lowerarm_l":"lowerarm_r",5.8)) return Side(P::ElbowL);
+        if(Upper && Near(Left?"upperarm_l":"upperarm_r",8.)) return Side(P::ShoulderL);
+        return Side(Upper?P::UpperArmL:P::ForearmL);
+    }
+    if(Name.Contains("foot") || Name.StartsWith("ball_") || Name.Contains("toe")) return Side(P::FootL);
+    if(Name.Contains("thigh") || Name.Contains("calf"))
+    {
+        if(Near(Left?"calf_l":"calf_r",7.)) return Side(P::KneeL);
+        return Side(Name.Contains("thigh")?P::ThighL:P::CalfL);
+    }
+    if(Name=="pelvis") return P::Pelvis;
+    const FChestFrame Frame(Body);
+    const ERangeCritical Critical=CriticalAt(Hit);
+    if(Critical==ERangeCritical::Heart) return P::Heart;
+    if(Critical==ERangeCritical::Neck) return P::Neck;
+    if(Critical==ERangeCritical::Head)
+    {
+        // Resolve the face in Manny's reference axes even when he looks
+        // away from the chest direction or lies on his side.
+        const auto& Ref=Body->GetSkinnedAsset()->GetRefSkeleton();
+        FTransform Bind=FTransform::Identity;
+        for(int I=Ref.FindBoneIndex("head");I!=INDEX_NONE;I=Ref.GetParentIndex(I))
+            Bind*=Ref.GetRefBonePose()[I];
+        const FVector Offset=Bind.TransformVectorNoScale(Body->GetSocketTransform("head").InverseTransformPosition(Point));
+        const double Height=Offset.Z;
+        if(Offset.Y<2. || Height>10.) return P::Skull;
+        return Height<3.5?P::Jaw:P::Face;
+    }
+    if(Name.Contains("clavicle")) return Side(P::ShoulderL);
+    const FVector Center=At("spine_03");
+    const double Height=(Point-Center).Dot(Frame.Up);
+    if(Critical==ERangeCritical::Spine) return Height<0?P::LowerSpine:P::UpperSpine;
+    if(Name=="spine_01" || Name=="spine_02" || (Name=="spine_03" && Height<0)) return P::Abdomen;
+    const double Across=(Point-At("spine_04")).Dot(Frame.Left);
+    if(FMath::Abs(Across)<4. && (Point-Center).Dot(Frame.Front)>0.) return P::Sternum;
+    return Across>0?P::ChestL:P::ChestR;
 }
 
 const TCHAR* ARangeDummy::CriticalStatus() const

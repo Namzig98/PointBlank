@@ -29,7 +29,8 @@ struct FRangePerformance
             case ERangeZone::Arm: if(M.Side>0) Sample(LeftArm,P); else Sample(RightArm,P); break;
             case ERangeZone::Leg: if(M.Side>0) Sample(LeftLegShot,P); else Sample(RightLegShot,P); break;
         }
-        Weight=FMath::SmoothStep(0.,Head?.075:.14,double(M.Time))*
+        // Leave the first impulse to the joint springs and physical animation.
+        Weight=.74*FMath::SmoothStep(.06,Head?.15:.23,double(M.Time))*
             (M.Drop?1.:1.-FMath::SmoothStep(Head?.58:1.26,Head?1.15:1.79,double(M.Time)));
     }
 

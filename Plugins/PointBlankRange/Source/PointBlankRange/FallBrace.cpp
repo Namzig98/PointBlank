@@ -100,7 +100,15 @@ void ARangeDummy::BlendFall(float Dt)
     const bool Check=FParse::Param(FCommandLine::Get(),TEXT("RangeCheck"));
     if(Motion.Zone==ERangeZone::Head)
     {
-        if(Old==0) Body->SetAllBodiesPhysicsBlendWeight(1);
+        if(Old==0)
+        {
+            Body->SetAllBodiesPhysicsBlendWeight(1);
+            if(Motion.Critical==ERangeCritical::Head)
+            {
+                Body->SetEnablePhysicsBlending(true);
+                if(Dt==0) Body->WakeAllRigidBodies();
+            }
+        }
         return;
     }
     if(Old<.28f)

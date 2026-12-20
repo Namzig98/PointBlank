@@ -37,6 +37,8 @@ To check timing and wall contact, run the following from the project directory a
 
 ### Arm and hand animation
 
+The pistol uses a dedicated baked Manny reload. [Range 07 pistol](Previews/Range07-Pistol.cmd) starts with it equipped. Press V to preview. The compact and rifle retain their procedural reloads. See [First-person reload setup](Docs/First-Person-Reload.md).
+
 [PlayerHands.cpp](Plugins/PointBlankRange/Source/PointBlankRange/PlayerHands.cpp) poses the local mannequin against the final weapon transform, including recoil. The right hand keeps its firing grip while the left hand transfers from the support position to the magazine. The pistol and wood rifle load from below. The compact uses a top grip. The old and new magazines share a mesh that is reused below the camera.
 
 [WeaponView.cpp](Plugins/PointBlankRange/Source/PointBlankRange/WeaponView.cpp) controls the aim spring, weapon-specific grip transitions and magazine timing. To exercise an interrupted aim raise and log grip checks, run the following in PowerShell after building.
@@ -61,11 +63,38 @@ Choose a launcher in [Ranges](Ranges). Use F5 to reset the targets.
 | 06 Crawl | Watch elbow plants and leg drag during prone turns. |
 | 07 Solo cover | Keep pressure on a firing position, then pause. |
 | 08 Squad | Look for covering fire, relief and flanking. |
-| 09 Critical hits | Compare the timing of different collapse reactions. |
+| 09 Critical hits | Hold H to inspect the region at the crosshair. B turns and refreshes the target. |
+
+### Hit regions and physical response
+
+[Range 09](Ranges/09-Critical-Hits.cmd) shows the region, underlying collision bone and accumulated local injury while you hold H. Use 1, 2 and 3 for the pistol, compact and rifle. F5 gives you a fresh target. Use [Range 03](Ranges/03-Limbs.cmd) for grip, return fire and balance checks.
+
+| Area | Regions |
+| --- | --- |
+| Head and neck | Skull, face, jaw, neck |
+| Torso | Left chest, right chest, sternum, abdomen, pelvis, heart, upper spine, lower spine |
+| Each arm | Shoulder, upper arm, elbow, forearm, hand |
+| Each leg | Thigh, knee, calf, foot |
+
+The first blocking physics body determines which regions can be hit. [CriticalHits.cpp](Plugins/PointBlankRange/Source/PointBlankRange/CriticalHits.cpp) refines the contact using the current pose and incoming direction. A joint can register on either adjoining body. The regions approximate the mannequin inside its collision shapes. Shots through gaps in those shapes still miss. Left and right refer to the target.
+
+[RangeRegions.cpp](Plugins/PointBlankRange/Source/PointBlankRange/RangeRegions.cpp) holds gameplay weights for local injury, impulse and joint response. Repeated hits build local injury. Arm and leg function also accumulate damage across regions on the same limb. The displayed percentage measures local injury, separate from overall limb function and critical outcomes. Armor applies to the torso. In Auto, head contacts still collapse immediately, heart hits have a delay and spinal hits bring the target down.
+
+Each impact drives bounded, damped joint rotations using the contact lever and shot direction. Six joints can retain overlapping impulses per target. Physical animation and the existing captured reactions supply the broader movement, with less capture influence during initial contact.
+
+Run `Play.cmd -RangeCheck -RegionCheck` for an eight-direction collision scan and per-caliber injury checks. The log reports counts per region and total coverage. Use `-CriticalCheck`, `-BurstCheck`, `-TransferCheck` or `-LimbCheck` in place of `-RegionCheck` to inspect behavior over time.
+
+Run `Play.cmd -RangeCheck -HeadFollowCheck -benchmark -fps=60` to compare a headshot-only fall with three more runs using pistol, compact and rifle follow-ups. Each run starts with the same compact headshot. The test traces at the moving torso, arm and pelvis 0.10, 0.25 and 0.40 seconds later. Look for `Burst physics` and `Follow case` in the log. The struck body wakes on contact and receives a bounded impulse at the hit point. The fall keeps its current momentum and the body can sleep after settling.
 
 ![Firing, shelter and return fire](Docs/Cover-Response.png)
 
 [Previews](Previews) contains scripted runs that exit automatically. Start with Preview-Survival.cmd for the solo cover sequence. See [animation checks](Docs/Animation-Checks.md) for measurements, screenshots and test limitations.
+
+### Ground impacts
+
+In Range 09, let the target land, approach and aim down at a limb. The camera can pitch down 80°. A shot on a supported limb wakes the struck body and transfers an impulse at the contact point. The normal airborne response still handles unsupported limbs. The surface check runs on limb hits only. Dead targets pause animation and actor ticking after the physics handoff. Chaos can sleep naturally. Two low-motion samples help stop residual jitter, and another hit restarts the delay.
+
+Use `Play.cmd -RangeCheck -GroundHitCheck -benchmark -fps=60` for six limb segments across three calibers. The log records the target's sleep state before contact, linear and angular speeds afterward, and sleep state eight seconds later. Add `-GroundPreview` to capture one rifle hit on a resting forearm.
 
 ## Code
 

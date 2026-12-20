@@ -29,8 +29,15 @@ void ARangeShooter::Tick(float Delta)
     if(TestStage && (FParse::Param(FCommandLine::Get(),TEXT("DragCheck")) || FParse::Param(FCommandLine::Get(),TEXT("ProneCheck")))){CheckDrag(Delta);return;}
     if(TestStage && FParse::Param(FCommandLine::Get(),TEXT("TransferCheck"))){CheckTransfer(Delta);return;}
     if(TestStage && FParse::Param(FCommandLine::Get(),TEXT("LimbCheck"))){CheckLimbs(Delta);return;}
-    if(TestStage && FParse::Param(FCommandLine::Get(),TEXT("BurstCheck"))){CheckBurst(Delta);return;}
+    if(TestStage && (FParse::Param(FCommandLine::Get(),TEXT("BurstCheck")) || FParse::Param(FCommandLine::Get(),TEXT("HeadFollowCheck")))){CheckBurst(Delta);return;}
     if(TestStage && FParse::Param(FCommandLine::Get(),TEXT("CriticalCheck"))){CheckCritical(Delta);return;}
+    if(TestStage && FParse::Param(FCommandLine::Get(),TEXT("RegionCheck"))){CheckRegions(Delta);return;}
+    if(TestStage && FParse::Param(FCommandLine::Get(),TEXT("GroundHitCheck")))
+    {
+        extern void CheckGroundHits(ARangeShooter&,float);
+        CheckGroundHits(*this,Delta);
+        return;
+    }
     if(TestStage && FParse::Param(FCommandLine::Get(),TEXT("BuckleCheck"))){CheckBuckle(Delta);return;}
     if(TestStage && FParse::Param(FCommandLine::Get(),TEXT("StrideCheck"))){CheckStride(Delta);return;}
     if(TestStage && FParse::Param(FCommandLine::Get(),TEXT("BayCheck"))){CheckBays(Delta);return;}
@@ -76,7 +83,7 @@ void ARangeShooter::Tick(float Delta)
     PC->GetInputMouseDelta(DX,DY);
     const float Sens=Zoom?.055f:.12f;
     Aim.Yaw=FRotator::NormalizeAxis(Aim.Yaw+DX*Sens);
-    Aim.Pitch=FMath::Clamp(Aim.Pitch+DY*Sens,-32.,24.);
+    Aim.Pitch=FMath::Clamp(Aim.Pitch+DY*Sens,-80.,24.);
     if(!TestStage)
     {
         const int Forward=int(PC->IsInputKeyDown(EKeys::W))-int(PC->IsInputKeyDown(EKeys::S));
@@ -352,10 +359,25 @@ void ARangeDisplay::DrawHUD()
             Txt(Caption,P.X+70*K,P.Y-8*K,.9f,Paper);
         };
         auto At=[&](FName N){return D->Body->GetSocketLocation(N);};
-        if(S->ShowBack) Mark(At("spine_04"),TEXT("SPINE"));
+        if(S->ShowBack)
+        {
+            Mark(At("spine_04"),TEXT("UPPER SPINE"));
+            Mark(At("spine_02"),TEXT("LOWER SPINE"));
+        }
         else Mark(D->HeartCenter(),TEXT("HEART"));
         Mark(FMath::Lerp(At("neck_01"),At("head"),.32),TEXT("NECK"));
         Mark(At("head")+FVector(0,0,6),TEXT("HEAD"));
+        FHitResult AimHit;
+        const FVector Start=S->View->GetComponentLocation();
+        GetWorld()->LineTraceSingleByChannel(AimHit,Start,Start+S->View->GetForwardVector()*3000,ECC_Visibility,FCollisionQueryParams(NAME_None,false));
+        if(AimHit.GetComponent()==D->Body)
+        {
+            const auto Part=D->RegionAt(AimHit);
+            DrawRect(Ink,W-288*K,213*K,264*K,59*K);
+            Txt(FString::Printf(TEXT("AIM   /   %s"),FRegionProfile::Get(Part).Name),W-270*K,220*K,1.f,Amber);
+            Txt(FString::Printf(TEXT("%s   /   %.0f%% INJURY"),*AimHit.BoneName.ToString().ToUpper(),100.*D->Injuries.At(Part)),
+                W-270*K,244*K,.88f,Paper);
+        }
     }
     if(S->Picker)
     {

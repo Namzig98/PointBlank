@@ -343,6 +343,7 @@ struct FRangeProxy final : FAnimInstanceProxy
 {
     explicit FRangeProxy(UAnimInstance* Owner):FAnimInstanceProxy(Owner){}
     FRangeMotion Snapshot,Previous;
+    FJointImpact Impacts[6];
     double Supported=-1, Progress=0;
     int ContactHand=-1;
     bool Standing=false;
@@ -389,6 +390,7 @@ struct FRangeProxy final : FAnimInstanceProxy
             if(Dummy->Motion.Time>=0 && Dummy->Motion.Time<Snapshot.Time) Previous=Snapshot;
             if(Dummy->Motion.Time<0 || Dummy->Motion.Time>.16f) Previous.Time=-1;
             Snapshot=Dummy->Motion;
+            for(int I=0;I<UE_ARRAY_COUNT(Impacts);++I) Impacts[I]=Dummy->Injuries.Joints[I];
             if(Previous.Time>=0) Previous.Sway=Snapshot.Sway;
             Function=Dummy->Function;
             Balance=Dummy->Stance;
@@ -1007,6 +1009,13 @@ struct FRangeProxy final : FAnimInstanceProxy
                     }
                 }
             }
+        }
+        // Apply once after pose blending. The subsequent contact solves
+        // still own feet, braced wrists and planted crawling elbows.
+        for(const auto& J:Impacts)
+        {
+            const double Angle=J.Angle.Offset.Size();
+            if(!J.Bone.IsNone() && Angle>.001) Rig.Bend(J.Bone,J.Angle.Offset/Angle,Angle);
         }
         // Rate-limit abrupt local joint corrections without delaying root
         // motion or softening small changes during planted steps.

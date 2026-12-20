@@ -32,7 +32,11 @@ void ARangeDummy::UpdateReturnFire(float Delta)
     const bool Raise=Active && Transfer<0 && CanShoot() && Stance.Stable() && SinceImpact>ResumeTime() &&
         (!Stance.Grounded || (Stance.Arrived && Stance.Peek>.44f));
     Stance.Clear=false;
-    Ready=FMath::FInterpConstantTo(Ready,Raise?1.f:0.f,Delta,Raise?Function.RaiseRate():3.45f);
+    const bool Left=Function.Hand>0;
+    const float Shoulder=Injuries.At(Left?ERangePart::ShoulderL:ERangePart::ShoulderR);
+    const float Elbow=Injuries.At(Left?ERangePart::ElbowL:ERangePart::ElbowR);
+    const float LiftRate=Function.RaiseRate()/(1.f+.75f*Shoulder+.56f*Elbow);
+    Ready=FMath::FInterpConstantTo(Ready,Raise?1.f:0.f,Delta,Raise?LiftRate:3.45f);
     const bool Carry=Active && !Stance.Grounded && !Stance.Knee && SinceImpact>ResumeTime() && (Moving || AtCover());
     const bool Handling=!Down && Function.Hand && (Bay==3 || DeadLeg() || Transfer>=0 ||
         (Engaged && (Carry || Ready>.12f || (!Stance.Grounded && Function.ArmStrain()>0))));
@@ -41,7 +45,8 @@ void ARangeDummy::UpdateReturnFire(float Delta)
     if(!Handling) return;
     const double T=GetWorld()->GetTimeSeconds();
     const FVector Wrist=Body->GetSocketLocation(Function.Hand>0?"hand_l":"hand_r");
-    const float Drift=Function.Sway()+(Stance.Grounded?1.1f:0.f);
+    const float Forearm=Injuries.At(Left?ERangePart::ForearmL:ERangePart::ForearmR);
+    const float Drift=Function.Sway()+Forearm*2.5f+Elbow*.85f+(Stance.Grounded?1.1f:0.f);
     FRotator Dir=(AimPoint-Wrist).Rotation();
     const double AimBlend=FMath::SmoothStep(0.,1.,double(Ready));
     if(Carry || DeadLeg() || Stance.Grounded)

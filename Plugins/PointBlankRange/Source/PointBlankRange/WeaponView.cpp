@@ -88,8 +88,9 @@ void ARangeShooter::PoseWeapon(float Dt)
     const FVector Eye=Pistol?FVector(54,0,-7.22):Top?FVector(36,0,-12.45):FVector(48,0,-7.5);
     const FVector Service=Pistol?FVector(44,6,4):Top?FVector(48,8,-8):FVector(52,6,3);
     const FVector Base=FMath::Lerp(FMath::Lerp(Hip,Eye,Ads),Service,Lift)+FVector(1.45*Raise,.75*Raise,Seat*.72+.66*Raise);
-    const FRotator Cant=FRotator(Pistol?-4:Top?2:-5,Pistol?-18:Top?-43:-22,Top?-45:23)*Lift+
-        FRotator(-1.65,.6,-3.1)*Raise+FRotator(-2.8,-7,-4)*(Top?(1.-Ads)*(1.-Lift):0.);
+    const FRotator ServiceRotation=FRotator(Pistol?-4:Top?2:-5,Pistol?-18:Top?-43:-22,Top?-45:23)*Lift;
+    const FRotator HipRotation=FRotator(-2.8,-7,-4)*(Top?1.-Lift:0.);
+    const FRotator Cant=ServiceRotation+FRotator(-1.65,.6,-3.1)*Raise+HipRotation*(1.-Ads);
     const FQuat Rot=Recoil->WeaponOffset.GetRotation()*Cant.Quaternion();
     Weapon->SetRelativeLocationAndRotation(Base+Locomotion.WeaponOffset*(1.-Ads)+Recoil->WeaponOffset.GetLocation(),Rot);
     // The pistol latch exposes the base before the fingers close. On
@@ -100,11 +101,15 @@ void ARangeShooter::PoseWeapon(float Dt)
     const double Away=Ease(.34,.46)*(1.-Ease(.48,.595));
     const FVector Extract=Pistol?FVector(-4.1,0,-12):Top?FVector(-5,0,8):FVector(0,0,-16);
     // Move the spent magazine below the view, then bring up the replacement.
-    const FVector Pocket=Weapon->GetRelativeTransform().InverseTransformPosition(FVector(27,-23,-44));
+    const FTransform ReloadReference(ServiceRotation+HipRotation,FMath::Lerp(Hip,Service,Lift)+FVector(0,0,Seat*.72));
+    // The baked hand follows weapon sway even at the bottom of the arc.
+    // Keep its magazine in that same frame through the exchange.
+    const FTransform& PocketFrame=FirstPersonReloads[Caliber]?ReloadReference:Weapon->GetRelativeTransform();
+    const FVector Pocket=PocketFrame.InverseTransformPosition(FVector(27,-23,-44));
     // The replacement approaches from farther left, straightening before contact.
     const double Fresh=Ease(.46,.48);
     const FVector Exit=Top?FVector(-2,-13,2):FVector(-1,-4,0);
-    const FVector Retrieve=Weapon->GetRelativeTransform().InverseTransformVectorNoScale(FVector(4,-6,1.5));
+    const FVector Retrieve=PocketFrame.InverseTransformVectorNoScale(FVector(4,-6,1.5));
     const double Arc=4.*Away*(1.-Away);
     const double Rock=(!Top && !Pistol)?-12.*Ease(.246,.34)*(1.-Ease(.59,.71)):0.;
     Magazine->SetRelativeLocationAndRotation(FMath::Lerp(Extract*Out,Pocket,Away)+(Exit+Retrieve*Fresh)*Arc,
@@ -113,17 +118,45 @@ void ARangeShooter::PoseWeapon(float Dt)
     const double Rack=Ease(.785,.855)*(1.-Ease(.855,.914));
     const double Kick=1.-FMath::SmoothStep(.024,.105,double(SinceShot));
     Slide->SetRelativeLocation(FVector(-2.8*FMath::Max(Rack,Kick),0,0));
-    PoseHands(T);
+    PoseHands(T,ReloadReference);
+#if WITH_EDITOR
+    if(TestStage && Pistol && T>0 && FirstPersonReloads[0] && FParse::Param(FCommandLine::Get(),TEXT("GripTrace")))
+    {
+        extern void TracePistolGrip(const ARangeShooter& Shooter,double Phase);
+        TracePistolGrip(*this,T);
+    }
+#endif
     Flash->SetRelativeLocation(Weapon->GetRelativeLocation()+Rot.RotateVector(Pistol?FVector(13,0,5.7):Top?FVector(34,0,4):FVector(44,0,4)));
 }
 
 void ARangeShooter::CheckWeapons(float Dt)
 {
-    if(TestTime==0){EnterBay(1);Select(TestStage-1);}
+    if(TestTime==0)
+    {
+        int32 TestBay=1;
+        FParse::Value(FCommandLine::Get(),TEXT("RangeBay="),TestBay);
+        EnterBay(FMath::Clamp(TestBay,1,9));
+        Select(TestStage-1);
+#if WITH_EDITOR
+        if(FParse::Param(FCommandLine::Get(),TEXT("BakeFPPistol")))
+        {
+            extern bool BakeFPPistol(ARangeShooter& Shooter);
+            const bool Saved=BakeFPPistol(*this);
+            UE_LOG(LogTemp,Display,TEXT("FP pistol bake saved=%d"),Saved);
+            CastChecked<APlayerController>(GetController())->ConsoleCommand(TEXT("quit"));
+            return;
+        }
+#endif
+    }
     TestTime+=Dt;
     auto Cross=[&](float At){return TestTime>=At && TestTime-Dt<At;};
     const bool Hands=FParse::Param(FCommandLine::Get(),TEXT("HandsCheck"));
     Zoom=TestTime>.55f && TestTime<1.38f;
+    if(TestStage==1 && FParse::Param(FCommandLine::Get(),TEXT("MovingReloadCheck")))
+    {
+        if(TestTime>=1.38f && TestTime<1.52f) Zoom=true;
+        if(TestTime>=1.52f) Locomotion.WeaponOffset=FVector(-1.5,1.75,-.8)*FMath::Sin((TestTime-1.52f)*8.);
+    }
     if(Hands && TestTime>.625f && TestTime<.70f) Zoom=false;
     if(Cross(1.24f)) Fire();
     if(Cross(1.52f)) StartReload();
@@ -132,7 +165,7 @@ void ARangeShooter::CheckWeapons(float Dt)
     if(Hands && Cross(1.16f)) ensureAlways(Sight>.999f && FMath::Abs(Weapon->GetRelativeLocation().Y)<.05);
     const float End=1.52f+ReloadDuration();
     if(FParse::Param(FCommandLine::Get(),TEXT("HandsCheck")))
-        for(int Phase:{10,21,34,45,55,64,71,82,91})
+        for(int Phase:{5,10,15,21,26,34,39,45,50,55,60,64,71,76,82,86,91,96})
             if(Cross(1.52f+.01f*Phase*ReloadDuration()))
                 FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Grip%d_%d.png"),Caliber,Phase),true,false);
     for(float At:{.47f,1.16f,1.52f+.28f*ReloadDuration(),End+.22f})

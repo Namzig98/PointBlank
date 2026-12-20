@@ -31,11 +31,14 @@ struct POINTBLANKRANGE_API FRangeFunction
     }
     float LegStrain() const {return 1.f-.5f*(LeftLeg+RightLeg);}
     float RaiseRate() const {return 2.25f/(1.f+1.25f*ArmStrain()+.55f*LegStrain());}
-    bool Damaged(bool Arm,bool Left,int32 Caliber,float Scale)
+    float CaliberLoss(int32 Caliber) const
+    {
+        return Caliber==0?LightLimbLoss:Caliber==1?MediumLimbLoss:LimbLoss;
+    }
+    bool Damaged(bool Arm,bool Left,float Loss)
     {
         float& Value=Arm?(Left?LeftArm:RightArm):(Left?LeftLeg:RightLeg);
-        const float Loss=Caliber==0?LightLimbLoss:Caliber==1?MediumLimbLoss:LimbLoss;
-        Value=FMath::Clamp(Value-Loss*Scale,0.f,1.f);
+        Value=FMath::Clamp(Value-Loss,0.f,1.f);
         if(Arm && Grip()<MinimumGrip)
             Hand=RightArm>=MinimumGrip?-1:LeftArm>=MinimumGrip?1:0;
         return !Arm && LeftLeg<.32f && RightLeg<.32f;

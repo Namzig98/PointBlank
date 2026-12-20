@@ -25,9 +25,10 @@ void ARangeDummy::CheckFooting(float Dt)
     const float Other=Foot>0?Function.RightLeg:Function.LeftLeg;
     if(Strength>=.84f) return;
     const float Risk=FMath::SmoothStep(.16f,.68f,1.f-Strength);
-    const float Chance=Risk*(.37f+.09f*FMath::Min(1.f,RunSpeed/165.f)+.19f*(1.f-Other));
+    const float Joint=Injuries.At(Foot>0?ERangePart::KneeL:ERangePart::KneeR);
+    const float Chance=Risk*(.37f+.09f*FMath::Min(1.f,RunSpeed/165.f)+.19f*(1.f-Other)+.32f*Joint);
     if(FootRolls.FRand()>=Chance) return;
-    const float KneeChance=FMath::SmoothStep(.27f,.59f,1.f-Strength+.18f*(1.f-Other));
+    const float KneeChance=FMath::SmoothStep(.27f,.59f,1.f-Strength+.18f*(1.f-Other)+.16f*Joint);
     const bool Down=FootRolls.FRand()<KneeChance;
     B.Side=Foot;
     B.Knee=Down?Foot:0;
@@ -54,8 +55,10 @@ void ARangeDummy::LegImpact(bool Left)
     {
         B.Attempted=B.Failed=false;
         B.Side=Left?1:-1;
-        B.Stumbled=Remaining<Function.StepBelow;
-        if(Remaining<Function.KneelBelow) B.Knee=B.Side;
+        const float Foot=Injuries.At(Left?ERangePart::FootL:ERangePart::FootR);
+        const float Joint=Injuries.At(Left?ERangePart::KneeL:ERangePart::KneeR);
+        B.Stumbled=Remaining<Function.StepBelow || Foot>.15f;
+        if(Remaining<Function.KneelBelow+.17f*Joint) B.Knee=B.Side;
     }
     // Don't swap knees or restart the descent when another round arrives.
     if(!AlreadyLow || B.Lower>.99f)
@@ -68,7 +71,7 @@ void ARangeDummy::LegImpact(bool Left)
 
 float ARangeDummy::ResumeTime() const
 {
-    return Motion.Zone==ERangeZone::Leg?Stance.Settle:1.04f;
+    return Motion.Zone==ERangeZone::Leg?Stance.Settle:1.04f+.45f*Injuries.At(ERangePart::Sternum)+.28f*Injuries.At(ERangePart::Abdomen);
 }
 
 void ARangeDummy::AdvanceStance(float Delta)
