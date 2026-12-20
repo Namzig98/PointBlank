@@ -14,7 +14,43 @@ Four players take contracts, fight their way through hostile territory, recover 
 
 Keep the operators, weapon handling and physical consequences believable as the world gets stranger. A squadmate calling for covering fire while carrying a priceless candy crown should sound just as serious as one hauling gold.
 
-The sections below are **proposals for playtesting**. The first mission, story beats, economy, split rules and world order are still open.
+**Design status.** The decisions below guide the next build. Story beats, individual worlds, numerical examples and playtest ideas remain proposals. The [current prototype](#current-prototype) lists what is playable today.
+
+## Design decisions
+
+### Districts and crew
+
+The crew starts as hired guns taking cartel jobs and eventually builds an independent criminal empire across realities. Use small, dense districts with handcrafted landmarks, modular interiors and variable encounters. Reserve fully procedural layouts for selected stranger dimensions later. Cartel operations provide the opposition. Avoid endless police waves.
+
+Everyone occupies the same level and reality. Greed, fear and curiosity can pull operators apart within it. Keep a clear main score and give side trips a purpose. For example, a mechanic's garage could open a closer pickup route while a nearby workshop holds parts for the crew's next upgrade. Returning crews should have a short path back to dimensional play.
+
+### Extraction and splitting
+
+Every mission has a deadline. An AI driver handles the upgradeable van. Pickup conditions vary by location. At zero the van leaves and anyone outside is left behind. Cargo space is limited. No nesting backpacks or stashing extra loaded bags to bypass capacity.
+
+The van's dimensional upgrade lets the crew voluntarily risk its haul for another reality. An artifact can also trigger an accidental transition for the whole squad. Keep all surviving participants in one reality. The decision procedure for voluntary travel is still open.
+
+### Death and loot
+
+A raid spans the entire expedition. Teammates can revive a downed operator. Anyone who bleeds out loses all carried gear and personal loot and stays dead through subsequent splits. A wipe loses the unsecured haul. No dog tags or recovery paperwork.
+
+Backpack contents are personal. Van cargo is shared equally before death penalties. If the crew extracts, dead players receive a reduced cut. Half of a normal share is a test value only. Keep previously banked progress safe.
+
+### Headquarters and economy
+
+Support personal and shared headquarters. Resource investment visibly upgrades facilities. Players who change groups should never have to grind through the same upgrade twice. Exact ownership and upgrade rules remain open.
+
+Payouts grow exponentially as realities get stranger. Conventional weapons keep grounded prices. Advanced equipment can be rebuilt from blueprints using scarce materials. Exceptional artifacts cannot be manufactured. This keeps a rare find worth protecting even when replacing a conventional rifle is cheap.
+
+### Blueprint research proposal
+
+If one player extracts an original alien rifle and researches it, every participant in that expedition, including fallen teammates, permanently learns the blueprint. Knowledge follows each player between hosts. Later guests do not inherit it. Each player pays their own cash and recovered materials to build a copy. Manufactured copies cannot unlock research for another crew.
+
+**Open choice.** Disassembly would consume the original in exchange for the squad blueprint. Alternatively, research could leave the original intact. Test whether sacrificing the first rifle makes a memorable decision or discourages players from trying it.
+
+## Playtest proposals
+
+The following examples explore the agreed direction. Specific encounters, equipment, timings and upgrade paths remain adjustable.
 
 ## Core loop
 
@@ -28,7 +64,7 @@ The choice to stay should be tangible. A two-person haul leaves only two guns fr
 
 ## The reveal
 
-**Early contracts.** Start with jewelry stores, warehouses, armored vehicles and private banks. Let the crew learn the value of cash and trust the rules of the world. Keep alternate realities out of the opening tutorial.
+**Early contracts.** Start with the cartel warehouse. Jewelry stores, armored vehicles and private banks could follow. Let the crew learn the value of cash and trust the rules of the world. Keep alternate realities out of the opening tutorial.
 
 **Small contradictions.** A security feed shows the crew entering a room they haven't reached. A photograph of all four operators is dated thirty years ago. Leave the clues unmarked so players can compare what they noticed.
 
@@ -48,7 +84,7 @@ Move between versions of the same location to solve a problem. Preserve enough l
 - **Alternate** — The building is a military installation with a different security system.
 - **Corrupted** — The vault corridor repeats until the crew finds the discrepancy.
 
-Start with one shared squad transition. If independent splitting proves fun, one pair could operate a switch in the past while the other pair moves through the resulting opening in the present.
+Transition the squad together. Operators who separated inside the bank may need to regroup when familiar routes change.
 
 ### Deep splits
 
@@ -118,27 +154,25 @@ An endless mode where worlds collide. A bank opens into Candyland and an alien s
 
 ### Risk and recovery
 
-Test finite ammunition, persistent injuries, reviving, carrying teammates and dropped equipment. Small valuables fit in pockets. Heavy objects slow the carrier or occupy both hands. The biggest prizes take two players to move.
-
-Successful extraction secures valuables for sale. A wipe loses unsecured mission loot. Whether purchased equipment is also lost remains open. A free basic kit would keep a broke crew playable.
+Test finite ammunition, persistent injuries and carrying downed teammates. Heavy objects could occupy both hands or require two carriers. A free basic kit could keep a broke crew playable.
 
 ## First mission
 
-**The Jewelry Store** should answer two questions. Is a single grounded robbery worth replaying? Does offering one more vault make a crew hesitate at the exit?
+**The Compound**, a cartel warehouse in an industrial district, should answer two questions. Is a single grounded robbery worth replaying? Does offering one more score make a crew hesitate at the exit?
 
 ### First playable build
 
 - [ ] Keep the existing ranges available for combat and animation tests.
 - [ ] Establish a networked session with up to four players. Verify remote movement, weapons and shared mission state from another client.
-- [ ] Block out a street, getaway van, showroom, security office, staff entrance and vault.
-- [ ] Give the crew a required jewelry case and optional display-case loot.
-- [ ] Add interaction, carrying, dropping and recovering loot. Two players grabbing the same item must never duplicate it.
+- [ ] Block out a warehouse, loading dock, office, side street and van pickup points.
+- [ ] Give the crew a primary cash shipment and optional valuables in nearby buildings.
+- [ ] Add interaction, carrying, dropping and loading loot into limited van storage. Two players grabbing the same item must never duplicate it.
 - [ ] Add armed guards, player damage, downing, rescue and a reinforcement trigger.
-- [ ] Extract at the van or fail on a squad wipe. Award cash once and let players buy equipment for the next job.
+- [ ] Test timed departure, missed pickups, death penalties and squad wipes. Award cash once and let players buy equipment for the next job.
 
 ### First reality experiment
 
-Build a second version of the same store before investing in another world. Keep the familiar storefront, change the vault route and put a second prize behind it. Offer the split at the van during development so it can be tested repeatedly. Save the story reveal for later in the campaign.
+Build a second version of the same warehouse before investing in another world. Keep the familiar loading dock, change the route to the shipment and put a second prize behind it. Offer the split at the van during development so it can be tested repeatedly. Save the story reveal for later in the campaign.
 
 Playtest with crews who leave immediately, crews who split and crews who wipe carrying both prizes. Check whether players understand what they risked, who carried each item and why the final payout changed.
 
@@ -148,10 +182,12 @@ PointBlank already has nine test ranges, local first-person movement, three weap
 
 ## Open decisions
 
-1. **Who splits?** Always travel together, allow independent travel immediately, or unlock it later? How does a split vote resolve a tie?
-2. **What does death cost?** Lose the full kit, keep purchased gear, or allow insurance and recovery? Can a survivor extract a teammate's bag?
-3. **How big does the economy get?** Keep grounded prices throughout or let payouts grow exponentially as reality unravels? Does a crew split cash or receive individual rewards?
-4. **How much horror?** Occasional unsettling moments, dedicated horror worlds, or an underlying mystery throughout the campaign?
-5. **Who chooses the destination?** Random encounters, deliberate selection, or branching routes with better information as technology improves?
+1. **Research.** Confirm squad eligibility and whether research consumes the original.
+2. **Departure.** Who authorizes a voluntary split? What happens on a tie, and what cut does a stranded player receive?
+3. **Pacing.** Test a mission clock, pickup restrictions and time spent spectating after an early death. Can returning crews reach a split quickly?
+4. **Progression.** Set the death payout and decide how shared upgrades carry over to a personal headquarters.
+5. **Atmosphere and routes.** How often should horror surface, and how much control should crews have over their next destination?
 
-**Suggested starting point for discussion.** Travel together at first, test equipment recovery, begin with grounded prices, alternate eerie and absurd encounters, and let crews earn more control over branching destinations.
+## Later possibilities
+
+Keep passive businesses, cross-reality empire management and encounters with alternate operators carrying lost gear outside the first build. Prove the timed warehouse robbery and one alternate warehouse first.
