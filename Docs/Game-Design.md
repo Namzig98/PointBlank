@@ -6,7 +6,7 @@ The crew has the diamonds. The getaway van is waiting. The device says there's a
 
 **Do we take the money home or rob the same place twice?**
 
-[Core loop](#core-loop) · [Reality splits](#reality-splits) · [Worlds](#worlds) · [Progression](#progression) · [First mission](#first-mission) · [Open decisions](#open-decisions)
+[Vertical slice](#30-minute-vertical-slice) · [Release roadmap](#release-roadmap) · [Core loop](#core-loop) · [Reality splits](#reality-splits) · [Worlds](#worlds) · [Progression](#progression) · [First mission](#first-mission) · [Open decisions](#open-decisions)
 
 ## Core direction
 
@@ -17,6 +17,8 @@ Keep the operators, weapon handling and physical consequences believable as the 
 **Design status.** The decisions below guide the next build. Story beats, individual worlds, numerical examples and playtest ideas remain proposals. The [current prototype](#current-prototype) lists what is playable today.
 
 ## Design decisions
+
+**Confirmed scope.** Build a 30-minute vertical slice with The Dollhouse as the first rift. Target 2–3 hours of initial Early Access progression and 8–10 hours for full release. Replayable expeditions extend beyond both targets. The first rift should inspire awe and leave the crew uneasy as they work out what they are seeing.
 
 ### Districts and crew
 
@@ -66,11 +68,11 @@ The choice to stay should be tangible. A two-person haul leaves only two guns fr
 
 **Early contracts.** Start with the cartel warehouse. Jewelry stores, armored vehicles and private banks could follow. Let the crew learn the value of cash and trust the rules of the world. Keep alternate realities out of the opening tutorial.
 
-**Small contradictions.** A security feed shows the crew entering a room they haven't reached. A photograph of all four operators is dated thirty years ago. Leave the clues unmarked so players can compare what they noticed.
+**Small contradictions.** Let footsteps stop a beat after the last operator stops walking. Put a shipping label reading “RETURN TO ENCLOSURE” on a cartel crate. Leave clues unmarked and keep the timer, loot and teammate information reliable. Save unmistakable evidence for the rift.
 
-**The first split.** A client pays unusually well for a sealed device at a research facility. At extraction the lights cut out. The van is gone, roots have broken through the concrete and the guards' bodies have aged decades. The crew needs the device to find a way home.
+**The first rift — The Dollhouse.** The crew brings an unusual artifact back to the van. The lights cut out. When the doors open, the loading dock looks exactly as they left it. A hard reflection crosses the street. Beyond the fence, the road ends at glass. Where the sky should be, a fluorescent fixture stretches across the district. Hold the explanation long enough for one player to tell the others to look up.
 
-**The second job.** The client realizes the same vault can be robbed in multiple timelines. What began as an escape mechanic becomes a business model.
+**Proposed payoff.** A huge lens moves overhead. An eye comes into focus. The intercom reports, “Trial 847. Subjects have become aware of the enclosure.” Let players keep moving throughout. Leave the observer's identity and purpose unresolved. Later jobs let the crew exploit the phenomenon deliberately.
 
 ## Reality splits
 
@@ -95,7 +97,7 @@ Illustrative payout curve for testing, with no prices or multipliers locked in y
 | Depth | Example destination | Loot value |
 | --- | --- | ---: |
 | 0 | Conventional job | 1× |
-| 1 | Alternate present | 1.5× |
+| 1 | The Dollhouse | 1.5× |
 | 2 | Abandoned world | 2.5× |
 | 3 | Impossible architecture | 4× |
 | 4 | Candyland | 7× |
@@ -116,6 +118,12 @@ These are pitches for distinct encounters. Each world should change at least one
 ### The Underworld
 
 Rob casinos, shipping depots, mansions and banks. Security, criminal crews and armed responders establish the baseline. A pocketful of diamonds is easy to carry. A duffel of cash makes the escape harder.
+
+### The Dollhouse
+
+**Confirmed first rift.** The Compound sits inside an enormous laboratory enclosure. Keep players, weapons and physics at their usual scale. Reuse the warehouse and build an oversized laboratory around it. Every operator sees the same experiment.
+
+**Slice proposal.** A laboratory shutter blocks the familiar loading route and exposes a specimen case across the yard. The crew can head straight back to the van by a service passage or risk the longer route for the case. Give the case enough bulk to force a cargo decision. One scripted change tests the idea without a new enemy type or simulation system.
 
 ### The Forgotten World
 
@@ -170,11 +178,59 @@ Test finite ammunition, persistent injuries and carrying downed teammates. Heavy
 - [ ] Add armed guards, player damage, downing, rescue and a reinforcement trigger.
 - [ ] Test timed departure, missed pickups, death penalties and squad wipes. Award cash once and let players buy equipment for the next job.
 
-### First reality experiment
+## 30-minute vertical slice
 
-Build a second version of the same warehouse before investing in another world. Keep the familiar loading dock, change the route to the shipment and put a second prize behind it. Offer the split at the van during development so it can be tested repeatedly. Save the story reveal for later in the campaign.
+**Confirmed milestone.** One playable garage, one cartel robbery, the existing three weapons, one van and one alternate version of The Compound. The timings below describe a proposed successful run. Crews can move faster or leave early.
 
-Playtest with crews who leave immediately, crews who split and crews who wipe carrying both prizes. Check whether players understand what they risked, who carried each item and why the final payout changed.
+| Minutes | What the crew does |
+| --- | --- |
+| 0–3 | Choose a loadout in the garage and accept the contract. |
+| 3–10 | Infiltrate The Compound, fight guards and locate the shipment. |
+| 10–15 | Load cash, weigh optional loot against cargo space and discover the artifact. |
+| 15–17 | Return to the van. Taking the artifact aboard triggers the first accidental fracture. Leaving it behind allows ordinary extraction. |
+| 17–20 | Recognize the loading dock, notice the enclosure and discover the observer. |
+| 20–26 | Adapt to the changed route and decide whether the specimen is worth another fight. |
+| 26–29 | Reach the van before departure with the chosen cargo. |
+| 29–30 | Verify the payout, buy an upgrade and prepare for another run. |
+
+For repeat tests, offer a voluntary split at the van without requiring the whole research progression. The release campaign can introduce the accidental rift later than minute 15.
+
+### Slice playtest checks
+
+- [ ] Complete a grounded extraction and a Dollhouse return, solo and with a four-player crew. Verify everyone sees the same route change and deadline.
+- [ ] Carry injuries, remaining ammunition and unsecured cargo through the rift. Dead operators stay dead. Check a missed departure and a wipe with both prizes aboard.
+- [ ] Verify each payout occurs once and persists through the next purchase and session.
+- [ ] Ask crews what made them look up, what they risked and whether they would split again. Watch for genuine disagreement over keeping the first haul.
+
+## Release roadmap
+
+The progression targets and first rift are confirmed. Counts, unlock timing, later destinations and update order are planning estimates. Use playtests to decide how much content the foundation supports.
+
+### Early Access
+
+| Milestone | Deliverable |
+| --- | --- |
+| 1. Multiplayer foundation | Test movement, weapons, enemy reactions, downing, revival and spectating in the existing ranges. |
+| 2. First heist | Build The Compound, limited cargo, an AI driver, timed pickup and mission results. |
+| 3. Persistent progression | Save cash, gear loss and purchases. Add a garage and vary loot, enemies and objectives. |
+| 4. Vertical slice | Complete the 30-minute loop through The Dollhouse. Test the risk decision before adding another world. |
+| 5. Expand to 2–3 hours | Add controlled splits, research, equipment and a compact second dimension. Candyland is the proposed later showcase. |
+| 6. Release checks | Test solo and co-op balance, remote performance, save integrity, item duplication, onboarding and the full progression path with outside crews. |
+
+**Proposed content budget.** One grounded district, two alternate dimensions total including The Dollhouse, 5–6 weapons, 3–4 enemy archetypes, 15–25 loot types, three artifacts and 5–8 atmospheric events. Use one evolving garage with three tiers each for the armory, vehicle bay and research bench. Reuse humanoid combat and existing geometry where practical.
+
+**Proposed first playthrough.** Spend the opening 30 minutes learning the robbery and buying upgrades. Introduce subtle anomalies, then reach The Dollhouse around 45–60 minutes. Recover technology and earn voluntary travel during the second hour. Use the final stretch for a second world and a high-value trophy heist. Let returning crews use their unlocked drive without repeating the introduction. These are pacing goals, never mandatory waits.
+
+### From Early Access to 1.0
+
+| Proposed expansion | Cumulative progression |
+| --- | --- |
+| A second criminal district, more weapons and new contract variations | 3–4 hours |
+| Area 52, alien technology and advanced research | 5–6 hours |
+| The Infinite Office, stronger psychological horror and expanded facilities | 6–8 hours |
+| A concluding heist, final progression balance and repeatable endgame expeditions | 8–10 hours |
+
+Defer full procedural architecture, complex bosses, player-driven vehicles and offline organization management beyond Early Access. The world pitches above are a pool of ideas, not a release checklist.
 
 ### Current prototype
 
