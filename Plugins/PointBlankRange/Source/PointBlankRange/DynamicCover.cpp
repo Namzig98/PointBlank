@@ -4,6 +4,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Camera/CameraComponent.h"
 
 // Only solid scenery counts as protection. Characters can block a physical
 // route or a shot, but should never attract another pawn as portable cover.
@@ -282,6 +283,9 @@ void ARangeDummy::UpdateThreat(float Dt)
             FVector Eye;
             FRotator View;
             PC->GetPlayerViewPoint(Eye,View);
+            // The orbiting inspection camera is never the target.
+            if(const auto* Shooter=Cast<ARangeShooter>(PC->GetPawn()); Shooter && Shooter->Inspection.Active)
+                Eye=Shooter->View->GetComponentLocation();
             const FVector Head=Body->GetSocketLocation("head");
             Visible=FVector::DotProduct(-GetActorForwardVector(),(Eye-Head).GetSafeNormal2D())>.53 &&
                 !GetWorld()->LineTraceTestByChannel(Head,Eye,ECC_Visibility,FCollisionQueryParams(NAME_None,false,this));

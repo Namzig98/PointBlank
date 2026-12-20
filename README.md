@@ -19,6 +19,14 @@ Setup restores the 146 stock assets listed in TemplateAssets.txt from your insta
 
 ## First-person movement
 
+Press **C** or **Left Ctrl** to toggle between standing and crouching. WASD moves in both stances. Shift only affects standing movement. The camera moves between 163 cm and 115 cm. The movement sweep checks clearance on the way up. F5 returns you to standing.
+
+Run `-game -RangeCheck -PostureCheck -benchmark -fps=60` for the Range 07 stance, sights and reload captures. Use `-game -RangeBay=7 -RangeCheck -CharacterViewCheck -HipLineCheck -benchmark -fps=60` to check rifle hip-fire impacts and stance controls.
+
+Look down to see Manny’s lower torso, legs and feet. Try walking, strafing, then turning in place. The head follows aim and the hips begin following even small turns. Press K in Range 07 for the [character inspection camera](Docs/Character-View.md). The camera leans forward inside the capsule and the weapon shifts aside at steep angles until you aim or reload.
+
+[PlayerBody.cpp](Plugins/PointBlankRange/Source/PointBlankRange/PlayerBody.cpp) poses the local body on the range’s flat floor. The existing weapon rig controls the arms. Run with `-game -RangeCheck -PlayerBodyCheck -benchmark -fps=60` to capture first-person movement, aiming and reload frames in Saved/Screenshots/WindowsEditor.
+
 Use WASD relative to the camera. Q and E also strafe. Hold Left Shift to jog forward. Right mouse zoom takes priority and steadies the weapon. G toggles target armor. R reloads after firing. V previews the reload even with a full magazine. F5 clears momentum, cancels reloads, refills all slots and resets the targets in place. The log records the reset duration in milliseconds. Use -RangeCheck -QuickResetCheck to exercise V and F5 six times.
 
 Try Range 07. Walk up to the low barrier, hold forward and add a strafe, then switch sides. Release the keys to feel the short braking step. Try the same sequence while zoomed.

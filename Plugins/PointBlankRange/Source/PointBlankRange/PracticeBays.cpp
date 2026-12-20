@@ -33,6 +33,7 @@ FRotator ARangeShooter::StartAim() const
 
 void ARangeShooter::EnterBay(int32 Number)
 {
+    EndInspection();
     Bay=FMath::Clamp(Number,1,9);
     ResetMovement();
     ShowBack=false;

@@ -241,6 +241,8 @@ class ARangeShooter : public APawn
     GENERATED_BODY()
 public:
     ARangeShooter();
+    virtual void CalcCamera(float DeltaTime,FMinimalViewInfo& OutResult) override;
+    void CheckPosture(float Dt);
     virtual void BeginPlay() override;
     virtual void Tick(float Delta) override;
     UPROPERTY() TObjectPtr<class UCameraComponent> View;
@@ -248,6 +250,32 @@ public:
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Magazine;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Slide;
     UPROPERTY() TObjectPtr<class UPoseableMeshComponent> Arms;
+    UPROPERTY() TObjectPtr<class UPoseableMeshComponent> PlayerBody;
+    void UpdatePlayerBody(float Dt);
+    void PosePlayerSpine(const FTransform& Hip,const FVector& Travel,const FVector& Load);
+    void CheckPlayerBody(float Dt);
+    struct FCharacterView
+    {
+        bool Active=false, Raw=false;
+        double Azimuth=130., Elevation=12., Distance=325.;
+    } Inspection;
+    void EndInspection();
+    void InspectCamera(FMinimalViewInfo& OutResult) const;
+    void PresentCharacter();
+    void CheckCharacterView(float Dt);
+    UPROPERTY(Transient) TObjectPtr<UAnimSequence> BodyClips[11];
+    void SetupBodyClips();
+    bool SampleBodyClips(const FVector& Travel,double Distance,double Dt,FTransform (&CrouchFeet)[2]);
+    struct FPlayerStep
+    {
+        double Yaw=0, Phase=0, IdleTime=0;
+        double Sprint=0, ShoulderSwing=0, LowReady=0;
+        double Carry=0, CarryRate=0;
+        double Weights[11]={}, PhaseOffset[11]={};
+        int32 Dominant=INDEX_NONE;
+        FVector LastPosition=FVector::ZeroVector;
+        bool Ready=false;
+    } Gait;
     TArray<FTransform> ArmBind;
     UPROPERTY(Transient) TObjectPtr<UAnimSequence> FirstPersonReloads[3];
     TArray<int32> ReloadArmBones;
@@ -259,6 +287,10 @@ public:
     float ReloadAge=-1, Sight=0;
     int Capacity() const {return Caliber==0?15:30;}
     float ReloadDuration() const {return Caliber==0?1.56f:Caliber==1?1.98f:1.86f;}
+    double CharacterReloadWeight(double Phase) const
+    {
+        return FMath::SmoothStep(0.,.27,Phase)*(1.-FMath::SmoothStep(.72,1.,Phase));
+    }
     void StartReload(bool Preview=false);
     void PoseWeapon(float Dt);
     void CheckWeapons(float Dt);
@@ -310,6 +342,7 @@ public:
     UPROPERTY() TObjectPtr<UAnimSequence> TargetRight;
     void ResetTargets();
     void Select(int32 Id);
+    FHitResult CrosshairTrace() const;
     void Fire();
     void BuildRoom();
     int32 Bay=8;

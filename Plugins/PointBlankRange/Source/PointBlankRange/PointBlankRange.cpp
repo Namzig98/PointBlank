@@ -58,8 +58,18 @@ ARangeShooter::ARangeShooter()
     SetRootComponent(CreateDefaultSubobject<USceneComponent>("Stand"));
     View=CreateDefaultSubobject<UCameraComponent>("View");
     View->SetupAttachment(RootComponent);
+    PlayerBody=CreateDefaultSubobject<UPoseableMeshComponent>("FirstPersonBody");
+    PlayerBody->SetupAttachment(RootComponent);
+    PlayerBody->SetOnlyOwnerSee(true);
+    PlayerBody->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    PlayerBody->SetGenerateOverlapEvents(false);
+    PlayerBody->SetForcedLOD(1);
+    PlayerBody->SetCastShadow(false);
+    PlayerBody->AddTickPrerequisiteActor(this);
+    auto* GripSpace=CreateDefaultSubobject<USceneComponent>("GripSpace");
+    GripSpace->SetupAttachment(View);
     Arms=CreateDefaultSubobject<UPoseableMeshComponent>("FirstPersonArms");
-    Arms->SetupAttachment(View);
+    Arms->SetupAttachment(GripSpace);
     Arms->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Arms->SetGenerateOverlapEvents(false);
     Arms->SetCastShadow(false);
@@ -68,7 +78,7 @@ ARangeShooter::ARangeShooter()
     Arms->SetBoundsScale(3.f);
     Arms->AddTickPrerequisiteActor(this);
     Weapon=CreateDefaultSubobject<UStaticMeshComponent>("Weapon");
-    Weapon->SetupAttachment(View);
+    Weapon->SetupAttachment(GripSpace);
     Weapon->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Weapon->CastShadow=false;
     Magazine=CreateDefaultSubobject<UStaticMeshComponent>("Magazine");
@@ -80,7 +90,7 @@ ARangeShooter::ARangeShooter()
         Part->CastShadow=false;
     }
     Flash=CreateDefaultSubobject<UPointLightComponent>("Pulse");
-    Flash->SetupAttachment(View);
+    Flash->SetupAttachment(GripSpace);
     Flash->SetRelativeLocation({85,14,-6});
     Flash->SetLightColor(FLinearColor(1,.44f,.12f));
     Flash->SetAttenuationRadius(220);
@@ -298,6 +308,7 @@ void ARangeShooter::BeginPlay()
     TargetRight=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Walk/MF_Unarmed_Walk_Right.MF_Unarmed_Walk_Right"));
     TargetWeapon=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Weapons/Pistol/Meshes/SM_Pistol.SM_Pistol"));
     SetupHands();
+    SetupBodyClips();
     Select(1);
     int32 Start=FParse::Param(FCommandLine::Get(),TEXT("RangeCheck"))?8:1;
     FParse::Value(FCommandLine::Get(),TEXT("RangeBay="),Start);
@@ -305,6 +316,14 @@ void ARangeShooter::BeginPlay()
     if(FParse::Param(FCommandLine::Get(),TEXT("RangePistol"))) Select(0);
     if(FParse::Param(FCommandLine::Get(),TEXT("RangeCheck"))) TestStage=1;
     UE_LOG(LogTemp,Display,TEXT("Range ready: %d dummies, weapon %s, audio %s"),Targets.Num(),*GetNameSafe(Weapon->GetStaticMesh()),*GetNameSafe(Shot));
+}
+
+FHitResult ARangeShooter::CrosshairTrace() const
+{
+    FHitResult Hit;
+    const FVector Start=View->GetComponentLocation();
+    GetWorld()->LineTraceSingleByChannel(Hit,Start,Start+View->GetForwardVector()*3000,ECC_Visibility,FCollisionQueryParams(NAME_None,false));
+    return Hit;
 }
 
 void ARangeShooter::Fire()
@@ -319,11 +338,19 @@ void ARangeShooter::Fire()
     Recoil->PredictShot(Caliber);
     if(Shot) UGameplayStatics::PlaySound2D(this,Shot,.32f,Caliber==0?1.3f:(Caliber==1?1.f:.8f));
     const FVector Start=View->GetComponentLocation();
-    FHitResult Hit;
-    GetWorld()->LineTraceSingleByChannel(Hit,Start,Start+View->GetForwardVector()*3000,ECC_Visibility,FCollisionQueryParams(NAME_None,false));
+    const FHitResult Hit=CrosshairTrace();
+    if(TestStage && FParse::Param(FCommandLine::Get(),TEXT("HipLineCheck")))
+    {
+        const FVector Muzzle=Weapon->GetComponentTransform().TransformPosition(FVector(44,0,Caliber==1?2.:4.24));
+        const double Gap=FVector::CrossProduct(Hit.ImpactPoint-Muzzle,Weapon->GetForwardVector()).Size();
+        const FVector Local=View->GetComponentTransform().InverseTransformPosition(Hit.ImpactPoint);
+        UE_LOG(LogTemp,Display,TEXT("Hip impact slot=%d drop=%.1f xyz=%.2f %.3f %.3f barrelGap=%.3f bone=%s"),
+            Caliber,Locomotion.Depth,Local.X,Local.Y,Local.Z,Gap,*Hit.BoneName.ToString());
+        ensureAlways(Hit.bBlockingHit && Gap<.1 && FMath::Abs(Local.Y)<.1 && FMath::Abs(Local.Z)<.1);
+    }
     auto* Target=Cast<ARangeDummy>(Hit.GetActor());
     double ClosestPass=BIG_NUMBER;
-    const FVector End=Hit.bBlockingHit?Hit.ImpactPoint:Start+View->GetForwardVector()*3000;
+    const FVector End=Hit.bBlockingHit?FVector(Hit.ImpactPoint):Start+View->GetForwardVector()*3000;
     for(ARangeDummy* D:Targets)
     {
         if(!IsValid(D)) continue;
