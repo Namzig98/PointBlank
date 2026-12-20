@@ -6,7 +6,7 @@ The crew has the diamonds. The getaway van is waiting. The device says there's a
 
 **Do we take the money home or rob the same place twice?**
 
-[Vertical slice](#30-minute-vertical-slice) · [Release roadmap](#release-roadmap) · [Core loop](#core-loop) · [Reality splits](#reality-splits) · [Worlds](#worlds) · [Progression](#progression) · [First mission](#first-mission) · [Open decisions](#open-decisions)
+[Art direction](#art-direction) · [Vertical slice](#30-minute-vertical-slice) · [Release roadmap](#release-roadmap) · [Core loop](#core-loop) · [Reality splits](#reality-splits) · [Worlds](#worlds) · [Progression](#progression) · [First mission](#first-mission) · [Open decisions](#open-decisions)
 
 ## Core direction
 
@@ -15,6 +15,42 @@ Four players take contracts, fight their way through hostile territory, recover 
 Keep the operators, weapon handling and physical consequences believable as the world gets stranger. A squadmate calling for covering fire while carrying a priceless candy crown should sound just as serious as one hauling gold.
 
 **Design status.** The decisions below guide the next build. Story beats, individual worlds, numerical examples and playtest ideas remain proposals. The [current prototype](#current-prototype) lists what is playable today.
+
+## Art direction
+
+**Confirmed visual identity — Style B, semi-realistic stylized 3D.** Keep the operators and gunplay grounded. Let a player recognize the same loading dock in two realities before they notice what replaced the sky. Use the four images below as visual targets for the vertical slice. The scene details illustrate possibilities and do not add gameplay requirements.
+
+### Visual rules for development
+
+- **Characters.** Preserve human proportions, weight and believable joints for physical hit reactions. Sculpt readable facial planes, group hair into locks and give clothing broad folds. Use silhouette and kit to distinguish teammates from cartel fighters even in shadow. The burgundy-shirted gunman reappears among the crew in some concepts. Do not reuse his enemy design for a teammate.
+- **First-person view.** Spend the most detail on the hands, weapon mechanisms, sights and material transitions. Check the grip, sight picture and view of the target during movement, reloads and recoil.
+- **Surfaces.** Use clean modular shapes, small bevels, broad color blocks and selective painted wear. Keep metal, concrete, cloth and painted wood distinct. Avoid dense surface noise, extreme faceting, heavy outlines and toy-like proportions.
+- **Light and scale.** Use warm ochre, faded teal and directional sun in The Compound. Change the light source, reflections and surrounding scale in The Dollhouse. Keep normal player scale and physics. Preserve readable threats, cover and exits through the transition.
+- **Review in Unreal.** Compare the same gameplay camera in daylight and lockdown. Check the van, cover edges and character silhouettes at combat distance without HUD markers. Reuse geometry and material sets, then profile lighting, shadows and texture memory on target hardware before increasing detail. These concepts do not establish performance budgets.
+
+### The Compound — warehouse firefight
+
+![An operator fires from teal shelving as a cartel gunman takes cover by the cash counter in Dock 04.](Art/Style-B/Compound-Firefight.png)
+
+Use this as the primary character and weapon reference. The aisle frames the getaway van. Warm light picks out the cash and the opposing silhouettes.
+
+### Starting headquarters — garage
+
+![An open white van, folding table, map and illuminated armory in a garage at dusk.](Art/Style-B/Garage.png)
+
+Warm work lights separate the armory, planning table and cargo bay. Keep the starter space modest enough that each upgrade visibly changes the room.
+
+### The Dollhouse — emergency lockdown
+
+![A teammate points toward the van as a shutter descends under red beacons and a giant inspection lamp.](Art/Style-B/Dollhouse-Lockdown.png)
+
+Keep Dock 04 and the forklift recognizable. Cold laboratory light reveals the enclosure while red beacons draw attention to the closing route. The white van must remain easy to find.
+
+### The Dollhouse — observation glass
+
+![Four operators watch a giant scientist lift a white van with tweezers beyond the glass.](Art/Style-B/Dollhouse-Glass.png)
+
+Use this wide view to judge scale. Familiar objects such as the van make the size of the laboratory clear. Let players notice the glass and ceiling before revealing the observer. The wide camera and tweezers are illustrative.
 
 ## Design decisions
 
