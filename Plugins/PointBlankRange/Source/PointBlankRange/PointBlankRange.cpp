@@ -220,6 +220,9 @@ void ARangeShooter::BuildRoom()
 
 void ARangeShooter::ResetTargets()
 {
+    Zoom=false;
+    SinceShot=1;
+    Flash->SetIntensity(0);
     ReloadAge=-1;
     Sight=SightRate=0;
     Ammo[0]=15;
@@ -228,8 +231,8 @@ void ARangeShooter::ResetTargets()
     ClearPlan(0);
     for(ARangeDummy* Target:Targets) if(IsValid(Target)) Target->Destroy();
     Targets.Empty();
-    auto* Manny=LoadObject<USkeletalMesh>(nullptr,TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
-    auto* Idle=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/Mannequins/Anims/Unarmed/MM_Idle.MM_Idle"));
+    auto* Manny=TargetMesh.Get();
+    auto* Idle=TargetIdle.Get();
     if(!Manny || !Idle){Result=TEXT("MISSING MANNY OR IDLE");return;}
     Focus.Reset();
     for(int I=0;I<(Bay==8?3:1);++I)
@@ -241,13 +244,13 @@ void ARangeShooter::ResetTargets()
         T->Bay=Bay;
         T->Body->SetSkeletalMeshAsset(Manny);
         T->Idle=Idle;
-        T->PistolPose=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/Mannequins/Anims/Pistol/MF_Pistol_Idle_ADS.MF_Pistol_Idle_ADS"));
+        T->PistolPose=TargetAim;
         T->Report=Shot;
         T->AimPoint=View->GetComponentLocation();
-        T->Jog=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Jog/MF_Unarmed_Jog_Fwd.MF_Unarmed_Jog_Fwd"));
-        T->Sidearm->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Weapons/Pistol/Meshes/SM_Pistol.SM_Pistol")));
-        T->StepLeft=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Walk/MF_Unarmed_Walk_Left.MF_Unarmed_Walk_Left"));
-        T->StepRight=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Walk/MF_Unarmed_Walk_Right.MF_Unarmed_Walk_Right"));
+        T->Jog=TargetJog;
+        T->Sidearm->SetStaticMesh(TargetWeapon);
+        T->StepLeft=TargetLeft;
+        T->StepRight=TargetRight;
         T->FinishSpawning(Pose);
         if(FParse::Param(FCommandLine::Get(),TEXT("RangeCheck")))
             UE_LOG(LogTemp,Display,TEXT("Pose controller: %s"),*GetNameSafe(T->Body->GetAnimInstance()));
@@ -287,6 +290,13 @@ void ARangeShooter::BeginPlay()
     Data->Profiles=GetDefault<UCombatCalibers>()->Profiles;
     Recoil->Calibers=Data;
     Shot=LoadObject<USoundBase>(nullptr,TEXT("/Game/XRFramework/Audio/Fire01.Fire01"));
+    TargetMesh=LoadObject<USkeletalMesh>(nullptr,TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
+    TargetIdle=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/Mannequins/Anims/Unarmed/MM_Idle.MM_Idle"));
+    TargetAim=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/Mannequins/Anims/Pistol/MF_Pistol_Idle_ADS.MF_Pistol_Idle_ADS"));
+    TargetJog=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Jog/MF_Unarmed_Jog_Fwd.MF_Unarmed_Jog_Fwd"));
+    TargetLeft=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Walk/MF_Unarmed_Walk_Left.MF_Unarmed_Walk_Left"));
+    TargetRight=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Walk/MF_Unarmed_Walk_Right.MF_Unarmed_Walk_Right"));
+    TargetWeapon=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Weapons/Pistol/Meshes/SM_Pistol.SM_Pistol"));
     SetupHands();
     Select(1);
     int32 Start=FParse::Param(FCommandLine::Get(),TEXT("RangeCheck"))?8:1;

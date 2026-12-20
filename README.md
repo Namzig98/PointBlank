@@ -19,7 +19,7 @@ Setup restores the 146 stock assets listed in TemplateAssets.txt from your insta
 
 ## First-person movement
 
-Use WASD relative to the camera. Q and E also strafe. Hold Left Shift to jog forward. Right mouse zoom takes priority and steadies the weapon. G toggles target armor. R reloads after firing. F5 clears momentum and resets the lane.
+Use WASD relative to the camera. Q and E also strafe. Hold Left Shift to jog forward. Right mouse zoom takes priority and steadies the weapon. G toggles target armor. R reloads after firing. V previews the reload even with a full magazine. F5 clears momentum, cancels reloads, refills all slots and resets the targets in place. The log records the reset duration in milliseconds. Use -RangeCheck -QuickResetCheck to exercise V and F5 six times.
 
 Try Range 07. Walk up to the low barrier, hold forward and add a strafe, then switch sides. Release the keys to feel the short braking step. Try the same sequence while zoomed.
 

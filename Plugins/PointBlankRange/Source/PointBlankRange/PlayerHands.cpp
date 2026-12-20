@@ -7,12 +7,12 @@
 
 void ARangeShooter::SetupHands()
 {
-    auto* Mesh=LoadObject<USkeletalMesh>(nullptr,TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
+    auto* Mesh=TargetMesh.Get();
     if(!Mesh) return;
     Arms->SetSkinnedAssetAndUpdate(Mesh,true);
     Arms->SetRelativeLocationAndRotation(FVector(-23,0,-164),FRotator(0,-90,0));
-    auto* Fabric=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-    for(int I=0;I<Arms->GetNumMaterials();++I)
+    auto* Fabric=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/RangeWeapons/M_RangeGlove.M_RangeGlove"));
+    for(int I=0;Fabric && I<Arms->GetNumMaterials();++I)
     {
         auto* M=UMaterialInstanceDynamic::Create(Fabric,Arms);
         M->SetVectorParameterValue("Color",I?FLinearColor(.007f,.009f,.012f):FLinearColor(.014f,.018f,.023f));
@@ -49,7 +49,7 @@ void ARangeShooter::PoseHands(double T)
     const bool Pistol=Caliber==0, Top=Caliber==1;
     const FTransform Gun=Weapon->GetRelativeTransform();
     auto Ease=[T](double A,double B){return FMath::SmoothStep(A,B,T);};
-    const double Reach=Ease(.025,.215)*(1.-Ease(.745,.955));
+    const double Reach=Ease(.025,Top?.215:.185)*(1.-Ease(Top?.745:.77,.955));
     const double Exchange=Ease(.436,.46)*(1.-Ease(.48,.50));
     const double Arc=4.*Reach*(1.-Reach);
     const auto& Main=RangeGrips::Firing[Caliber];
@@ -69,15 +69,17 @@ void ARangeShooter::PoseHands(double T)
     // The compact's loading port sits above the receiver. Clear its lip
     // before rolling the wrist over the magazine, in both directions.
     const double Over=Top?Ease(.132,.172)*(1.-Ease(.184,.215)):0.;
-    const double Peel=Ease(.715,.765)*(1.-Ease(.78,.86));
+    const double Peel=Top?Ease(.715,.765)*(1.-Ease(.78,.86)):Ease(.715,.785)*(1.-Ease(.8,.875));
     const double Lift=Ease(.005,.045)*(1.-Ease(.055,.11))+Ease(.855,.899)*(1.-Ease(.916,.955));
-    const FVector Unseat=Top?FVector(0,0,6.5):FVector(0,-4.5,-2.5);
+    const FVector Unseat=Top?FVector(0,0,6.5):FVector(0,-4.5,Pistol?-6.5:-2.5);
     const FVector Detach=Pistol?FVector(0,-1.7,-.4):FVector(0,1.2,-4.);
     OffHand.Knuckle+=Gun.TransformVectorNoScale(Peel*Unseat+Lift*Detach+FVector(0,.85*Over,5.4*Over));
     const double Turn=Ease(.066,.189)*(1.-Ease(.782,.912));
     OffHand.Frame=FQuat::Slerp(OffHand.Frame,Contact.Frame,Turn);
 
     const FTransform ToMesh=Arms->GetRelativeTransform().Inverse();
+    // Open the thumb away from the well before wrapping the magazine.
+    const double Spread=Top?0.:Ease(.085,.145)*(1.-Ease(.79,.855));
     const bool Validate=TestStage && FParse::Param(FCommandLine::Get(),TEXT("HandsCheck"));
     const bool Check=TestStage && FParse::Param(FCommandLine::Get(),TEXT("GripTrace"));
     for(int Side:{-1,1})
@@ -151,8 +153,10 @@ void ARangeShooter::PoseHands(double T)
             const double Pull=1.-FMath::SmoothStep(.02,.13,double(SinceShot));
             // Uncurl before the support hand travels. Index leads the return.
             const double Lag=(Thumb?1:Finger)*.006;
-            const double Release=Left?Ease(.015+Lag,.067+Lag)*(1.-Ease(.128+Lag,.196+Lag))+
-                Exchange*.17+Ease(.739+Lag,.789+Lag)*(1.-Ease(.87+Lag,.95+Lag)):0.;
+            const double Release=!Left?0.:Top?Ease(.015+Lag,.067+Lag)*(1.-Ease(.128+Lag,.196+Lag))+
+                Exchange*.17+Ease(.739+Lag,.789+Lag)*(1.-Ease(.87+Lag,.95+Lag)):
+                Ease(.015+Lag,.075+Lag)*(1.-Ease(.17+Lag,.237+Lag))+
+                Exchange*.17+Ease(.69+Lag,.757+Lag)*(1.-Ease(.87+Lag,.95+Lag));
             const double* From=Left?Rest.Finger[Finger]:Main.Finger[Finger];
             const double* To=Left?AmmoGrip.Finger[Finger]:From;
             FVector JointPos=End+Change.RotateVector(Pos(Start)-Pos(Wrist))*GloveScale;
@@ -163,10 +167,10 @@ void ARangeShooter::PoseHands(double T)
                 if(!Local.IsValidIndex(I) || (Link && Skeleton.GetParentIndex(I)!=I-1)) break;
                 const FVector Natural=Link<2?Pos(I+1)-Pos(I):Pos(I)-Pos(I-1);
                 const int J=Link*2;
-                const double Open=Thumb?(Top?69.:25.):10.+Link*12.;
+                const double Open=Thumb?(Top?69.:25.+53.*Spread):10.+Link*12.;
                 const double Bend=FMath::Lerp(FMath::Lerp(From[J],To[J],Turn),Open,Release)+
                     (Trigger?Pull*(Link?6.:1.5):0.);
-                const double Pitch=FMath::Lerp(FMath::Lerp(From[J+1],To[J+1],Turn),Thumb?(Top?65.:36.):0.,Release);
+                const double Pitch=FMath::Lerp(FMath::Lerp(From[J+1],To[J+1],Turn),Thumb?(Top?65.:36.-48.*Spread):0.,Release);
                 const double Angle=FMath::DegreesToRadians(Bend);
                 const double Elevation=FMath::DegreesToRadians(Pitch);
                 const FVector Target(FMath::Cos(Angle)*FMath::Cos(Elevation),

@@ -54,9 +54,9 @@ void ARangeShooter::Select(int32 Id)
     PoseWeapon(0);
 }
 
-void ARangeShooter::StartReload()
+void ARangeShooter::StartReload(bool Preview)
 {
-    if(ReloadAge<0 && Ammo[Caliber]<Capacity()){ReloadAge=0;Zoom=false;}
+    if(ReloadAge<0 && (Preview || Ammo[Caliber]<Capacity())){ReloadAge=0;Zoom=false;}
 }
 
 void ARangeShooter::PoseWeapon(float Dt)
@@ -86,15 +86,19 @@ void ARangeShooter::PoseWeapon(float Dt)
     const double Seat=Ease(.63,.71)*(1.-Ease(.71,.79));
     const FVector Hip=Pistol?FVector(51,12,-14):Top?FVector(44,14,-12.9):FVector(48,12,-12);
     const FVector Eye=Pistol?FVector(54,0,-7.22):Top?FVector(36,0,-12.45):FVector(48,0,-7.5);
-    const FVector Service=Pistol?FVector(48,6,3):Top?FVector(48,8,-8):FVector(56,4,2);
+    const FVector Service=Pistol?FVector(44,6,4):Top?FVector(48,8,-8):FVector(52,6,3);
     const FVector Base=FMath::Lerp(FMath::Lerp(Hip,Eye,Ads),Service,Lift)+FVector(1.45*Raise,.75*Raise,Seat*.72+.66*Raise);
-    const FRotator Cant=FRotator(Pistol?-4:Top?2:-5,Pistol?-28:Top?-43:-29,Top?-45:33)*Lift+
+    const FRotator Cant=FRotator(Pistol?-4:Top?2:-5,Pistol?-18:Top?-43:-22,Top?-45:23)*Lift+
         FRotator(-1.65,.6,-3.1)*Raise+FRotator(-2.8,-7,-4)*(Top?(1.-Ads)*(1.-Lift):0.);
     const FQuat Rot=Recoil->WeaponOffset.GetRotation()*Cant.Quaternion();
     Weapon->SetRelativeLocationAndRotation(Base+Locomotion.WeaponOffset*(1.-Ads)+Recoil->WeaponOffset.GetLocation(),Rot);
-    const double Out=Ease(.215,.395)*(1.-Ease(.53,.715));
+    // The pistol latch exposes the base before the fingers close. On
+    // insertion, keep the grip low until the final push into the well.
+    const double Latch=Pistol?.35*Ease(.095,.18)*(1.-Ease(.715,.785)):0.;
+    const double Out=Top?Ease(.215,.395)*(1.-Ease(.53,.715)):
+        Latch+(1.-Latch)*Ease(.268,.403)*(1.-Ease(.53,.715));
     const double Away=Ease(.34,.46)*(1.-Ease(.48,.595));
-    const FVector Extract=Pistol?FVector(-4,0,-12):Top?FVector(-5,0,8):FVector(0,0,-16);
+    const FVector Extract=Pistol?FVector(-4.1,0,-12):Top?FVector(-5,0,8):FVector(0,0,-16);
     // Move the spent magazine below the view, then bring up the replacement.
     const FVector Pocket=Weapon->GetRelativeTransform().InverseTransformPosition(FVector(27,-23,-44));
     // The replacement approaches from farther left, straightening before contact.
@@ -102,10 +106,11 @@ void ARangeShooter::PoseWeapon(float Dt)
     const FVector Exit=Top?FVector(-2,-13,2):FVector(-1,-4,0);
     const FVector Retrieve=Weapon->GetRelativeTransform().InverseTransformVectorNoScale(FVector(4,-6,1.5));
     const double Arc=4.*Away*(1.-Away);
+    const double Rock=(!Top && !Pistol)?-12.*Ease(.246,.34)*(1.-Ease(.59,.71)):0.;
     Magazine->SetRelativeLocationAndRotation(FMath::Lerp(Extract*Out,Pocket,Away)+(Exit+Retrieve*Fresh)*Arc,
-        FRotator(0,(-13+Fresh*22)*Away,(19-Fresh*24)*Away));
+        FRotator(Rock,(-13+Fresh*22)*Away,(19-Fresh*24)*Away));
     Magazine->SetVisibility(T<.458 || T>.477);
-    const double Rack=Ease(.72,.81)*(1.-Ease(.81,.87));
+    const double Rack=Ease(.785,.855)*(1.-Ease(.855,.914));
     const double Kick=1.-FMath::SmoothStep(.024,.105,double(SinceShot));
     Slide->SetRelativeLocation(FVector(-2.8*FMath::Max(Rack,Kick),0,0));
     PoseHands(T);

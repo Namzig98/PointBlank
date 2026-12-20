@@ -252,8 +252,8 @@ public:
     int Ammo[3]={15,30,30};
     float ReloadAge=-1, Sight=0;
     int Capacity() const {return Caliber==0?15:30;}
-    float ReloadDuration() const {return Caliber==0?1.42f:Caliber==1?1.98f:1.74f;}
-    void StartReload();
+    float ReloadDuration() const {return Caliber==0?1.56f:Caliber==1?1.98f:1.86f;}
+    void StartReload(bool Preview=false);
     void PoseWeapon(float Dt);
     void CheckWeapons(float Dt);
     UPROPERTY() TObjectPtr<UProceduralRecoilComponent> Recoil;
@@ -295,6 +295,13 @@ public:
     void CheckDynamic(float Delta);
     void CheckObstacles(float Delta);
 
+    UPROPERTY() TObjectPtr<USkeletalMesh> TargetMesh;
+    UPROPERTY() TObjectPtr<UStaticMesh> TargetWeapon;
+    UPROPERTY() TObjectPtr<UAnimSequence> TargetIdle;
+    UPROPERTY() TObjectPtr<UAnimSequence> TargetAim;
+    UPROPERTY() TObjectPtr<UAnimSequence> TargetJog;
+    UPROPERTY() TObjectPtr<UAnimSequence> TargetLeft;
+    UPROPERTY() TObjectPtr<UAnimSequence> TargetRight;
     void ResetTargets();
     void Select(int32 Id);
     void Fire();

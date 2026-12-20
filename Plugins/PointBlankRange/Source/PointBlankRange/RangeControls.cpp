@@ -7,6 +7,7 @@
 #include "Engine/Engine.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
+#include "InputKeyEventArgs.h"
 #include "UnrealClient.h"
 
 void ARangeShooter::ToggleDuel()
@@ -50,7 +51,26 @@ void ARangeShooter::Tick(float Delta)
             return;
         }
     }
-    if(Press(EKeys::R)) StartReload();
+    const bool CheckReset=TestStage && FParse::Param(FCommandLine::Get(),TEXT("QuickResetCheck"));
+    if(CheckReset)
+    {
+        TestTime+=Delta;
+        auto Cross=[&](float At){return TestTime>=At && TestTime-Delta<At;};
+        auto Send=[&](FKey Key,EInputEvent Event){
+            PC->InputKey(FInputKeyEventArgs(nullptr,FInputDeviceId::CreateFromInternalId(0),Key,Event,Event==IE_Pressed?1.f:0.f,false,FPlatformTime::Cycles64()));
+        };
+        if(Cross(.1f)) Send(EKeys::V,IE_Pressed);
+        if(Cross(.2f)){Send(EKeys::V,IE_Released);ensureAlways(ReloadAge>=0);}
+        if(Cross(.3f)){Shots=1;Ammo[Caliber]=0;Send(EKeys::F5,IE_Pressed);}
+        if(Cross(.4f)) Send(EKeys::F5,IE_Released);
+        if(TestTime>.5f)
+        {
+            ensureAlways(!Shots && Ammo[Caliber]==Capacity() && ReloadAge<0 && Targets.Num()==(Bay==8?3:1));
+            TestTime=0;
+            if(++TestStage>6) PC->ConsoleCommand(TEXT("quit"));
+        }
+    }
+    if(Press(EKeys::R) || Press(EKeys::V)) StartReload(Press(EKeys::V));
     Zoom=ReloadAge<0 && PC->IsInputKeyDown(EKeys::RightMouseButton);
     float DX,DY;
     PC->GetInputMouseDelta(DX,DY);
@@ -78,7 +98,15 @@ void ARangeShooter::Tick(float Delta)
         else if(!Collapse) Collapse=true;
         else {AutoReact=true;Collapse=false;}
     }
-    if(Press(EKeys::F5)){ResetMovement();SetActorLocation(FVector(0,0,163));ResetTargets();Aim=StartAim();}
+    if(Press(EKeys::F5))
+    {
+        const double Start=FPlatformTime::Seconds();
+        ResetMovement();
+        SetActorLocation(FVector(0,0,163));
+        ResetTargets();
+        Aim=StartAim();
+        UE_LOG(LogTemp,Display,TEXT("Quick reset bay=%d targets=%d %.2f ms"),Bay,Targets.Num(),1000.*(FPlatformTime::Seconds()-Start));
+    }
     if(Press(EKeys::LeftBracket)||Press(EKeys::RightBracket))
     {
         Power=FMath::Clamp(Power+(Press(EKeys::LeftBracket)?-.1f:.1f),.1f,3.f);
@@ -95,6 +123,7 @@ void ARangeShooter::Tick(float Delta)
     View->SetRelativeRotation(Aim+Recoil->CameraOffset);
     PoseWeapon(Delta);
     if(Press(EKeys::LeftMouseButton)||(Caliber && PC->IsInputKeyDown(EKeys::LeftMouseButton) && SinceShot>(Caliber==1?.095f:.14f))) Fire();
+    if(CheckReset) return;
     if(Bay==8) Coordinate(Delta);
     if(TestStage && FParse::Param(FCommandLine::Get(),TEXT("BraceCheck"))){CheckBrace(Delta);return;}
     if(TestStage && FParse::Param(FCommandLine::Get(),TEXT("TravelCheck")))
@@ -290,7 +319,7 @@ void ARangeDisplay::DrawHUD()
     DrawRect(Ink,0,H-76*K,W,76*K);
     Txt(TEXT("TAB   RANGES      Z / X   PREV / NEXT"),30*K,H-63*K,1.f,Amber);
     Txt(S->BayHint(S->Bay),364*K,H-63*K,1.f,Paper);
-    Txt(TEXT("WASD Move   Shift Jog   LMB Fire   RMB Aim   R Reload   1/2/3 Weapon   [ ] Power   G Armor   F Reaction   T Duel   F5 Reset"),30*K,H-33*K,.98f,Grey);
+    Txt(TEXT("WASD Move   Shift Jog   LMB Fire   RMB Aim   R Reload   V Preview   1/2/3 Weapon   [ ] Power   G Armor   F Reaction   T Duel   F5 Reset"),30*K,H-33*K,.98f,Grey);
     if(!S->TestStage || FParse::Param(FCommandLine::Get(),TEXT("WeaponCheck")))
     {
         DrawRect(Ink,W-248*K,H-129*K,224*K,42*K);
