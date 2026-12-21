@@ -156,7 +156,7 @@ void ARangeShooter::Tick(float Delta)
     UpdatePlayerBody(Delta);
     PoseWeapon(Delta);
     if(Inspection.Active) PresentCharacter();
-    if(Locomotion.Glance==0 && (Press(EKeys::LeftMouseButton)||(Caliber && PC->IsInputKeyDown(EKeys::LeftMouseButton) && SinceShot>(Caliber==1?.095f:.14f)))) Fire();
+    if(Locomotion.Glance==0 && (Press(EKeys::LeftMouseButton)||(RangeWeapons::Slots[Caliber].RepeatSeconds>0 && PC->IsInputKeyDown(EKeys::LeftMouseButton) && SinceShot>RangeWeapons::Slots[Caliber].RepeatSeconds))) Fire();
     if(CheckReset || CheckView) return;
     if(Bay==8) Coordinate(Delta);
     if(TestStage && FParse::Param(FCommandLine::Get(),TEXT("BraceCheck"))){CheckBrace(Delta);return;}

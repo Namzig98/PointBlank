@@ -12,6 +12,15 @@ bool FCombatSpringTest::RunTest(const FString&)
         const auto* Profile = UCombatCalibers::Resolve(nullptr,Id);
         if (!TestNotNull(TEXT("Default caliber"),Profile)) return false;
         const double W = Profile->Frequency;
+        FGroundedRecoilSpring Spring;
+        Spring.Kick(*Profile, .5);
+        Spring.Advance(1./W);
+        TestTrue(TEXT("Weapon travel"),FMath::IsNearlyEqual(Spring.Weapon().GetLocation().X,-double(Profile->Kick),1.e-5));
+        TestTrue(TEXT("Weapon pitch"),FMath::IsNearlyEqual(Spring.Weapon().Rotator().Pitch,Profile->Rotation.Pitch,1.e-5));
+        TestTrue(TEXT("Camera pitch"),FMath::IsNearlyEqual(Spring.Camera().Pitch,Profile->Rotation.Pitch*Profile->CameraFraction,1.e-5));
+        TestTrue(TEXT("Camera yaw"),FMath::IsNearlyEqual(Spring.Camera().Yaw,.5*Profile->Rotation.Yaw*Profile->CameraFraction,1.e-5));
+        Spring.Advance(2.f);
+        TestTrue(TEXT("Recoil settled"),Spring.Weapon().Equals(FTransform::Identity) && Spring.Camera().IsZero());
         FVector4 X(0,0,0,0), V(0,Profile->Rotation.Pitch*W*FMath::Exp(1.),0,0);
         FVector4 A=X,B=V;
         Grounded::Step(X,V,W,1./W);

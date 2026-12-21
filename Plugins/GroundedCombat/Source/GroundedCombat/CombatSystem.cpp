@@ -53,12 +53,24 @@ void UProceduralRecoilComponent::PredictShot(uint8 Id)
 {
     const auto* P = UCombatCalibers::Resolve(Calibers,Id);
     if (!P || !IsLocalShooter()) return;
-    Omega = FMath::Clamp(P->Frequency,1.f,100.f);
-    CameraScale = FMath::Clamp(P->CameraFraction,0.f,1.f);
-    const double Side = FMath::FRandRange(-1.f,1.f);
-    Velocity += FVector4(-P->Kick,P->Rotation.Pitch,Side*P->Rotation.Yaw,Side*P->Rotation.Roll)
-        * (2.718281828459 * Omega);
+    Spring.Kick(*P, FMath::FRandRange(-1.f,1.f));
     SetComponentTickEnabled(true);
+}
+
+void FGroundedRecoilSpring::Kick(const FCaliberBallisticsData& P, double Side)
+{
+    Omega = FMath::Clamp(P.Frequency,1.f,100.f);
+    CameraScale = FMath::Clamp(P.CameraFraction,0.f,1.f);
+    Velocity += FVector4(-P.Kick,P.Rotation.Pitch,Side*P.Rotation.Yaw,Side*P.Rotation.Roll)
+        * (2.718281828459 * Omega);
+}
+
+bool FGroundedRecoilSpring::Advance(float Dt)
+{
+    Grounded::Step(Position,Velocity,Omega,Dt);
+    if (Position.SizeSquared() >= 1.e-7 || Velocity.SizeSquared() >= 1.e-5) return true;
+    Position = Velocity = FVector4(0,0,0,0);
+    return false;
 }
 
 void UProceduralRecoilComponent::ConfirmFire(uint8 Id, float Pitch)
@@ -76,14 +88,10 @@ void UProceduralRecoilComponent::RemoteFire_Implementation(uint8 Id, uint8 Pitch
 void UProceduralRecoilComponent::TickComponent(float Dt,ELevelTick Type,FActorComponentTickFunction* Tick)
 {
     Super::TickComponent(Dt,Type,Tick);
-    Grounded::Step(Position,Velocity,Omega,Dt);
-    if (!IsLocalShooter() || (Position.SizeSquared() < 1.e-7 && Velocity.SizeSquared() < 1.e-5))
-    {
-        Position = Velocity = FVector4(0,0,0,0);
-        SetComponentTickEnabled(false);
-    }
-    WeaponOffset = FTransform(FRotator(Position.Y,Position.Z,Position.W),FVector(Position.X,0,0));
-    CameraOffset = FRotator(Position.Y*CameraScale,Position.Z*CameraScale,0);
+    if (!IsLocalShooter()) Spring = FGroundedRecoilSpring();
+    if (!Spring.Advance(Dt)) SetComponentTickEnabled(false);
+    WeaponOffset = Spring.Weapon();
+    CameraOffset = Spring.Camera();
 }
 
 void UPhysicsBudgetSubsystem::Release(UPhysicsHitReactionComponent* Item)

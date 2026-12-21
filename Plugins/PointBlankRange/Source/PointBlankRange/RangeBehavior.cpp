@@ -329,17 +329,20 @@ void ARangeDummy::Tick(float Delta)
         }
     }
     SinceImpact+=Delta;
-    if(Bay!=2 && !DeadLeg() && (!DroppedGun || Stance.Grounded)) UpdateThreat(Delta);
+    if(!bExternalOrders && Bay!=2 && !DeadLeg() && (!DroppedGun || Stance.Grounded)) UpdateThreat(Delta);
     CheckFooting(Delta);
     AdvanceStance(Delta);
-    if(DeadLeg() || (DroppedGun && !Stance.Grounded)) RunAway(Delta);
-    else if(Bay==2) Shuttle(Delta);
-    else if((Bay>=6 && Bay<=8) || Stance.Grounded) RunToCover(Delta);
+    if(!bExternalOrders)
+    {
+        if(DeadLeg() || (DroppedGun && !Stance.Grounded)) RunAway(Delta);
+        else if(Bay==2) Shuttle(Delta);
+        else if((Bay>=6 && Bay<=8) || Stance.Grounded) RunToCover(Delta);
+    }
     const bool Drag=DeadLeg() && Moving && !Motion.Drop;
     Stance.DragWeight=FMath::FInterpConstantTo(Stance.DragWeight,Drag?1.f:0.f,Delta,2.25f);
     if(Stance.DragWeight==0) Stance.DragPhase=0;
     UpdateGrip(Delta);
-    UpdateReturnFire(Delta);
+    if(!bExternalOrders) UpdateReturnFire(Delta);
     if((Motion.Time>=0 && Motion.Time<.31f) || Stance.Age<.31f) UpdateBalance(Delta);
     if(SinceImpact>1.1f) Load=FMath::Max(0.f,Load-Delta*.55f);
     if(Motion.Time<0 || Reaction->State==ECombatReaction::Collapsed) return;

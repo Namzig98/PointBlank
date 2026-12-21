@@ -47,6 +47,18 @@ struct GROUNDEDCOMBAT_API FCaliberHitPayload
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FFireCue, uint8, Caliber, float, AimPitch);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FImpactCue, FCaliberHitPayload, Hit);
 
+// Pure spring state shared by local prediction, authoritative rays and replicas.
+struct GROUNDEDCOMBAT_API FGroundedRecoilSpring
+{
+    void Kick(const FCaliberBallisticsData& Profile, double Side);
+    bool Advance(float Dt);
+    FTransform Weapon() const { return FTransform(FRotator(Position.Y,Position.Z,Position.W),FVector(Position.X,0,0)); }
+    FRotator Camera() const { return FRotator(Position.Y*CameraScale,Position.Z*CameraScale,0); }
+private:
+    FVector4 Position = FVector4(0,0,0,0), Velocity = FVector4(0,0,0,0);
+    float Omega = 1, CameraScale = 0;
+};
+
 UCLASS(ClassGroup=Combat, meta=(BlueprintSpawnableComponent))
 class GROUNDEDCOMBAT_API UProceduralRecoilComponent : public UActorComponent
 {
@@ -62,8 +74,7 @@ public:
     virtual void TickComponent(float Dt, ELevelTick Type, FActorComponentTickFunction* Tick) override;
 private:
     UFUNCTION(NetMulticast, Unreliable) void RemoteFire(uint8 Id, uint8 Pitch);
-    FVector4 Position = FVector4(0,0,0,0), Velocity = FVector4(0,0,0,0);
-    float Omega = 1, CameraScale = 0;
+    FGroundedRecoilSpring Spring;
     bool IsLocalShooter() const;
 };
 

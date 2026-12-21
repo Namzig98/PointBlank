@@ -169,6 +169,7 @@ public:
     void NoticeShot(FVector Origin);
     void UpdateThreat(float Dt);
     void RunToCover(float Dt);
+    bool bExternalOrders=false;
     int32 Bay=8;
     int32 RunSign=1;
     void Shuttle(float Dt);
@@ -235,6 +236,21 @@ public:
     virtual void Tick(float Delta) override;
 };
 
+namespace RangeWeapons
+{
+    struct FSpec
+    {
+        int32 Capacity;
+        float ReloadSeconds, RepeatSeconds, SoundPitch;
+    };
+    inline constexpr FSpec Slots[] = {
+        {15, 1.56f, 0.f,   1.3f},
+        {30, 1.98f, .095f, 1.f},
+        {30, 1.86f, .14f,  .8f}
+    };
+    inline constexpr double TraceLength = 3000.;
+}
+
 UCLASS()
 class ARangeShooter : public APawn
 {
@@ -251,6 +267,7 @@ public:
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Slide;
     UPROPERTY() TObjectPtr<class UPoseableMeshComponent> Arms;
     UPROPERTY() TObjectPtr<class UPoseableMeshComponent> PlayerBody;
+    UPROPERTY(Transient) TObjectPtr<UPoseableMeshComponent> OperatorHead;
     void UpdatePlayerBody(float Dt);
     void PosePlayerSpine(const FTransform& Hip,const FVector& Travel,const FVector& Load);
     void CheckPlayerBody(float Dt);
@@ -283,10 +300,10 @@ public:
     void PoseHands(double T,const FTransform& ReloadReference);
     void PoseProceduralHands(double T);
     float SightRate=0;
-    int Ammo[3]={15,30,30};
+    int Ammo[3]={RangeWeapons::Slots[0].Capacity,RangeWeapons::Slots[1].Capacity,RangeWeapons::Slots[2].Capacity};
     float ReloadAge=-1, Sight=0;
-    int Capacity() const {return Caliber==0?15:30;}
-    float ReloadDuration() const {return Caliber==0?1.56f:Caliber==1?1.98f:1.86f;}
+    int Capacity() const {return RangeWeapons::Slots[Caliber].Capacity;}
+    float ReloadDuration() const {return RangeWeapons::Slots[Caliber].ReloadSeconds;}
     double CharacterReloadWeight(double Phase) const
     {
         return FMath::SmoothStep(0.,.27,Phase)*(1.-FMath::SmoothStep(.72,1.,Phase));

@@ -29,7 +29,7 @@ void ARangeShooter::CalcCamera(float DeltaTime,FMinimalViewInfo& OutResult)
 
 void ARangeShooter::UpdatePlayerBody(float Dt)
 {
-    if(!IsLocallyControlled() || !TargetMesh || ArmBind.IsEmpty()) return;
+    if(!TargetMesh || ArmBind.IsEmpty()) return;
     if(!PlayerBody->GetSkinnedAsset()) PlayerBody->SetSkinnedAssetAndUpdate(TargetMesh,true);
     auto& Local=PlayerBody->BoneSpaceTransforms;
     if(!PlayerBody->GetSkinnedAsset() || Local.Num()!=ArmBind.Num()) return;

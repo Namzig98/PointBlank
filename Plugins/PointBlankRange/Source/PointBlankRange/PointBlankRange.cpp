@@ -1,4 +1,5 @@
 #include "PointBlankRange.h"
+#include "RangeImpact.h"
 #include "Camera/CameraComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -245,8 +246,7 @@ void ARangeShooter::ResetTargets()
     Flash->SetIntensity(0);
     ReloadAge=-1;
     Sight=SightRate=0;
-    Ammo[0]=15;
-    Ammo[1]=Ammo[2]=30;
+    for(int I=0;I<UE_ARRAY_COUNT(Ammo);++I) Ammo[I]=RangeWeapons::Slots[I].Capacity;
     PoseWeapon(0);
     ClearPlan(0);
     for(ARangeDummy* Target:Targets) if(IsValid(Target)) Target->Destroy();
@@ -332,7 +332,7 @@ FHitResult ARangeShooter::CrosshairTrace() const
 {
     FHitResult Hit;
     const FVector Start=View->GetComponentLocation();
-    GetWorld()->LineTraceSingleByChannel(Hit,Start,Start+View->GetForwardVector()*3000,ECC_Visibility,FCollisionQueryParams(NAME_None,false));
+    GetWorld()->LineTraceSingleByChannel(Hit,Start,Start+View->GetForwardVector()*RangeWeapons::TraceLength,ECC_Visibility,FCollisionQueryParams(NAME_None,false));
     return Hit;
 }
 
@@ -346,7 +346,7 @@ void ARangeShooter::Fire()
     SinceShot=0;
     ++Shots;
     Recoil->PredictShot(Caliber);
-    if(Shot) UGameplayStatics::PlaySound2D(this,Shot,.32f,Caliber==0?1.3f:(Caliber==1?1.f:.8f));
+    if(Shot) UGameplayStatics::PlaySound2D(this,Shot,.32f,RangeWeapons::Slots[Caliber].SoundPitch);
     const FVector Start=View->GetComponentLocation();
     const FHitResult Hit=CrosshairTrace();
     if(TestStage && FParse::Param(FCommandLine::Get(),TEXT("HipLineCheck")))
@@ -360,7 +360,7 @@ void ARangeShooter::Fire()
     }
     auto* Target=Cast<ARangeDummy>(Hit.GetActor());
     double ClosestPass=BIG_NUMBER;
-    const FVector End=Hit.bBlockingHit?FVector(Hit.ImpactPoint):Start+View->GetForwardVector()*3000;
+    const FVector End=Hit.bBlockingHit?FVector(Hit.ImpactPoint):Start+View->GetForwardVector()*RangeWeapons::TraceLength;
     for(ARangeDummy* D:Targets)
     {
         if(!IsValid(D)) continue;
@@ -391,31 +391,11 @@ void ARangeShooter::Fire()
     if(Target)
     {
         Target->Reaction->Calibers=Recoil->Calibers;
-        const ERangePart Part=Target->RegionAt(Hit);
-        const auto& Region=FRegionProfile::Get(Part);
-        if(Target->Reaction->State==ECombatReaction::Collapsed)
-        {
-            LastHit=Target->HitRagdoll(Hit,Caliber,Armor,AutoReact || Collapse);
-            if(LastHit)
-            {
-                Focus=Target;
-                ++Hits;
-                Result=FString::Printf(TEXT("%s / DOWN"),Region.Name);
-            }
-            return;
-        }
-        LastHit=Target->Reaction->ApplyServerHit(Hit,Caliber,Armor && Region.Protected(),false,false,Region.Kick)>0;
+        LastHit=RangeImpact::Apply(*Target,Hit,Caliber,Armor,Collapse,AutoReact,Result);
         if(LastHit)
         {
             ++Hits;
-
             Focus=Target;
-            Target->Engaged=Duel && !Target->Motion.Drop;
-            Result=Target->Respond(Hit,Caliber,Armor,Collapse,AutoReact,Part);
-            if(Target->Dead) Result+=TEXT(" / DEAD");
-            else if(Region.Critical!=ERangeCritical::None && Target->Motion.Critical==Region.Critical)
-                Result+=Region.Critical==ERangeCritical::Heart?TEXT(" / FADING"):TEXT(" / DOWN");
-            else Result+=FString::Printf(TEXT(" / %d%% INJURY"),FMath::RoundToInt(100*Target->Injuries.At(Part)));
         }
     }
     if(TestStage) UE_LOG(LogTemp,Display,TEXT("Range shot %d: %s state=%d"),Caliber,*Result,Target?int(Target->Reaction->State):-1);

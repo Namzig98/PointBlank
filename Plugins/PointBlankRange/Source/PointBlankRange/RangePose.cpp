@@ -1,5 +1,4 @@
 #include "PointBlankRange.h"
-#include "CoopRange.h"
 #include "Algo/Find.h"
 #include "Animation/AnimInstanceProxy.h"
 #include "Animation/AnimSequence.h"
@@ -1082,78 +1081,3 @@ struct FRangeProxy final : FAnimInstanceProxy
 }
 
 FAnimInstanceProxy* URangePose::CreateAnimInstanceProxy(){return new FRangeProxy(this);}
-
-// Capture game-thread state once. Evaluation only uses the immutable clip
-// assets retained by the pawn and the local pose, even on worker threads.
-namespace
-{
-struct FCoopPoseProxy final : FAnimInstanceProxy
-{
-    explicit FCoopPoseProxy(UAnimInstance* Owner) : FAnimInstanceProxy(Owner) {}
-    UAnimSequence* Clip = nullptr;
-    UAnimSequence* Previous = nullptr;
-    double Time = 0, PriorTime = 0;
-    float Blend = 1, Low = 0, Pitch = 0;
-    virtual void PreUpdate(UAnimInstance* Instance, float Dt) override
-    {
-        FAnimInstanceProxy::PreUpdate(Instance, Dt);
-        const auto* Player = Cast<ACoopOperator>(Instance->GetOwningActor());
-        if (!Player) return;
-        if (Clip != Player->CurrentClip())
-        {
-            Previous = Clip;
-            PriorTime = Time;
-            Clip = Player->CurrentClip();
-            Time = 0;
-            Blend = Previous ? 0 : 1;
-        }
-        if (!Clip || Clip->GetPlayLength() <= 0) return;
-        Blend = FMath::Min(1.f, Blend + 9.f * Dt);
-        Time += Dt * Player->ClipRate();
-        const double Length = Clip->GetPlayLength();
-        Time = Player->bReloading ? FMath::Min(Time, Length) : FMath::Fmod(Time, Length);
-        Low = Player->StanceBlend();
-        Pitch = FMath::Clamp(FRotator::NormalizeAxis(Player->GetBaseAimRotation().Pitch), -55., 55.);
-    }
-
-    virtual bool Evaluate(FPoseContext& Out) override
-    {
-        Out.ResetToRefPose();
-        if (!Clip) return true;
-        FAnimationPoseData Data(Out);
-        FCompactPose From;
-        if (Previous && Blend < 1)
-        {
-            Previous->GetAnimationPose(Data, FAnimExtractContext(PriorTime));
-            From.CopyBonesFrom(Out.Pose);
-        }
-        Clip->GetAnimationPose(Data, FAnimExtractContext(Time));
-        if (Previous && Blend < 1)
-            for (auto I : Out.Pose.ForEachBoneIndex())
-            {
-                FTransform Mixed;
-                Mixed.Blend(From[I], Out.Pose[I], Blend);
-                Out.Pose[I] = Mixed;
-            }
-
-        FBodyPose Rig{Out.Pose};
-        const Index Hip = Rig.Bone("pelvis"), Left = Rig.Bone("foot_l"), Right = Rig.Bone("foot_r");
-        if (Low > 0 && Hip.IsValid() && Left.IsValid() && Right.IsValid())
-        {
-            const FVector L = Rig.At(Left), R = Rig.At(Right);
-            const FVector Shift(0, -12. * Low, -42. * Low);
-            Out.Pose[Hip].AddToTranslation(Rig.World(Out.Pose.GetParentBoneIndex(Hip)).InverseTransformVectorNoScale(Shift));
-            Rig.Reach(Left, L, FVector(.22, 1, 0), 1., true);
-            Rig.Reach(Right, R, FVector(-.22, 1, 0), 1., true);
-            Rig.Bend("spine_01", FVector::ForwardVector, -15. * Low);
-            Rig.Bend("spine_03", FVector::ForwardVector, 10. * Low);
-            Rig.Bend("neck_01", FVector::ForwardVector, 5. * Low);
-        }
-        Rig.Bend("spine_03", FVector::ForwardVector, Pitch * .65);
-        Rig.Bend("spine_04", FVector::ForwardVector, Pitch * .35);
-        return true;
-    }
-};
-}
-
-FAnimInstanceProxy* UCoopPose::CreateAnimInstanceProxy() { return new FCoopPoseProxy(this); }

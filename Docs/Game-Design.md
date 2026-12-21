@@ -204,6 +204,8 @@ Test finite ammunition, persistent injuries and carrying downed teammates. Heavy
 
 **The Compound**, a cartel warehouse in an industrial district, should answer two questions. Is a single grounded robbery worth replaying? Does offering one more score make a crew hesitate at the exit?
 
+**Heist pacing.** Target about 20 minutes per heist, from insertion through loading and escape. Skilled crews can finish faster. Use route choices, resistance, splitting up and the work of handling cargo to earn that time. See [the Dock 04 pacing study](Dock04.md#twenty-minute-heist-target) for the proposed beats and measured traversal.
+
 ### First playable build
 
 - [ ] Keep the existing ranges available for combat and animation tests.
@@ -216,20 +218,20 @@ Test finite ammunition, persistent injuries and carrying downed teammates. Heavy
 
 ## 30-minute vertical slice
 
-**Confirmed milestone.** One playable garage, one cartel robbery, the existing three weapons, one van and one alternate version of The Compound. The timings below describe a proposed successful run. Crews can move faster or leave early.
+**Confirmed milestone.** One playable garage, one cartel robbery, the existing three weapons, one van and one alternate version of The Compound. The timings below describe a proposed successful run including garage time and an optional rift. Crews can move faster or leave early.
 
 | Minutes | What the crew does |
 | --- | --- |
 | 0–3 | Choose a loadout in the garage and accept the contract. |
-| 3–10 | Infiltrate The Compound, fight guards and locate the shipment. |
-| 10–15 | Load cash, weigh optional loot against cargo space and discover the artifact. |
-| 15–17 | Return to the van. Taking the artifact aboard triggers the first accidental fracture. Leaving it behind allows ordinary extraction. |
-| 17–20 | Recognize the loading dock, notice the enclosure and discover the observer. |
-| 20–26 | Adapt to the changed route and decide whether the specimen is worth another fight. |
-| 26–29 | Reach the van before departure with the chosen cargo. |
+| 3–10 | Infiltrate The Compound, fight through receiving and identify the bonded shipment in dispatch. |
+| 10–17 | Secure the seal and power override, enter the counting house and recover the shipment. |
+| 17–23 | Weigh optional loot against cargo space, recover the artifact and return to the van. Taking the artifact aboard triggers the first accidental fracture. Leaving it behind allows ordinary extraction. |
+| 23–25 | Recognize the loading dock, notice the enclosure and discover the observer. |
+| 25–27 | Adapt to the changed route and decide whether the specimen is worth another fight. |
+| 27–29 | Reach the van before departure with the chosen cargo. |
 | 29–30 | Verify the payout, buy an upgrade and prepare for another run. |
 
-For repeat tests, offer a voluntary split at the van without requiring the whole research progression. The release campaign can introduce the accidental rift later than minute 15.
+For repeat tests, offer a voluntary split at the van without requiring the whole research progression. The release campaign can introduce the accidental rift later than the first heist.
 
 ### Slice playtest checks
 

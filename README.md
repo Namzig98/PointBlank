@@ -21,17 +21,20 @@ Unreal Engine 5.9 combat prototype for testing how procedural hit reactions, mot
 
 Setup restores the 146 stock assets listed in TemplateAssets.txt from your installation, leaves existing assets alone and builds PointBlankEditor. Run Setup.ps1 again after C++ changes. The project runs in standalone game mode through Unreal Editor.
 
+## The Compound warehouse preview
+
+Open [Dock04.cmd](Dock04.cmd) to play the warehouse objective route or [Dock04-Lockdown.cmd](Dock04-Lockdown.cmd) to try the shutter detour. Press E near objectives to read the manifest, recover the seal, override security, collect cash and load the van. See [Dock 04](Docs/Dock04.md) for co-op instructions, route checks and the scope of the playable blockout.
+
 ## Range 07 four-player co-op
 
 Build with Setup.ps1 after C++ changes. The host takes one of the four slots.
 
 ### Fast development in one editor
 
-Double-click `Ranges\07-Coop-Studio.cmd` with the editor closed. The launcher opens the Entry map and runs **PB.Coop**. Look for **Server 0** and three client windows. The host is yours. At **CREW 4/4**, the clients repeatedly move, aim at different torso heights, shoot and reload a three-round test pistol. They pause if a player leaves. The three clients use scripted input. Join their volley by firing at the mannequin as they stop moving.
+Double-click `Ranges\07-Coop-Studio.cmd` with the editor closed. The launcher opens the Entry map and runs **PB.Coop**. Look for **Server 0** and three client windows. The host is yours. At **CREW 4/4**, the clients repeatedly move, aim at different torso heights, fire and perform tactical reloads with the pistol, carbine and rifle. They pause if a player leaves. The three clients use scripted input. Join their volley by firing at the mannequin as they stop moving.
 
-- Use WASD to move. Hold Left Shift to jog forward. C or Left Ctrl toggles crouch. Right mouse narrows the view and slows movement. Left-click fires and R reloads the test pistol.
-- The crosshair and server shot originate from the stance camera. The preview uses 163 cm standing and 115 cm crouched eye heights relative to the capsule base. Teammates use eight-direction pistol clips with procedural knee bends and foot placement. The solo first-person weapon rig is separate.
-- The viewed player has a first-person pistol with movement sway, a reload pose and cosmetic recoil. An orange marker appears when the server credits that player with a target hit. The three-round magazine keeps reloads frequent during testing.
+- Use WASD to move. Hold Left Shift to jog forward. C or Left Ctrl toggles crouch. Right mouse narrows the view and slows movement. Press 1 for the 15-round pistol, 2 for the 30-round 5.56 carbine or 3 for the 30-round 7.62 rifle. Click once per pistol shot or hold left mouse for automatic rifle fire. R refills the current magazine. Switching guns cancels a reload and preserves each magazine.
+- Solo and co-op share the movement and weapon poses, sight transitions, recoil spring, magazine capacities and reload durations. The server tracks shots, traces from the stance camera with recoil and applies the selected caliber to the target. An orange marker confirms a hit.
 - Tab cycles the camera through the squad without transferring control. Home returns to your pawn. Manual movement and firing are suppressed during observation.
 - Esc stops Play In Editor. For another run, enter `PB.Coop` in the editor Output Log console. Use `PB.Coop manual` for four human-controlled windows, `PB.Coop lag` for 50 ms outgoing delay with 2% loss, or `PB.Coop manual lag` for both. Stop the previous run first.
 - The command requests four worlds in one editor process. It leaves the default game mode intact. Unreal may remember window placement.
@@ -62,7 +65,7 @@ Use `-MemoryCache` when Zen is unavailable, or `-Port` to change UDP port 17977.
 
 Each run writes four logs and a JSON report under `Saved/Logs/PB07-*`. A pass requires three joins, four distinct owners, one target, matching settled positions within 2 cm per axis, matching stance, eye height and field of view, one credited hit per player per round, and matching ammo and reload counts. Inspect the failure field and the four logs if a run exits nonzero. Logs include Unreal startup diagnostics. Check animation quality separately in the studio.
 
-Every third round, each player attempts an extra shot with an empty magazine and another during reload. QA checks both server rejection reasons per player, the replicated hit and shot counts, and required weapon assets. Run without starting the editor mid-test to avoid CPU stalls during timed checkpoints. The headless test does not render the weapon or play audio.
+Every third round each player reloads after three pistol shots and tries to fire during the reload. QA checks the rejection, replicated hit and shot counts and required weapon assets. Run `./Ranges/Test-Coop.ps1 -Weapons` for a separate local host and client check covering semi-auto and sustained fire, empty magazines, reload blocking, switching during a reload and all three weapon refills. Run without starting the editor mid-test to avoid CPU stalls during timed checkpoints. The headless test does not render the weapon or play audio.
 
 ### Four-player physics benchmark
 
@@ -82,9 +85,11 @@ Run `Ranges\07-Coop-Host.cmd`. After the host sees the counter, run `Ranges\07-C
 
 ### Shared ragdoll and performance
 
-The first bone hit releases the target into physics. Every confirmed hit applies a pistol impulse to the struck body at the contact point, including during the fall. Reset waits for the pelvis to fall and at least 2.1 seconds after the last hit, advancing at most 33 ms per frame. An eight-second fallback on the same clock recovers a stuck body. Shots that miss the moving body do not count. This drill forces a collapse to test physics independently of enemy health or injury rules.
+The shared target uses the solo range's unarmored automatic reactions. Hit location, caliber and previous injuries determine the response. A hit can stagger the target, compromise a limb or trigger a fall. Later shots strike the moving body, including after physics takes over. The multiplayer target remains a practice target and does not fire back. Only the benchmark forces a physics release on first contact.
 
-The host simulates each body. Clients receive ordered impact events and 23-joint snapshots on a separate replication channel per target. Moving targets update at up to 20 Hz near players and 10 Hz beyond 14.5 m. Standing targets use 5 Hz and sleeping bodies use 2 Hz. The overlay shows frame timing over approximately one second, pose updates per second, server impact cost, the last shooter and bone, and the most recent volley count. Server hit cost covers release and impulse handling. It excludes tracing, the subsequent physics solve, transport and rendering.
+The host simulates the target. Clients receive ordered impact events and 23-joint snapshots with the mesh and sidearm transforms. Active reactions update at up to 30 Hz, idle poses at 5 Hz and sleeping bodies at 2 Hz. The range resets after a physics fall and at least 2.1 seconds without another hit, or after eight seconds without another hit for a surviving or stuck target. These timers advance by at most 33 ms per frame. A low stance alone does not count as a fall.
+
+The overlay shows frame timing over approximately one second, pose updates per second, server impact cost, the last shooter and bone, and the most recent volley count. Server hit cost covers release and impulse handling. It excludes tracing, the subsequent physics solve, transport and rendering.
 
 Automated checks compare ordered events on all four peers and require four shooters and one pelvis drop below 50 cm for each target. The JSON performance entries are in host and client launch order. Frame intervals include four-player startup and the frame cap. Active samples cover two seconds after each impact. The editor shares frame time across four worlds. Separate headless processes measure simulation without GPU rendering.
 

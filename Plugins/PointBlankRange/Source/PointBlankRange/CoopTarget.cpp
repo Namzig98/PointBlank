@@ -1,5 +1,8 @@
 #include "CoopRange.h"
 #include "PointBlankRange.h"
+#include "RangeImpact.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Animation/AnimSequence.h"
@@ -35,6 +38,22 @@ void ACoopBodyFrame::ReceiveFrame()
 
 namespace
 {
+    constexpr int32 Words = 6;
+    void Pack(TArray<uint16>& Data, const FTransform& T)
+    {
+        const FVector P = T.GetLocation();
+        const FRotator R = T.Rotator();
+        for (double Value : {P.X,P.Y,P.Z}) Data.Add(uint16(FMath::RoundToInt(Value*10)));
+        for (double Value : {R.Pitch,R.Yaw,R.Roll}) Data.Add(FRotator::CompressAxisToShort(Value));
+    }
+
+    FTransform Unpack(const uint16* V)
+    {
+        return FTransform(FRotator(FRotator::DecompressAxisFromShort(V[3]),
+            FRotator::DecompressAxisFromShort(V[4]), FRotator::DecompressAxisFromShort(V[5])),
+            FVector(int16(V[0])*.1, int16(V[1])*.1, int16(V[2])*.1));
+    }
+
     // Parent first. Send absolute component-space transforms so a lost frame heals on the next one.
     const FName Joints[] = {"pelvis","spine_01","spine_02","spine_03","spine_04","spine_05",
         "neck_01","neck_02","head","clavicle_l","upperarm_l","lowerarm_l","hand_l",
@@ -60,6 +79,10 @@ void ACoopRangeState::BuildTargets(int32 Count)
     for (ARangeDummy* D : Bodies) D->Destroy();
     for (UPoseableMeshComponent* M : Mirrors) M->DestroyComponent();
     for (ACoopBodyFrame* Channel : Channels) Channel->Destroy();
+    if (MirrorGun) MirrorGun->DestroyComponent();
+    MirrorGun = nullptr;
+    DisplayPose.Reset();
+    GoalPose.Reset();
     Channels.Reset();
     Bodies.Reset();
     Mirrors.Reset();
@@ -75,6 +98,8 @@ void ACoopRangeState::BuildTargets(int32 Count)
         const FVector Location = bBench ? FVector(1280,Y,2) : FVector(450.76,-216.36,2);
         const FTransform Start(FRotator(0,bBench ? 0 : -25,0), Location);
         Timers[I] = -I*.002f;
+        auto* Pistol = bBench ? nullptr : LoadObject<UStaticMesh>(nullptr,
+            TEXT("/Game/Weapons/Pistol/Meshes/SM_Pistol.SM_Pistol"));
         if (!HasAuthority())
         {
             auto* Mirror = NewObject<UPoseableMeshComponent>(this);
@@ -86,6 +111,14 @@ void ACoopRangeState::BuildTargets(int32 Count)
             Mirror->SetVisibility(false);
             Mirror->RegisterComponent();
             Mirrors.Add(Mirror);
+            if (!bBench)
+            {
+                MirrorGun = NewObject<UStaticMeshComponent>(this);
+                MirrorGun->SetStaticMesh(Pistol);
+                MirrorGun->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                MirrorGun->SetVisibility(false);
+                MirrorGun->RegisterComponent();
+            }
             continue;
         }
         auto* Dummy = GetWorld()->SpawnActorDeferred<ARangeDummy>(ARangeDummy::StaticClass(), Start);
@@ -94,63 +127,102 @@ void ACoopRangeState::BuildTargets(int32 Count)
             TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple")));
         Dummy->Idle = LoadObject<UAnimSequence>(nullptr,
             TEXT("/Game/Characters/Mannequins/Anims/Unarmed/MM_Idle.MM_Idle"));
+        if (!bBench)
+        {
+            Dummy->PistolPose = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Characters/Mannequins/Anims/Pistol/MF_Pistol_Idle_ADS.MF_Pistol_Idle_ADS"));
+            Dummy->Jog = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Jog/MF_Unarmed_Jog_Fwd.MF_Unarmed_Jog_Fwd"));
+            Dummy->StepLeft = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Walk/MF_Unarmed_Walk_Left.MF_Unarmed_Walk_Left"));
+            Dummy->StepRight = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Walk/MF_Unarmed_Walk_Right.MF_Unarmed_Walk_Right"));
+            Dummy->Sidearm->SetStaticMesh(Pistol);
+        }
         Dummy->FinishSpawning(Start);
+        if (!bBench)
+        {
+            Dummy->Reaction->OnFallback.AddDynamic(Dummy, &ARangeDummy::Fallback);
+            Dummy->Reaction->OnStumble.AddDynamic(Dummy, &ARangeDummy::Stumble);
+        }
         Bodies.Add(Dummy);
         Channels.Add(GetWorld()->SpawnActor<ACoopBodyFrame>());
     }
 }
 
-bool ACoopRangeState::Strike(const FHitResult& Hit, int32 Shooter)
+bool ACoopRangeState::Strike(const FHitResult& Hit, int32 Shooter, uint8 Slot)
 {
     auto* Dummy = Cast<ARangeDummy>(Hit.GetActor());
     if (!HasAuthority() || !Dummy || !Bodies.Contains(Dummy) || Hit.GetComponent() != Dummy->Body || Hit.BoneName.IsNone()) return false;
     const double Start = FPlatformTime::Seconds();
-    if (!Dummy->Dead)
+    FString Response;
+    if (bBench)
     {
-        Dummy->Dead = true;
-        Dummy->ReleaseFall();
+        // The load test explicitly requires every body to simulate at once.
+        if (!Dummy->Dead)
+        {
+            Dummy->Dead = true;
+            Dummy->ReleaseFall();
+        }
+        if (!Dummy->HitRagdoll(Hit, Slot, false, false)) return false;
     }
-    if (!Dummy->HitRagdoll(Hit, 0, false, false)) return false;
+    else
+    {
+        Dummy->NoticeShot(Hit.TraceStart);
+        if (!RangeImpact::Apply(*Dummy, Hit, Slot, false, false, true, Response)) return false;
+        Timers[0] = 0;
+        UE_LOG(LogTemp, Display, TEXT("PB07 response target=%d slot=%d %s drop=%d physics=%d"),
+            Generation, Slot, *Response, Dummy->Motion.Drop, Dummy->Reaction->State==ECombatReaction::Collapsed);
+    }
     Age = 0;
-    Impact(Generation, Shooter, Hit.BoneName, FMath::RoundToInt((FPlatformTime::Seconds()-Start)*1.e6));
+    Impact(Generation, Shooter, Hit.BoneName, FMath::RoundToInt((FPlatformTime::Seconds()-Start)*1.e6), Response);
     return true;
 }
 
-void ACoopRangeState::Impact_Implementation(int32 Number, int32 Shooter, FName Bone, int32 CostUs)
+void ACoopRangeState::Impact_Implementation(int32 Number, int32 Shooter, FName Bone, int32 CostUs, const FString& Response)
 {
-    if (Number != Generation) { Generation = Number; bDropped = false; Fallen.Reset(); }
+    if (Number != Generation) { Generation = Number; bDropped = false; Fallen.Reset(); DisplayPose.Reset(); GoalPose.Reset(); }
     if (VolleyGeneration != Number) { VolleyGeneration = Number; Volley = 0; }
     ActiveUntil = FPlatformTime::Seconds() + 2;
     ++Volley;
     ++Impacts;
     PeakUs = FMath::Max(PeakUs, CostUs);
     Last = FString::Printf(TEXT("P%d   %s   %d us"), Shooter, *Bone.ToString(), CostUs);
+    if (!Response.IsEmpty()) Last = FString::Printf(TEXT("P%d   %s   %d us"), Shooter, *Response, CostUs);
     UE_LOG(LogTemp, Display, TEXT("PB07 impact body=%d index=%d shooter=%d bone=%s us=%d"),
         Number, Volley, Shooter, *Bone.ToString(), CostUs);
 }
 
 void ACoopRangeState::Pose(int32 Number, int32 Slot, int32 Sequence, const TArray<uint16>& Data)
 {
-    if (!Sequences.IsValidIndex(Slot) || (bBench && Number != Stage) || Sequence <= Sequences[Slot] || Number < Generation || Data.Num() != UE_ARRAY_COUNT(Joints)*6) return;
+    constexpr int32 Count = UE_ARRAY_COUNT(Joints);
+    const int32 Expected = bBench ? Count*Words : (Count+2)*Words+1;
+    if (!Sequences.IsValidIndex(Slot) || (bBench && Number != Stage) || Sequence <= Sequences[Slot] ||
+        Number < Generation || Data.Num() != Expected) return;
     Sequences[Slot] = Sequence;
-    auto* Replica = Mirrors.IsValidIndex(Slot) ? Mirrors[Slot].Get() : nullptr;
-    if (Number != Generation) { Generation = Number; bDropped = false; Fallen.Reset(); }
+    if (Number != Generation) { Generation = Number; bDropped = false; Fallen.Reset(); DisplayPose.Reset(); GoalPose.Reset(); }
     ++Received[Slot];
     ++Poses;
-    if (Replica)
+    if (Mirrors.IsValidIndex(Slot))
     {
-        for (int32 I=0; I<UE_ARRAY_COUNT(Joints); ++I)
+        auto* Replica = Mirrors[Slot].Get();
+        if (bBench)
         {
-            const auto* V = Data.GetData()+I*6;
-            const FVector P(int16(V[0])*.1, int16(V[1])*.1, int16(V[2])*.1);
-            const FRotator R(FRotator::DecompressAxisFromShort(V[3]), FRotator::DecompressAxisFromShort(V[4]),
-                FRotator::DecompressAxisFromShort(V[5]));
-            Replica->SetBoneTransformByName(Joints[I], FTransform(R,P), EBoneSpaces::ComponentSpace);
+            for (int32 I=0; I<Count; ++I)
+                Replica->SetBoneTransformByName(Joints[I], Unpack(Data.GetData()+I*Words), EBoneSpaces::ComponentSpace);
+        }
+        else
+        {
+            GoalPose.SetNum(Count+2);
+            for (int32 I=0; I<GoalPose.Num(); ++I) GoalPose[I] = Unpack(Data.GetData()+I*Words);
+            const bool Snap = DisplayPose.IsEmpty();
+            if (Snap) DisplayPose = GoalPose;
+            BlendRemaining = Snap ? 0.f : 1.f/30.f;
+            MirrorGun->SetVisibility((Data.Last() & 2) != 0);
+            if (Snap) UpdateMirror(0);
         }
         Replica->SetVisibility(true);
     }
-    const double Pelvis = Replica ? Replica->GetBoneTransformByName("pelvis", EBoneSpaces::ComponentSpace).GetLocation().Z : int16(Data[2])*.1;
-    if (!Fallen.Contains(Slot) && Pelvis < 50)
+    // A low pelvis can also mean kneeling or crawling. Only count an
+    // actual physics handoff, including nonlethal collapses.
+    const double Pelvis = int16(Data[2])*.1;
+    if ((bBench || (Data.Last() & 1)) && !Fallen.Contains(Slot) && Pelvis < 50)
     {
         Fallen.Add(Slot);
         bDropped = true;
@@ -159,9 +231,25 @@ void ACoopRangeState::Pose(int32 Number, int32 Slot, int32 Sequence, const TArra
     }
 }
 
+void ACoopRangeState::UpdateMirror(float Dt)
+{
+    if (GoalPose.IsEmpty()) return;
+    const float Alpha = BlendRemaining > Dt ? Dt/BlendRemaining : 1.f;
+    BlendRemaining = FMath::Max(0.f, BlendRemaining-Dt);
+    for (int32 I=0; I<GoalPose.Num(); ++I)
+        DisplayPose[I].BlendWith(GoalPose[I], Alpha);
+    constexpr int32 Count = UE_ARRAY_COUNT(Joints);
+    auto* Replica = Mirrors[0].Get();
+    Replica->SetWorldTransform(DisplayPose[Count]);
+    for (int32 I=0; I<Count; ++I)
+        Replica->SetBoneTransformByName(Joints[I], DisplayPose[I], EBoneSpaces::ComponentSpace);
+    if (MirrorGun->IsVisible()) MirrorGun->SetWorldTransform(DisplayPose[Count+1]);
+}
+
 void ACoopRangeState::Tick(float Dt)
 {
     Super::Tick(Dt);
+    if (BlendRemaining>0) UpdateMirror(Dt);
     if (bBench) Benchmark(Dt, FPlatformTime::Seconds());
     if (!bBench && HasAuthority() && Age >= 0)
     {
@@ -176,26 +264,28 @@ void ACoopRangeState::Tick(float Dt)
     for (int32 Slot=0; Slot<Bodies.Num(); ++Slot)
     {
         auto* Dummy = Bodies[Slot].Get();
-        const bool Moving = Dummy->Dead && Dummy->Body->IsAnyRigidBodyAwake();
+        const bool Collapsed = Dummy->Reaction->State == ECombatReaction::Collapsed;
+        const bool Moving = Collapsed && Dummy->Body->IsAnyRigidBodyAwake();
         if (Moving) ++Awake;
         double Nearest = TNumericLimits<double>::Max();
         for (const FVector& Location : Players)
             Nearest = FMath::Min(Nearest, FVector::DistSquared2D(Location, Dummy->GetActorLocation()));
         const bool Far = Nearest > FMath::Square(1450.);
-        const float Period = Moving ? (Far ? .10f : .05f) : (Dummy->Dead ? .5f : .2f);
+        const bool Active = !bBench && Age>=0 && (!Collapsed || Moving || Dummy->FallAge<1.f);
+        const float Period = Active ? 1.f/30.f : Moving ? (Far ? .10f : .05f) : (Collapsed ? .5f : .2f);
         Timers[Slot] += Dt;
         if (Timers[Slot] >= Period || (!Sequences[Slot] && Timers[Slot]>=0))
         {
             Timers[Slot] = FMath::Fmod(Timers[Slot],Period);
             TArray<uint16> Data;
-            Data.Reserve(UE_ARRAY_COUNT(Joints)*6);
-            for (FName Bone : Joints)
+            Data.Reserve((UE_ARRAY_COUNT(Joints)+2)*Words+5);
+            for (FName Bone : Joints) Pack(Data, Dummy->Body->GetSocketTransform(Bone, RTS_Component));
+            if (!bBench)
             {
-                const FTransform T = Dummy->Body->GetSocketTransform(Bone, RTS_Component);
-                const FVector P = T.GetLocation();
-                const FRotator R = T.Rotator();
-                for (double Value : {P.X,P.Y,P.Z}) Data.Add(uint16(FMath::RoundToInt(Value*10)));
-                for (double Value : {R.Pitch,R.Yaw,R.Roll}) Data.Add(FRotator::CompressAxisToShort(Value));
+                // Stagger travel and planted turns move the mesh itself.
+                Pack(Data, Dummy->Body->GetComponentTransform());
+                Pack(Data, Dummy->Sidearm->GetComponentTransform());
+                Data.Add((Collapsed ? 1 : 0) | (Dummy->Sidearm->IsVisible() ? 2 : 0));
             }
             Pose(Generation, Slot, ++Sent, Data);
             Data.Add(uint16(Generation));

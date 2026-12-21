@@ -5,7 +5,7 @@ param(
     [ValidateRange(1,720)][int]$Rounds=12,
     [ValidateSet('Local','Typical','Impaired','Poor','Stress')][string]$Profile='Local',
     [ValidateRange(0,360)][int]$ClientFPS,
-    [switch]$Benchmark, [switch]$RenderHost, [switch]$MemoryCache, [switch]$Impaired
+    [switch]$Weapons, [switch]$Benchmark, [switch]$RenderHost, [switch]$MemoryCache, [switch]$Impaired
 )
 if ($PSBoundParameters.ContainsKey('ClientFPS') -and !$Benchmark) { throw 'ClientFPS is for benchmarks only.' }
 if ($RenderHost -and (!$Benchmark -or $MemoryCache)) { throw 'RenderHost requires Benchmark and the desktop cache.' }
@@ -22,13 +22,19 @@ if (!$engine) {
 }
 $exe = "$engine\Engine\Binaries\Win64\UnrealEditor.exe"
 $run = 'PB07-' + (Get-Date -Format yyyyMMdd-HHmmss) + "-$PID-$Profile"
+if ($Weapons) {
+    if ($Benchmark -or $Profile -ne 'Local') { throw 'Weapons is a two-peer local timing check.' }
+    $run += '-Weapons'
+}
 if ($Benchmark) { $run += '-Bench' }
-$logs = 0..3 | ForEach-Object { "$root\Saved\Logs\$run-$_.log" }
+$last = if ($Weapons) { 1 } else { 3 }
+$logs = 0..$last | ForEach-Object { "$root\Saved\Logs\$run-$_.log" }
 $processes = @()
 $owners = @()
 function Start-Participant($slot, $url) {
     $flags = "-game -CoopCheck -CoopRounds=$Rounds -port=$Port -nullrhi -nosound -unattended -NoLiveCoding -NoSplash -NoSteam -NoCrashDialog -forcelogflush -ExecCmds=`"t.MaxFPS $FPS`" -abslog=`"$($logs[$slot])`""
     if ($Benchmark -and $slot -gt 0) { $flags = $flags.Replace("t.MaxFPS $FPS","t.MaxFPS $ClientFPS") }
+    if ($Weapons) { $flags += ' -CoopWeaponCheck' }
     if ($Benchmark) { $flags += ' -CoopBench' }
     if ($RenderHost -and $slot -eq 0) {
         $flags = $flags.Replace('-nullrhi','-windowed -ResX=1280 -ResY=720 -NoVSync')
@@ -54,7 +60,8 @@ $report = [ordered]@{
 }
 $summary = "$root\Saved\Logs\$run.json"
 New-Item -ItemType Directory -Force "$root\Saved\Logs" | Out-Null
-if ($Benchmark) { Write-Output "Running $Profile ragdoll benchmark. Report $summary" }
+if ($Weapons) { Write-Output "Running two-player weapon check. Report $summary" }
+elseif ($Benchmark) { Write-Output "Running $Profile ragdoll benchmark. Report $summary" }
 else { Write-Output "Running $Profile ($Rounds rounds). Report $summary" }
 try {
     # Prevent overlapping suites from loading eight game processes and stalling simulation.
@@ -66,9 +73,30 @@ try {
     $processes += Start-Participant 0 '/Engine/Maps/Entry?game=/Script/PointBlankRange.CoopRangeMode?listen'
     Wait-ForLog $logs[0] "IpNetDriver listening on port $Port\b" 90
     Wait-ForLog $logs[0] "PB07 room ready" 60
-    foreach ($slot in 1..3) {
+    foreach ($slot in 1..$last) {
         $processes += Start-Participant $slot "127.0.0.1:$Port"
         Start-Sleep 2
+    }
+    if ($Weapons) {
+        foreach ($path in $logs) {
+            Wait-ForLog $path 'PB07 weapons complete' 75
+            $lines = Get-Content $path
+            $kicks = @($lines -match 'PB07 kick number=' | ForEach-Object { ($_ -split 'number=')[1].Split(' ')[0] })
+            if (($kicks -join ',') -ne ((1..75) -join ',')) { throw "Missing or duplicate recoil in $path" }
+            if ($lines -match 'Fatal error|Assertion failed|LogNet: Error|Ensure condition failed|NetworkFailure' -or
+                @($lines -match 'PB07 weapon t=').Count -ne 11 -or
+                !($lines -match 'PB07 weapon t=23\..*slot=1 shots=75 ammo=30 busy=0 reloads=3')) {
+                throw "Weapon state mismatch in $path"
+            }
+        }
+        $server = Get-Content $logs[0]
+        foreach ($reason in 'empty','reloading') {
+            if (@($server -match "PB07 blocked $reason ").Count -ne 1) { throw "Expected one $reason rejection" }
+        }
+        $report.Remove('rounds')
+        $report.passed = $true
+        Write-Output 'PASS. Both peers agree on 75 shots, three magazines, interrupted reload and three refills.'
+        return
     }
     if ($Benchmark) {
         $report.renderHost = [bool]$RenderHost
@@ -156,7 +184,7 @@ try {
                 $ids += $Matches[1]
                 $low = ($round % 3) -eq 2
                 $aim = ($round % 3) -eq 0
-                $fov = if ($aim) { 64 } else { 84 }
+                $fov = if ($aim) { 60 } else { 84 }
                 if ([int]$Matches[14] -ne [int]$aim -or [Math]::Abs([double]$Matches[15]-$fov) -gt 0.5) {
                     throw "Aim mismatch in $path. $row"
                 }
@@ -174,7 +202,7 @@ try {
                         throw "Gait mismatch in $path. $row"
                     }
                 }
-                if ([int]$Matches[7] -ne $round -or [int]$Matches[8] -ne (3-($round%3)) -or
+                if ([int]$Matches[7] -ne $round -or [int]$Matches[8] -ne (15-($round%3)) -or
                     [int]$Matches[9] -ne [Math]::Floor($round/3) -or
                     [int]$Matches[10] -ne [Math]::Floor($round/3)) { throw "Weapon mismatch $row" }
                 if ($Matches[2] -eq '1') { $localIds += $Matches[1] }
@@ -196,10 +224,8 @@ try {
             throw "Expected $Rounds hits from $owner"
         }
         Write-Output "$path local player $owner completed $Rounds rounds"
-        foreach ($reason in 'empty','reloading') {
-            if (@($blocked -match "PB07 blocked $reason shooter=$owner\b").Count -ne [Math]::Floor($Rounds/3)) {
-                throw "Expected one $reason rejection per reload from $owner"
-            }
+        if (@($blocked -match "PB07 blocked reloading shooter=$owner\b").Count -ne [Math]::Floor($Rounds/3)) {
+            throw "Expected one rejected shot during each reload from $owner"
         }
         $owners += @($localIds[0])
     }

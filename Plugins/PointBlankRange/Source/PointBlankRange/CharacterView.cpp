@@ -1,5 +1,6 @@
 #include "PointBlankRange.h"
 #include "PlayerGait.h"
+#include "OperatorHeadFit.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/PoseableMeshComponent.h"
@@ -16,6 +17,7 @@
 void ARangeShooter::EndInspection()
 {
     if(!Inspection.Active) return;
+    if(OperatorHead) OperatorHead->SetHiddenInGame(true);
     Inspection=FCharacterView();
     Weapon->GetAttachParent()->SetRelativeLocationAndRotation(FVector::ZeroVector,FQuat::Identity);
     Arms->SetHiddenInGame(false);
@@ -32,6 +34,11 @@ void ARangeShooter::InspectCamera(FMinimalViewInfo& Out) const
         FVector(-3.-50.*Flat,0.,-72.-25.*Locomotion.Low()-38.*Flat));
     if(TestStage && FParse::Param(FCommandLine::Get(),TEXT("PitchDetail")))
         Pivot.Z+=FMath::Lerp(38.,79.,FMath::SmoothStep(0.,65.,Aim.Pitch));
+    if(TestStage && FParse::Param(FCommandLine::Get(),TEXT("HeadFitCheck")) && Inspection.Distance<160.)
+    {
+        Pivot=PlayerBody->GetSocketLocation("head");
+        Pivot.Z-=6.;
+    }
     Pivot.X=FMath::Max(-272.,Pivot.X);
     const double Range=Inspection.Distance;
     const FRotator Orbit(Inspection.Elevation,Aim.Yaw+Inspection.Azimuth,0.);
@@ -71,7 +78,11 @@ void ARangeShooter::PresentCharacter()
     const bool Combine=!Inspection.Raw && TargetMesh && Body.Num()==ArmBind.Num() &&
         Body.Num()==Hands.Num() && !Body.IsEmpty();
     Arms->SetHiddenInGame(Combine);
-    if(!Combine) return;
+    if(!Combine)
+    {
+        if(OperatorHead) OperatorHead->SetHiddenInGame(true);
+        return;
+    }
     const auto& Ref=TargetMesh->GetRefSkeleton();
     const int Neck=Ref.FindBoneIndex("neck_01");
     // Reveal the live aim pose without erasing the neck rotation.
@@ -293,6 +304,33 @@ void ARangeShooter::PresentCharacter()
             ensureAlways((Chain(Body,I)*PlayerBody->GetComponentTransform()).GetLocation().Equals(Expected,.05));
         }
     }
+    // Load only on first inspection. First person keeps its own rig.
+    if(!OperatorHead)
+    {
+        OperatorHead=NewObject<UPoseableMeshComponent>(this,TEXT("OperatorAHead"));
+        OperatorHead->SetupAttachment(PlayerBody);
+        OperatorHead->SetOnlyOwnerSee(PlayerBody->bOnlyOwnerSee);
+        OperatorHead->AddTickPrerequisiteActor(this);
+        FOperatorHeadFit::Initialize(*OperatorHead);
+        OperatorHead->RegisterComponent();
+    }
+    if(OperatorHead->GetSkinnedAsset())
+    {
+        FOperatorHeadFit Fit;
+        for(int I=0;I<UE_ARRAY_COUNT(Fit.Bones);++I)
+        {
+            const int Source=Ref.FindBoneIndex(Fit.Bones[I]);
+            if(Source<0)
+            {
+                OperatorHead->SetHiddenInGame(true);
+                PlayerBody->MarkRefreshTransformDirty();
+                return;
+            }
+            Fit.Delta[I]=ArmBind[Source].Inverse()*Chain(Body,Source);
+        }
+        Fit.Apply(*OperatorHead);
+        FOperatorHeadFit::Tuck(Body[Neck],Body[Ref.FindBoneIndex("neck_02")],Body[Ref.FindBoneIndex("head")]);
+    }
     PlayerBody->MarkRefreshTransformDirty();
 }
 
@@ -310,6 +348,45 @@ void ARangeShooter::CheckCharacterView(float Dt)
         PC->InputKey(FInputKeyEventArgs(nullptr,FInputDeviceId::CreateFromInternalId(0),Button,
             Down?IE_Pressed:IE_Released,Down?1.f:0.f,false,FPlatformTime::Cycles64()));
     };
+    if(FParse::Param(FCommandLine::Get(),TEXT("HeadFitCheck")))
+    {
+        if(T>=30.f){PC->ConsoleCommand(TEXT("quit"));return;}
+        const int Slot=FMath::FloorToInt(T/10.f);
+        const float Start=Slot*10.f,U=T-Start;
+        if(U<=Dt+.0001f)
+        {
+            EnterBay(7);
+            Select(Slot);
+            Inspection.Active=true;
+            Aim=FRotator::ZeroRotator;
+        }
+        Inspection.Distance=U<3.8 || (U>6.6 && U<7.6)?142.:285.;
+        Inspection.Elevation=4.;
+        Inspection.Azimuth=U<.65?0.:U<1.?90.:U<1.35?155.:U<1.9?32.:U<2.55?-78.:
+            U<3.8?80.:U<4.9?39.:U<5.65?125.:U<6.85?75.:28.;
+        Key(Start+1.4f,EKeys::RightMouseButton,1.15f);
+        Aim.Pitch=-89.*FMath::SmoothStep(2.56f,2.95f,U)+178.*FMath::SmoothStep(3.04f,3.55f,U)
+            -89.*FMath::SmoothStep(3.68f,4.f,U);
+        Key(Start+4.f,EKeys::D,.82f);
+        Key(Start+4.85f,EKeys::C);
+        Key(Start+5.f,EKeys::W,1.55f);
+        Key(Start+5.68f,EKeys::RightMouseButton,1.48f);
+        Key(Start+7.2f,EKeys::C);
+        Key(Start+7.7f,EKeys::W,1.f);
+        Key(Start+7.7f,EKeys::LeftShift,1.f);
+        Key(Start+8.85f,EKeys::K);
+        Key(Start+9.4f,EKeys::RightMouseButton,.42f);
+        if(U>.3 && U<8.8)
+        {
+            ensureAlways(OperatorHead && !OperatorHead->bHiddenInGame);
+            ensureAlways(PlayerBody->GetSocketTransform("head").GetScale3D().IsNearlyZero());
+        }
+        if(U>9.f) ensureAlways(!Inspection.Active && OperatorHead && OperatorHead->bHiddenInGame);
+        for(int N:{55,85,120,180,221,300,362,450,550,620,699,839,920,975})
+            if(Cross(Start+.01f*N))
+                FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("OperatorA%d_%d.png"),Slot,N),true,false);
+        return;
+    }
     auto MeasureStock=[&](int Slot,int N)
     {
         TArray<FFinalSkinVertex> Vertices;

@@ -17,7 +17,7 @@ Kickoff reviewed against 7b6defa. Six read-only reviews complete. PB-03 is in re
 | MP-06 | pb_multiplayer + pb_qa | Review | Four-player physics load test, replication under load, low-FPS reset and frame-time checks. |
 | PB-04 | pb_environment | Ready | Deliver one calibration crate following the [pipeline](Asset-Pipeline.md). Send source, export and dimensions to Technical Art. |
 | PB-05 | pb_techart | Blocked by PB-04 | Import and reimport the crate. Confirm bounds, pivot, collision, material slots and lighting response. |
-| PB-06 | pb_level | On demand | Block out Dock 04. Freeze grid, doors, cover, van clearance and shutter detour before final modular modeling. |
+| PB-06 | pb_level | Review | Block out Dock 04. Freeze grid, doors, cover, van clearance and shutter detour before final modular modeling. |
 | PB-07 | pb_environment + pb_techart | Blocked by PB-05 and PB-06 | Model one approved bay and capture a matched daylight and lockdown pair. Level Design retains map ownership. |
 | PB-08 | pb_qa | Blocked by playable loop | Two simultaneous pickups award one item. Crossing the rift retains cargo without reviving casualties. Extraction pays once. A wipe banks nothing. |
 
@@ -78,3 +78,21 @@ Based on 17b6ea6 with the local PB-03 changes. One integration writer. Multiplay
 - The separate single-target pistol test PB07-20261220-204305-2324-Impaired passed 12 hits, three falls, ammo, reload and movement checks at a 60 FPS cap with 50 ms outgoing delay and 2% loss per endpoint.
 - PB07-20261220-204353-27776-Local-Bench passed with the launcher settings (120 host, 240 client caps). Each peer saw 110 impacts and 110 falls including five at a forced 3 FPS host rate. Twenty-body waves peaked at 20 awake, 119.66–119.87 host FPS, 8.78 ms highest host p95 and 15.92 ms worst host interval. Host CPU averaged 33.79–36.26% per wave, GPU 4.13–4.36 ms and outbound traffic 221.87–222.62 KB/s across three connections.
 - Next owner pb_qa. Trace the 106.97 ms outlier on a headless client during the 20-body run, then measure sustained load and packet loss with separate rendered machines. The automated gate covers average and p95, so a single hitch can still pass.
+
+## PB-06 warehouse review
+
+Level Design 07 delivered [The Compound](Dock04.md) against `17b6ea64` using `Dock04Layout.h`. Integration added `Dock04.cpp` and `Dock04.h` in PointBlankRange, both Dock04 launchers and the README entry. All geometry is text-authored. No binary asset locks were needed.
+
+The original layout in daylight and lockdown passed the six Unreal route checks and three cover and exit traces. The operator reached the former cash desk via both approaches. A local host and three clients each saw four operators enter through the open dock. Review the grid, sightlines, door widths and van clearance with Anthony before freezing dimensions. QA should run the split crew route in [Dock 04](Dock04.md). Environment and Tech Art take PB-07 after approval and PB-05.
+
+### Expanded objective route
+
+Anthony requested about 20 minutes for each heist. Receiving replaces the original cash desk. The 157 × 58 m footprint now includes freight, power and a secure counting house. See [the route study](Dock04.md) for timings. The first solo walks measured 3.4–3.6 minutes without resistance. A local listen host and three clients all reported the same assigned bay and completed shipment in a station-based test. A full human crew run remains open.
+
+Next review the routes and navigation with Anthony. QA should check early splits, the two paths around the teller screen, carrier disconnect and street exfiltration. Encounter design and cargo handling are the largest outstanding pacing risks.
+
+### Compound guard playtest
+
+[Guard behavior and test controls](Dock04.md#guard-playtest) are ready for review. DockGuard implements nine server-run patrols. Dock04 connects weapon traces, health and retries. RangeBehavior and PointBlankRange expose external orders while retaining the range reactions. CoopRange provides the shot dispatch hook. Dock04Layout adds two pallet screens.
+
+The development build passed. The daylight entrance test showed patrols, aimed bursts, lateral cover movement, operator damage and a retry. In a local listen session all three clients saw the first guard's shot count and collapse. Distant posts stayed quiet. The test uses a scripted player placement and hit. Next have QA try a split crew in both layouts, check response to losing contact, test carrier downing and measure heist duration with human players. Final visual kit, synchronized corpse poses and persistent death rules remain open.

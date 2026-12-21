@@ -5,15 +5,17 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/HUD.h"
-#include "Animation/AnimInstance.h"
+#include "PointBlankRange.h"
 #include "CoopRange.generated.h"
 
-UCLASS()
-class UCoopPose : public UAnimInstance
+// One local render rig per network operator. Never possessed or replicated.
+UCLASS(Transient, NotBlueprintable)
+class ACoopRangeRig final : public ARangeShooter
 {
     GENERATED_BODY()
 public:
-    virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
+    ACoopRangeRig();
+    virtual void BeginPlay() override;
 };
 
 UCLASS()
@@ -51,7 +53,7 @@ public:
     UPROPERTY(Replicated) int32 Hits = 0;
     ACoopRangeState();
     virtual void Tick(float Dt) override;
-    bool Strike(const FHitResult& Hit, int32 Shooter);
+    virtual bool Strike(const FHitResult& Hit, int32 Shooter, uint8 Slot = 0);
     void Report() const;
     FString Perf;
     FString Last;
@@ -62,6 +64,12 @@ private:
     UPROPERTY() TArray<TObjectPtr<class ARangeDummy>> Bodies;
     UPROPERTY() TArray<TObjectPtr<class UPoseableMeshComponent>> Mirrors;
     UPROPERTY() TArray<TObjectPtr<ACoopBodyFrame>> Channels;
+    // The playable range has a single moving target. The load benchmark
+    // retains its compact, fixed-origin bone streams.
+    UPROPERTY() TObjectPtr<class UStaticMeshComponent> MirrorGun;
+    TArray<FTransform> DisplayPose, GoalPose;
+    float BlendRemaining = 0;
+    void UpdateMirror(float Dt);
     TArray<int32> Received;
     TArray<float> Timers;
     TArray<int32> Sequences;
@@ -83,7 +91,7 @@ public:
     void Burst(class ACoopOperator* Player, int32 Index);
 private:
     void ResetDummy();
-    UFUNCTION(NetMulticast, Reliable) void Impact(int32 Number, int32 Shooter, FName Bone, int32 CostUs);
+    UFUNCTION(NetMulticast, Reliable) void Impact(int32 Number, int32 Shooter, FName Bone, int32 CostUs, const FString& Response);
     friend class ACoopBodyFrame;
     void Pose(int32 Number, int32 Slot, int32 Sequence, const TArray<uint16>& Data);
     int32 VolleyGeneration = 0, Generation = 0, Sent = 0, Frames = 0, Poses = 0, PeakUs = 0;
@@ -102,9 +110,7 @@ public:
     ACoopOperator(const FObjectInitializer& Init);
     virtual void OnStartCrouch(float Adjust, float ScaledAdjust) override;
     virtual void OnEndCrouch(float Adjust, float ScaledAdjust) override;
-    float StanceBlend() const { return Low; }
-    UAnimSequence* CurrentClip() const { return Playing; }
-    float ClipRate() const { return Rate; }
+    UPROPERTY(Replicated) uint8 WeaponSlot = 0;
     virtual void BeginPlay() override;
     virtual void Tick(float DeltaSeconds) override;
     virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
@@ -114,34 +120,37 @@ public:
     UPROPERTY(Replicated) bool bReloading = false;
     UPROPERTY(Replicated) int32 ConfirmedHits = 0;
     float HitTime = 0;
-    int32 Ammo() const { return 3 - (Shots - LastRefill); }
+    int32 Ammo() const { return Magazines[WeaponSlot]; }
+    const RangeWeapons::FSpec& Spec() const { return RangeWeapons::Slots[WeaponSlot]; }
+    float Sight() const { return Rig ? Rig->Sight : 0; }
+    float ReloadProgress() const { return Rig ? FMath::Clamp(Rig->ReloadAge / Spec().ReloadSeconds, 0.f, 1.f) : 0; }
 private:
     UPROPERTY(Replicated) bool bAimView = false;
-    UPROPERTY(Replicated) int32 LastRefill = 0;
-    UPROPERTY() TObjectPtr<class UAnimSequence> Idle;
-    UPROPERTY() TArray<TObjectPtr<UAnimSequence>> Strides;
+    UPROPERTY(Replicated) uint8 Magazines[3];
+    UPROPERTY(Replicated) uint8 LastShotSlot = 0;
+    FTimerHandle ReloadTimer;
+    FGroundedRecoilSpring Spring;
+    void PlayShot(int32 Number, uint8 Slot);
+    void CheckWeapons(float Dt, APlayerController* PC);
+    bool bTriggerHeld = false;
+    bool bLocalHeld = false;
+    int32 PredictedShot = 0;
+    void SetTrigger(bool Held);
+    UFUNCTION(Server, Reliable) void ServerTrigger(bool Held);
+    UPROPERTY() TObjectPtr<class UChildActorComponent> Presentation;
+    UPROPERTY(Transient) TObjectPtr<ACoopRangeRig> Rig;
+    UFUNCTION(Server, Reliable) void ServerEquip(uint8 Slot);
     UPROPERTY() TObjectPtr<class UCameraComponent> Eyes;
     float Low = 0;
-    float Rate = 1;
     float PeakSpeed = 0;
     float Lane = 0;
     FVector EyePosition() const;
-    UPROPERTY() TObjectPtr<class UAnimSequence> Reload;
-    UPROPERTY() TObjectPtr<class UAnimSequence> Playing;
-    UPROPERTY() TObjectPtr<class UStaticMeshComponent> Gun;
-    UPROPERTY() TObjectPtr<class UPointLightComponent> Flash;
-    UPROPERTY() TObjectPtr<USkeletalMeshComponent> ViewArms;
-    UPROPERTY() TObjectPtr<UStaticMeshComponent> ViewGun;
     UPROPERTY() TObjectPtr<class UAudioComponent> ShotAudio;
-    void UpdateViewWeapon(const FMinimalViewInfo& Camera);
     int32 SeenHits = 0;
-    float Kick = 0;
-    float ReloadTime = 0;
-    float Step = 0;
     bool bViewReload = false;
     int32 SeenReloads = 0;
     int32 SeenShots = 0;
-    float FlashTime = 0;
+
     void UpdatePresentation(float Dt);
     void CycleView(APlayerController* PC);
     void RunDrill(float Dt, APlayerController* PC, ACoopRangeState* State);
@@ -151,7 +160,7 @@ private:
     UFUNCTION(Client, Reliable) void ClientStartRound(int32 Number);
     int32 LastBurst = 0;
     UFUNCTION(Server, Reliable) void ServerBurst(int32 Index);
-    UFUNCTION(Server, Reliable) void ServerFire();
+    void Fire();
     double NextShot = 0;
     float CheckTime = 0;
     bool bCheck = false;
