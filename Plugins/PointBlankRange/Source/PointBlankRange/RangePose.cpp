@@ -243,12 +243,15 @@ struct FBodyPose
         }
     }
 
-    void React(const FRangeMotion& M,const FRangeFunction& Status,bool Kneeling)
+    void React(const FRangeMotion& M,const FRangeFunction& Status,bool Kneeling,double Fight)
     {
         const auto Pelvis=Bone("pelvis"),L=Bone("foot_l"),R=Bone("foot_r");
         if(!Pelvis.IsValid() || !L.IsValid() || !R.IsValid()) return;
         const double T=M.Time,S=M.Side;
-        const FRangePerformance Take(M);
+        FRangePerformance Take(M);
+        // Let the support side absorb the hit without pulling a live gun
+        // into the wound. Preserve the impulse and trailing wrist motion.
+        Take.Weight*=1.-.65*Fight;
         const double W=Take.Weight*(Kneeling?.55:1.);
         auto Ramp=[T](double A,double B){return FMath::SmoothStep(A,B,T);};
         const bool Leg=M.Zone==ERangeZone::Leg,Arm=M.Zone==ERangeZone::Arm,
@@ -262,22 +265,38 @@ struct FBodyPose
         const FVector Lag=(Momentum.HeadLag.Offset-Momentum.Flinch.Offset*.58)*Fade;
         const FVector Arms=Momentum.ArmLag.Offset*Fade;
         const double Shock=Ramp(0,.075)*(1-Ramp(.09,.31))*M.Strength*.44;
-        const double Guard=Ramp(.19,.73)*End;
+        const double Guard=Ramp(.19,.73)*End*(1.-.58*Fight);
         // Release while the body is still accelerating down and across
         // the support foot, rather than easing to a stop in a squat.
         const double FallStart=M.Deadline*(Head?.23:.66);
         const double Sink=M.Drop?FMath::Square(FMath::Clamp((T-FallStart)/FMath::Max(.045,M.Deadline-FallStart),0.,1.)):0.;
-        const double Step=Ramp(.085,.49)-(M.Drop?0.:Ramp(1.18,1.79));
+        const bool Catch=Momentum.bGuardResponse && !M.Drop;
+        const double Step=Catch ? Ramp(.045,.31)-Ramp(.54,1.02)
+                                : Ramp(.085,.49)-(M.Drop?0.:Ramp(1.18,1.79));
         const double Lift=FMath::Sin(PI*Step);
         const double Stagger=Momentum.ReactionScale*(Arm?.53:1.);
         if(!Leg && !Kneeling)
         {
             FVector Left=At(L),Right=At(R);
-            FVector& Swing=(Left.X*S>Right.X*S)?Left:Right;
-            Swing+=(FVector(S*6,-25*Stagger,0)+M.CatchOffset*.52+Momentum.Travel*19.)*Step+FVector(0,0,9*Lift);
+            const double CatchSide=Catch?FMath::Sign(Momentum.CatchStep.X):S;
+            FVector& Swing=(Left.X*CatchSide>Right.X*CatchSide)?Left:Right;
+            if(Catch)
+            {
+                const double Room=Momentum.bAnchorFeet?.28:1.;
+                Swing+=(Momentum.CatchStep*Step+FVector(0,0,7*Lift))*Room;
+            }
+            else Swing+=(FVector(S*6,-25*Stagger,0)+M.CatchOffset*.52+Momentum.Travel*19.)*Step+FVector(0,0,9*Lift);
             const double Depth=Guard*(Belly?12:Arm?4:8)+Sink*(Head?21:17)+Momentum.Sag+Lift*5+Hip.Size2D()*.42;
             FVector Shift(S*(Arm?-3:4)*Guard,-(11*Step+3*Shock)*Stagger,-Depth);
-            Shift+=Hip+Momentum.Travel*(Step*8.)+FVector(S*7,Head?-5:7,0)*Sink;
+            if(Catch)
+            {
+                // Load the stepping leg after contact, then unwind while
+                // the foot comes home. Compression carries through follow-ups.
+                const double Load=Ramp(.12,.34)*(1.-Ramp(.47,.83));
+                Shift=Hip+Momentum.CatchStep*(Load*(Momentum.bAnchorFeet?.12:.39));
+                Shift.Z+=Momentum.Compression.Offset.Z-Depth;
+            }
+            else Shift+=Hip+Momentum.Travel*(Step*8.)+FVector(S*7,Head?-5:7,0)*Sink;
             Shift+=FVector(Take.V[5]*.39,0,-Take.V[6]*.67)*W;
             P[Pelvis].AddToTranslation(World(P.GetParentBoneIndex(Pelvis)).InverseTransformVectorNoScale(Shift));
             Reach(L,Left,FVector(.08,1,0),1,true);
@@ -298,6 +317,17 @@ struct FBodyPose
         {
             const bool Lhs=Sign>0;
             const double Loose=Arm && Sign==S?1.18:.8;
+            if(Catch)
+            {
+                // The contacted shoulder yields first, then the free arm
+                // swings wide to help balance while the firing hand stays up.
+                const double Yield=Sign==S?1.:.38;
+                Bend(Lhs?"clavicle_l":"clavicle_r",FVector::UpVector,
+                    Yield*(Momentum.Flinch.Offset.Z+Arms.Z*.36));
+                if(Sign!=Status.Hand)
+                    Bend(Lhs?"upperarm_l":"upperarm_r",FVector::RightVector,
+                        -Sign*FMath::Min(15.,Hip.Size2D()*1.15+FMath::Abs(Counter.Y)*.65)*(1.-Fight*.55));
+            }
             Bend(Lhs?"upperarm_l":"upperarm_r",FVector::ForwardVector,Loose*(Arms.X+Sign*Arms.Z*.54));
             Bend(Lhs?"upperarm_l":"upperarm_r",FVector::RightVector,Loose*(Arms.Y-Counter.Y*.52-Sign*FMath::Abs(Arms.X)*.5));
             Bend(Lhs?"lowerarm_l":"lowerarm_r",FVector::ForwardVector,Loose*Arms.X*.42);
@@ -335,7 +365,7 @@ struct FBodyPose
         Target.Y+=12*FMath::Sin(PI*ReachAlpha);
         const double Confidence=Take.V[HandSide>0?13:20]*.01;
         const double Assist=1.-W*FMath::SmoothStep(.15,.68,Confidence)*(Leg?.55:Arm?.69:.44);
-        Reach(Hand,Target,FVector(HandSide*.64,.32,-1),ReachAlpha*Assist,false);
+        Reach(Hand,Target,FVector(HandSide*.64,.32,-1),ReachAlpha*Assist*(HandSide==Status.Hand?1.-Fight:1.),false);
     }
 };
 
@@ -343,6 +373,7 @@ struct FRangeProxy final : FAnimInstanceProxy
 {
     explicit FRangeProxy(UAnimInstance* Owner):FAnimInstanceProxy(Owner){}
     FRangeMotion Snapshot,Previous;
+    double Fight=0;
     FJointImpact Impacts[6];
     double Supported=-1, Progress=0;
     int ContactHand=-1;
@@ -395,6 +426,7 @@ struct FRangeProxy final : FAnimInstanceProxy
             Function=Dummy->Function;
             Balance=Dummy->Stance;
             Ready=FMath::SmoothStep(0.f,1.f,Dummy->Ready);
+            Fight=Dummy->bExternalOrders && !Snapshot.Drop && Dummy->Transfer<0 ? Ready : 0.;
             Armed=Dummy->PistolPose;
             Exchange=Dummy->Transfer;
             LimpL=FMath::FInterpTo(LimpL,Dummy->WeakLeft?1.:0.,double(Delta),6.);
@@ -682,8 +714,8 @@ struct FRangeProxy final : FAnimInstanceProxy
         {
             FCompactPose Source;
             Source.CopyBonesFrom(Out.Pose);
-            FBodyPose{Source}.React(Previous,Function,Balance.Knee!=0);
-            FBodyPose{Out.Pose}.React(Snapshot,Function,Balance.Knee!=0);
+            FBodyPose{Source}.React(Previous,Function,Balance.Knee!=0,Fight);
+            FBodyPose{Out.Pose}.React(Snapshot,Function,Balance.Knee!=0,Fight);
             const float Weight=FMath::SmoothStep(0.f,.16f,Snapshot.Time);
             for(auto I:Out.Pose.ForEachBoneIndex())
             {
@@ -692,7 +724,7 @@ struct FRangeProxy final : FAnimInstanceProxy
                 Out.Pose[I]=Result;
             }
         }
-        else if(Snapshot.Time>=0) FBodyPose{Out.Pose}.React(Snapshot,Function,Balance.Knee!=0);
+        else if(Snapshot.Time>=0) FBodyPose{Out.Pose}.React(Snapshot,Function,Balance.Knee!=0,Fight);
         if(BlendRun) for(auto I:Out.Pose.ForEachBoneIndex())
         {
             FTransform Mixed;

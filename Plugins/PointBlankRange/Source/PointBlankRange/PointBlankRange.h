@@ -310,6 +310,24 @@ public:
     }
     void StartReload(bool Preview=false);
     void PoseWeapon(float Dt);
+    // Co-op presentation only. The authoritative recoil spring stays separate.
+    void AddDischarge(uint8 Slot,int32 Number);
+    void UpdateBrass(float Dt);
+    struct FDischarge
+    {
+        int32 Slot=INDEX_NONE;
+        float Age=1, Side=0, Power=1;
+    };
+    FDischarge Pulses[3];
+    struct FEjectedCase
+    {
+        FVector Speed=FVector::ZeroVector;
+        float Spin=0, Life=0;
+        int Bounces=0;
+    };
+    FEjectedCase Brass[8];
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Casings[8];
+    int32 NextCase=0, PendingCase=0;
     void CheckWeapons(float Dt);
     UPROPERTY() TObjectPtr<UProceduralRecoilComponent> Recoil;
     UPROPERTY() TObjectPtr<class UPointLightComponent> Flash;

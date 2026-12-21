@@ -4,6 +4,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UnrealClient.h"
@@ -30,6 +31,7 @@ void ARangeShooter::Select(int32 Id)
 {
     if(Id==Caliber && Weapon->GetStaticMesh()) return;
     Caliber=Id;
+    for (auto& Pulse:Pulses) if (Pulse.Slot!=Id) Pulse.Age=1.f;
     ReloadAge=-1;
     Sight=SightRate=0;
     const FString Model=Id==0?TEXT("Pistol"):Id==1?TEXT("Carbine"):TEXT("Rifle");
@@ -59,6 +61,80 @@ void ARangeShooter::Select(int32 Id)
 void ARangeShooter::StartReload(bool Preview)
 {
     if(ReloadAge<0 && (Preview || Ammo[Caliber]<Capacity())){ReloadAge=0;Zoom=false;}
+}
+
+void ARangeShooter::AddDischarge(uint8 Slot,int32 Number)
+{
+    // Retain the tail of the previous shot through the next trigger pulse.
+    Pulses[2]=Pulses[1];
+    Pulses[1]=Pulses[0];
+    FRandomStream Sample(Number);
+    Pulses[0]={Slot,0.f,float(Sample.FRandRange(-1.f,1.f)),float(Sample.FRandRange(.88f,1.12f))};
+    PendingCase=Number;
+}
+
+void ARangeShooter::UpdateBrass(float Dt)
+{
+    // Bounded local cosmetics. Never participate in collision, replication,
+    // weapon traces or nav; release each case into the world at the port.
+    if (PendingCase && !Inspection.Active && Pulses[0].Slot==Caliber)
+    {
+        const int I=NextCase;
+        NextCase=(NextCase+1)%UE_ARRAY_COUNT(Brass);
+        auto& Mesh=Casings[I];
+        if (!Mesh)
+        {
+            Mesh=NewObject<UStaticMeshComponent>(this);
+            Mesh->SetCanEverAffectNavigation(false);
+            Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Mesh->SetCastShadow(false);
+            Mesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder")));
+            auto* FinishMat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+            auto* Tint=UMaterialInstanceDynamic::Create(FinishMat,Mesh);
+            Tint->SetVectorParameterValue("Color",FLinearColor(.64f,.37f,.09f));
+            Mesh->SetMaterial(0,Tint);
+            Mesh->RegisterComponent();
+        }
+        const bool Pistol=Caliber==0;
+        const FTransform Frame=Weapon->GetComponentTransform();
+        const FVector Port=Pistol?FVector(1.,1.5,5.7):FVector(7.,3.,Caliber==1?2.:4.24);
+        Mesh->SetWorldLocationAndRotation(Frame.TransformPosition(Port),Frame.GetRotation()*FRotator(90,0,0).Quaternion());
+        Mesh->SetWorldScale3D(Pistol?FVector(.01,.01,.019):FVector(.011,.011,.041));
+        Mesh->SetVisibility(true);
+        FRandomStream Random(PendingCase);
+        auto& Case=Brass[I];
+        Case.Life=.75f;
+        Case.Bounces=0;
+        Case.Spin=Random.FRandRange(790.f,1420.f);
+        Case.Speed=Frame.TransformVectorNoScale(FVector(Random.FRandRange(-95.f,-40.f),
+            Random.FRandRange(235.f,330.f),Random.FRandRange(105.f,175.f)));
+        if (const auto* Parent=GetParentActor()) Case.Speed+=Parent->GetVelocity();
+    }
+    PendingCase=0;
+    FCollisionQueryParams Params(NAME_None,false,this);
+    if (const auto* Parent=GetParentActor()) Params.AddIgnoredActor(Parent);
+    for (int I=0;I<UE_ARRAY_COUNT(Brass);++I)
+    {
+        auto& Case=Brass[I];
+        if (Case.Life<=0) continue;
+        auto* Mesh=Casings[I].Get();
+        Case.Life-=Dt;
+        const FVector Start=Mesh->GetComponentLocation();
+        const FVector Gravity(0,0,GetWorld()->GetGravityZ());
+        const FVector End=Start+Case.Speed*Dt+Gravity*(.5*Dt*Dt);
+        Case.Speed+=Gravity*Dt;
+        FHitResult Contact;
+        if (GetWorld()->LineTraceSingleByChannel(Contact,Start,End,ECC_Visibility,Params))
+        {
+            Mesh->SetWorldLocation(Contact.ImpactPoint+Contact.ImpactNormal*.8);
+            Case.Speed=Case.Speed.MirrorByVector(Contact.ImpactNormal)*.38;
+            Case.Spin*=.6f;
+            if (++Case.Bounces>=3) Case.Life=0;
+        }
+        else Mesh->SetWorldLocation(End);
+        Mesh->AddWorldRotation(FRotator(Case.Spin*Dt,.43*Case.Spin*Dt,0));
+        if (Case.Life<=0) Mesh->SetVisibility(false);
+    }
 }
 
 void ARangeShooter::PoseWeapon(float Dt)
@@ -143,8 +219,40 @@ void ARangeShooter::PoseWeapon(float Dt)
         Origin=FMath::Lerp(Origin,Pivot-Aligned.RotateVector(Bore),HipWeight);
         Pose=FQuat::Slerp(Pose,Aligned,HipWeight);
     }
-    const FQuat Rot=Recoil->WeaponOffset.GetRotation()*Pose;
-    Weapon->SetRelativeLocationAndRotation(Origin+Recoil->WeaponOffset.GetLocation(),Rot);
+    FQuat Rot=Recoil->WeaponOffset.GetRotation()*Pose;
+    FVector Position=Origin+Recoil->WeaponOffset.GetLocation();
+    if (Pulses[0].Slot!=INDEX_NONE)
+    {
+        // A short rearward strike precedes the slower recoil spring. Follow
+        // it with a smaller counterstroke as the action returns to battery.
+        const double FlashAge=Pulses[0].Age;
+        double Strike=0., Settle=0., Twist=0.;
+        for (auto& Pulse:Pulses)
+        {
+            if (Pulse.Age>.24f) continue;
+            const double Age=Pulse.Age;
+            Pulse.Age+=Dt;
+            if (Pulse.Slot!=Caliber) continue;
+            const double Fast=1.-FMath::SmoothStep(.009,Pistol?.058:Carbine?.049:.074,Age);
+            const double Phase=(Age-(Pistol?.068:Carbine?.055:.091))/(Pistol?.027:Carbine?.023:.037);
+            const double Return=FMath::Exp(-Phase*Phase);
+            Strike+=Fast*Pulse.Power;
+            Settle+=Return*Pulse.Power;
+            Twist+=Pulse.Side*(Fast-.6*Return);
+        }
+        // Keep the sight readable and leave inspection's shoulder solve intact.
+        if (!Inspection.Active)
+        {
+            const double Weight=(1.-.66*Ads)*(1.-Lift);
+            const double Travel=(Pistol?.82:Carbine?.95:1.36)*Weight;
+            Position+=FVector(-Travel*(Strike-.33*Settle),.10*Weight*Twist,.16*Travel*Strike);
+            Rot=FRotator((Pistol?1.65:Carbine?.74:1.05)*Weight*(Strike-.42*Settle),
+                .26*Weight*Twist,1.36*Weight*Twist).Quaternion()*Rot;
+        }
+        const double Light=(Pistol?4600.:Carbine?6900.:8800.)*Pulses[0].Power;
+        Flash->SetIntensity(Pulses[0].Slot==Caliber?Light*(1.-FMath::SmoothStep(.012,.062,FlashAge)):0.);
+    }
+    Weapon->SetRelativeLocationAndRotation(Position,Rot);
     Weapon->GetAttachParent()->SetRelativeLocationAndRotation(FVector::ZeroVector,FQuat::Identity);
     // The pistol latch exposes the base before the fingers close. On
     // insertion, keep the grip low until the final push into the well.
@@ -178,7 +286,8 @@ void ARangeShooter::PoseWeapon(float Dt)
         TracePistolGrip(*this,T);
     }
 #endif
-    Flash->SetRelativeLocation(Weapon->GetRelativeLocation()+Rot.RotateVector(Pistol?FVector(13,0,5.7):FVector(44,0,Carbine?2.:4.)));
+    Flash->SetRelativeLocation(Position+Rot.RotateVector(Pistol?FVector(13,0,5.7):FVector(44,0,Carbine?2.:4.24)));
+    if (Dt>0 && Pulses[0].Slot!=INDEX_NONE) UpdateBrass(Dt);
 }
 
 void ARangeShooter::CheckWeapons(float Dt)

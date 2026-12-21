@@ -53,6 +53,7 @@ public:
     UPROPERTY(Replicated) int32 Hits = 0;
     ACoopRangeState();
     virtual void Tick(float Dt) override;
+    virtual double ShotDistance() const { return RangeWeapons::TraceLength; }
     virtual bool Strike(const FHitResult& Hit, int32 Shooter, uint8 Slot = 0);
     void Report() const;
     FString Perf;
@@ -110,6 +111,10 @@ public:
     ACoopOperator(const FObjectInitializer& Init);
     virtual void OnStartCrouch(float Adjust, float ScaledAdjust) override;
     virtual void OnEndCrouch(float Adjust, float ScaledAdjust) override;
+    // Authority retains possession through bleed-out, including while spectating.
+    UPROPERTY(ReplicatedUsing=ApplyLife) uint8 Life = 0; // 0 active, 1 bleeding, 2 dead
+    UPROPERTY(Replicated) float BleedEnd = 0;
+    UFUNCTION() void ApplyLife();
     UPROPERTY(Replicated) uint8 WeaponSlot = 0;
     virtual void BeginPlay() override;
     virtual void Tick(float DeltaSeconds) override;
@@ -120,6 +125,8 @@ public:
     UPROPERTY(Replicated) bool bReloading = false;
     UPROPERTY(Replicated) int32 ConfirmedHits = 0;
     float HitTime = 0;
+    void SelectWeapon(uint8 Slot) { ServerEquip(Slot); }
+    int32 LoadedRounds(uint8 Slot) const { return Slot<UE_ARRAY_COUNT(Magazines)?Magazines[Slot]:0; }
     int32 Ammo() const { return Magazines[WeaponSlot]; }
     const RangeWeapons::FSpec& Spec() const { return RangeWeapons::Slots[WeaponSlot]; }
     float Sight() const { return Rig ? Rig->Sight : 0; }
@@ -129,12 +136,15 @@ private:
     UPROPERTY(Replicated) uint8 Magazines[3];
     UPROPERTY(Replicated) uint8 LastShotSlot = 0;
     FTimerHandle ReloadTimer;
+    bool CanOperate() const;
+    void CheckGunplay(float Dt,APlayerController* PC);
     FGroundedRecoilSpring Spring;
     void PlayShot(int32 Number, uint8 Slot);
     void CheckWeapons(float Dt, APlayerController* PC);
     bool bTriggerHeld = false;
     bool bLocalHeld = false;
     int32 PredictedShot = 0;
+    friend class ADock04State;
     void SetTrigger(bool Held);
     UFUNCTION(Server, Reliable) void ServerTrigger(bool Held);
     UPROPERTY() TObjectPtr<class UChildActorComponent> Presentation;

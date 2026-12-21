@@ -1,4 +1,5 @@
 #include "CoopRange.h"
+#include "Dock04.h"
 #include "Components/ChildActorComponent.h"
 #include "Components/AudioComponent.h"
 #include "Sound/SoundBase.h"
@@ -164,6 +165,8 @@ void ACoopOperator::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME_CONDITION(ACoopOperator, bAimView, COND_SimulatedOnly);
+    DOREPLIFETIME(ACoopOperator, Life);
+    DOREPLIFETIME(ACoopOperator, BleedEnd);
     DOREPLIFETIME(ACoopOperator, WeaponSlot);
     DOREPLIFETIME(ACoopOperator, Shots);
     DOREPLIFETIME(ACoopOperator, ConfirmedHits);
@@ -192,10 +195,10 @@ void ACoopOperator::OnEndCrouch(float Adjust, float ScaledAdjust)
 
 void ACoopOperator::UpdatePresentation(float Dt)
 {
-    Low = FMath::FInterpConstantTo(Low, bIsCrouched ? 1.f : 0.f, Dt, 2.2f);
+    Low = FMath::FInterpConstantTo(Low, (Life || bIsCrouched) ? 1.f : 0.f, Dt, 2.2f);
     Eyes->SetWorldLocation(EyePosition());
     const auto* Move = CastChecked<UCoopMovement>(GetCharacterMovement());
-    if (GetLocalRole() != ROLE_SimulatedProxy) bAimView = Move->bAim;
+    if (GetLocalRole() != ROLE_SimulatedProxy) bAimView = !Life && Move->bAim;
 
     PeakSpeed = FMath::Max(PeakSpeed, float(GetVelocity().Size2D()));
     if (!Rig || Dt <= 0) return;
@@ -235,7 +238,6 @@ void ACoopOperator::UpdatePresentation(float Dt)
         PredictedShot = 0;
     }
     SeenShots = Shots;
-    Rig->Flash->SetIntensity(Rig->SinceShot < .045f ? 4500 : 0);
     Rig->Recoil->WeaponOffset = Spring.Weapon();
     Rig->UpdatePlayerBody(Dt);
     if (!External) Rig->View->SetWorldLocation(EyePosition());
@@ -256,7 +258,7 @@ void ACoopOperator::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 
 void ACoopOperator::ServerEquip_Implementation(uint8 Slot)
 {
-    if (Slot >= UE_ARRAY_COUNT(Magazines) || Slot == WeaponSlot) return;
+    if (!CanOperate() || Slot >= UE_ARRAY_COUNT(Magazines) || Slot == WeaponSlot) return;
     GetWorldTimerManager().ClearTimer(ReloadTimer);
     bReloading = false;
     WeaponSlot = Slot;
@@ -267,7 +269,7 @@ void ACoopOperator::CycleView(APlayerController* PC)
 {
     TArray<ACoopOperator*> Crew;
     for (TActorIterator<ACoopOperator> It(GetWorld()); It; ++It)
-        if (It->GetPlayerState()) Crew.Add(*It);
+        if (It->GetPlayerState() && !It->Life) Crew.Add(*It);
     if (!Crew.Num()) return;
     Crew.Sort([](const ACoopOperator& A, const ACoopOperator& B) {
         return A.GetPlayerState()->GetPlayerId() < B.GetPlayerState()->GetPlayerId();
@@ -306,7 +308,7 @@ void ACoopOperator::ClientStartRound_Implementation(int32 Number)
 
 void ACoopOperator::ServerReload_Implementation()
 {
-    if (bReloading || Ammo() == Spec().Capacity) return;
+    if (!CanOperate() || bReloading || Ammo() == Spec().Capacity) return;
     bReloading = true;
     GetWorldTimerManager().SetTimer(ReloadTimer, this, &ACoopOperator::FinishReload, Spec().ReloadSeconds, false);
     ForceNetUpdate();
@@ -314,6 +316,7 @@ void ACoopOperator::ServerReload_Implementation()
 
 void ACoopOperator::FinishReload()
 {
+    if (!CanOperate()) { bReloading=false; return; }
     Magazines[WeaponSlot] = Spec().Capacity;
     ++Reloads;
     bReloading = false;
@@ -486,10 +489,45 @@ void ACoopOperator::CheckWeapons(float Dt, APlayerController* PC)
     if (!bCheck && T>(HasAuthority()?27.f:25.f)) PC->ConsoleCommand(TEXT("quit"));
 }
 
+void ACoopOperator::CheckGunplay(float Dt,APlayerController* PC)
+{
+    // Real trigger edges, automatic cadence, recoil and collision on the
+    // same rack lane for all three slots. Capture kick, burst and recovery.
+    CheckTime+=Dt;
+    const int Slot=FMath::Min(2,int(CheckTime/3.5f));
+    const float T=CheckTime-3.5f*Slot;
+    auto Cross=[&](float At){return T>=At && T-Dt<At;};
+    if (Cross(.1f))
+    {
+        TeleportTo({720,0,92},FRotator::ZeroRotator);
+        ServerEquip(Slot);
+    }
+    CastChecked<UCoopMovement>(GetCharacterMovement())->bAim=T>1.5f;
+    const FVector Target=T<1.5f?FVector(1270,365,145):Slot==0?FVector(1060,0,0):FVector(1270,-365,150);
+    PC->SetControlRotation((Target-EyePosition()).Rotation());
+    if (Cross(.76f) || Cross(2.13f)) SetTrigger(true);
+    if (Cross(.87f) || Cross(Slot?2.56f:2.22f)) SetTrigger(false);
+    if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Photos")))
+    {
+        const float Times[]={.68f,.8f,.88f,1.42f,2.04f,2.19f,2.42f,3.32f};
+        for (int I=0;I<UE_ARRAY_COUNT(Times);++I)
+            if (Cross(Times[I]))
+                FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("DockFeel%d_%d.png"),Slot,I),false,false);
+    }
+    if (Cross(3.38f))
+    {
+        const int Used=Spec().Capacity-Ammo();
+        ensureAlways((Slot?Used>=4:Used==2) && Sight()>.95f && Rig && Rig->Pulses[0].Age>.23f);
+        UE_LOG(LogTemp,Display,TEXT("Dock feel slot=%d rounds=%d sight=%.2f camera=%.3f"),Slot,Used,Sight(),Spring.Camera().Pitch);
+        if (Slot==2) PC->ConsoleCommand(TEXT("quit"));
+    }
+}
+
 void ACoopOperator::Tick(float Dt)
 {
     Super::Tick(Dt);
     Spring.Advance(Dt);
+    if (Life && GetCharacterMovement()->IsMovingOnGround()) GetCharacterMovement()->DisableMovement();
     if (HasAuthority() && bTriggerHeld && Spec().RepeatSeconds>0 && Ammo() && !bReloading
         && GetWorld()->GetTimeSeconds() > NextShot)
         Fire();
@@ -498,6 +536,29 @@ void ACoopOperator::Tick(float Dt)
     if (!PC || !PC->IsLocalController()) return;
     auto* State = GetWorld()->GetGameState<ACoopRangeState>();
     if (!State) return;
+    if (auto* DockPC=Cast<ADock04Controller>(PC); DockPC && (DockPC->bPacking || DockPC->bSuppressShot))
+    {
+        auto* Movement=CastChecked<UCoopMovement>(GetCharacterMovement());
+        Movement->bJog=Movement->bAim=false;
+        SetTrigger(false);
+        return;
+    }
+    if (State->IsA<ADock04State>() && FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("Dock04District")) && !FParse::Param(FCommandLine::Get(),TEXT("PackManual"))) return;
+    if (!CanOperate())
+    {
+        auto* Target=Cast<ACoopOperator>(PC->GetViewTarget());
+        if (Life==2 && (!Target || Target->Life || PC->WasInputKeyJustPressed(EKeys::Tab))) CycleView(PC);
+        return;
+    }
+    if (GetNetMode()==NM_Standalone && State->IsA<ADock04State>() &&
+        FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")) &&
+        (FParse::Param(FCommandLine::Get(),TEXT("Dock04Feel")) || FParse::Param(FCommandLine::Get(),TEXT("Dock04Audio"))))
+    {
+        // The audio review holds the trigger from Dock04State. Ignore physical mouse release.
+        if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Feel"))) CheckGunplay(Dt,PC);
+        return;
+    }
     // Two-player inspection through normal authority traces. Aim at the
     // current sockets, including when a fall has moved them off the mark.
     if (FParse::Param(FCommandLine::Get(), TEXT("CoopReactionCheck")))
@@ -686,7 +747,8 @@ void ACoopOperator::Tick(float Dt)
 
 void ACoopOperator::ServerBurst_Implementation(int32 Index)
 {
-    if (auto* State = GetWorld()->GetGameState<ACoopRangeState>()) State->Burst(this, Index);
+    if (auto* State = GetWorld()->GetGameState<ACoopRangeState>(); State && !State->IsA<ADock04State>())
+        State->Burst(this, Index);
 }
 
 // Only trigger edges cross the network. The server owns automatic repeats,
@@ -706,6 +768,7 @@ void ACoopOperator::SetTrigger(bool Held)
 
 void ACoopOperator::ServerTrigger_Implementation(bool Held)
 {
+    if (Held && !CanOperate()) return;
     if (Held == bTriggerHeld) return;
     bTriggerHeld = Held;
     if (Held && (Spec().RepeatSeconds==0 || GetWorld()->GetTimeSeconds() >= NextShot)) Fire();
@@ -721,6 +784,10 @@ void ACoopOperator::PlayShot(int32 Number, uint8 Slot)
     Spring.Kick(*UCombatCalibers::Resolve(nullptr, Slot), Random.FRandRange(-1.f,1.f));
     if (!Rig) return;
     Rig->SinceShot = 0;
+    Rig->AddDischarge(Slot,Number);
+    if (!bCheck)
+        if (auto* Dock=GetWorld()->GetGameState<ADock04State>())
+            if (Dock->PlayReport(*this,Slot,Number,IsLocallyControlled())) return;
     if (!bCheck && ShotAudio->GetSound())
     {
         ShotAudio->SetPitchMultiplier(RangeWeapons::Slots[Slot].SoundPitch);
@@ -732,7 +799,7 @@ void ACoopOperator::Fire()
 {
     auto* State = GetWorld()->GetGameState<ACoopRangeState>();
     const double Now = GetWorld()->GetTimeSeconds();
-    if (!State || !GetController()) return;
+    if (!State || !GetController() || !CanOperate()) return;
     if (bReloading || Ammo() <= 0)
     {
         if (bCheck) UE_LOG(LogTemp, Display, TEXT("PB07 blocked %s shooter=%d"),
@@ -747,7 +814,7 @@ void ACoopOperator::Fire()
     NextShot = Now + Spec().RepeatSeconds;
     const FVector Start = EyePosition();
     FHitResult Hit;
-    GetWorld()->LineTraceSingleByChannel(Hit, Start, Start + (GetControlRotation() + Spring.Camera()).Vector() * RangeWeapons::TraceLength,
+    GetWorld()->LineTraceSingleByChannel(Hit, Start, Start + (GetControlRotation() + Spring.Camera()).Vector() * State->ShotDistance(),
         ECC_Visibility, FCollisionQueryParams(NAME_None, false, this));
     if (FParse::Param(FCommandLine::Get(),TEXT("CoopWeaponCheck")))
         ensureAlways(FMath::Abs((Hit.TraceEnd-Hit.TraceStart).Rotation().Pitch - Spring.Camera().Pitch)<.1);

@@ -137,7 +137,7 @@ FString ARangeDummy::Respond(const FHitResult& Hit,int32 Id,bool Armor,bool Forc
         SinceImpact=0;
         return Label;
     }
-    const bool Running=(RunSpeed>0 || (Motion.Time>=0 && Motion.EntrySpeed>0)) &&
+    const bool Running=(RunSpeed>0 || (bExternalOrders && Moving) || (Motion.Time>=0 && Motion.EntrySpeed>0)) &&
         Travel.Size2D()>110. && !Stance.Knee && !Stance.Grounded;
     const FVector Velocity=Running?MeshFrame.InverseTransformVectorNoScale(Travel):FVector(LateralSpeed,RunSpeed,0);
     const bool Loaded=Leg && PlantedSide==(Left?1:-1);
@@ -145,8 +145,9 @@ FString ARangeDummy::Respond(const FHitResult& Hit,int32 Id,bool Armor,bool Forc
     const bool Trip=Running && Leg && (Remaining<.5f || (Loaded && Remaining<Function.StepBelow && Travel.Size2D()>180.));
     const double Side=(Arm || Leg)?(Left?1.:-1.):(Local.X>=0?1.:-1.);
     if(Motion.Time<0) Motion.Sway=FImpactSway();
+    if(bExternalOrders && SinceImpact>.34f && !Motion.Drop) Motion.Sway.CatchStep=FVector::ZeroVector;
     Motion.Sway.Add(Incoming,Local,Velocity,Side,Damage*(Armor?.74:1.),
-        Arm,Leg,Belly,Head,Stance.Knee || Stance.Grounded);
+        Arm,Leg,Belly,Head,Stance.Knee || Stance.Grounded,bExternalOrders);
     // Score torso contacts independently of limb hits and missed rounds.
     // Keep the original animation clock so another round never delays a fall.
     const bool Torso=Chest || Belly;
@@ -159,7 +160,7 @@ FString ARangeDummy::Respond(const FHitResult& Hit,int32 Id,bool Armor,bool Forc
         BurstLoad+=Damage*(Belly?.78f:1.f)*(Armor?.46f:1.f);
     }
     const bool Repeat=Motion.Time>=0 && (SinceImpact<=.34f || Motion.Drop);
-    if(Repeat)
+    if(Repeat && !bExternalOrders)
     {
         const FVector Dir=Incoming.GetSafeNormal();
         const double Scale=FMath::Clamp(double(Damage)*(Armor && Torso?.52:1.),.15,1.7);

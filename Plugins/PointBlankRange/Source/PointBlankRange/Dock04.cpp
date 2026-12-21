@@ -1,7 +1,16 @@
 #include "Dock04.h"
+#include "ImageUtils.h"
+#include "CanvasItem.h"
+#include "Engine/Engine.h"
+#include "Styling/CoreStyle.h"
+#include "Engine/Texture2D.h"
+#include "AudioMixerBlueprintLibrary.h"
 #include "DockGuard.h"
+#include "DockSound.h"
+#include "DockNavigation.h"
 #include "Net/UnrealNetwork.h"
 #include "InputCoreTypes.h"
+#include "InputKeyEventArgs.h"
 #include "Dock04Layout.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -32,17 +41,18 @@ FColor Paint(uint32 RGB)
 // need the same stable name on the server and each joining machine.
 struct FDockBuilder
 {
-    AActor* Owner;
+    ADock04State* Owner;
     UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
     UMaterialInterface* Finish = LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
     TMap<uint32,UInstancedStaticMeshComponent*> Groups;
     int32 Boxes = 0;
 
-    explicit FDockBuilder(AActor* InOwner) : Owner(InOwner) {}
+    explicit FDockBuilder(ADock04State* InOwner) : Owner(InOwner) {}
 
     void Box(FVector Center, FVector Size, uint32 RGB, double Yaw=0, bool Solid=true)
     {
         if (!ensure(Size.GetMin()>0 && !Center.ContainsNaN())) return;
+        if (Solid && Owner->Navigation) Owner->Navigation->AddBox(Center,Size);
         const uint32 Key = RGB | (Solid ? 0x1000000u : 0u);
         auto*& Group = Groups.FindOrAdd(Key);
         if (!Group)
@@ -51,6 +61,13 @@ struct FDockBuilder
                 FName(*FString::Printf(TEXT("Dock04_%07x"), Key)));
             Group->SetMobility(EComponentMobility::Static);
             Group->SetNetAddressable();
+            // The blockout uses one basic mesh material. Classify the
+            // authored finishes once rather than sampling colour at runtime.
+            if (RGB==Dock04::Wood || RGB==Dock04::Paper || RGB==Dock04::Band)
+                Group->ComponentTags.Add(TEXT("PBWood"));
+            else if (RGB==Dock04::Iron || RGB==Dock04::Tin || RGB==Dock04::Teal ||
+                     RGB==Dock04::Deep || RGB==Dock04::Amber)
+                Group->ComponentTags.Add(TEXT("PBMetal"));
             Group->SetStaticMesh(Cube);
             Group->SetCollisionProfileName(Solid ? TEXT("BlockAll") : TEXT("NoCollision"));
             Group->SetGenerateOverlapEvents(false);
@@ -112,11 +129,30 @@ struct FDockBuilder
 
 namespace
 {
-enum class EJob : uint8 { None, Manifest, Seal, Power, Cash, Load };
-constexpr uint8 ManifestRead=1, SealFound=2, PowerCut=4, Delivered=8;
+enum class EJob : uint8 { None, Manifest, Seal, Power, Cash, Load, Code, Goods, Jewels, Stow, Badge, Bypass };
+constexpr uint8 ManifestRead=1, SealFound=2, PowerCut=4, Delivered=8, CodeFound=16;
 constexpr uint8 Access=SealFound|PowerCut;
-const FVector Dispatch(3690,-1180,130), Switch(6860,2290,149), Cash(12550,0,120), Van(-1500,0,108);
+const FVector Dispatch(3690,-1180,130), Switch(6860,2290,149), Cash(12550,0,120), Van=Dock04::VanRear+FVector(0,0,108);
+const FVector AdminCard(4300,6650,116.8), VaultMarker(8972,0,126);
+const FVector Shelf(12592,0,136), CaseHalfSize(29,34,18);
 FVector Freight(uint8 Bay) { return FVector(5250+1300*Bay,-2375,127); }
+
+bool SecurityOpen(const ADock04State& State)
+{
+    return State.bBreached || ((State.Progress & Access)==Access && (!State.Route || (State.Progress & CodeFound)));
+}
+
+FVector Ledger(const ADock04State& State)
+{
+    return State.Route==1 ? FVector(4600,-7450,125) : FVector(8000,6450,125);
+}
+
+FVector CasePoint(const ADock04State& State,bool Teller)
+{
+    const auto& Drop=Teller!=State.bSwapCases?State.JewelDrop:State.GoodsDrop;
+    if (!Drop.IsZero()) return FVector(Drop);
+    return Teller?FVector(10550,1595,142):Freight((State.Bay+1)%3)+FVector(147,-80,25);
+}
 
 struct FTask
 {
@@ -128,25 +164,60 @@ struct FTask
 TArray<FTask,TInlineAllocator<2>> Tasks(const ADock04State& State,const ACoopOperator& Player)
 {
     TArray<FTask,TInlineAllocator<2>> Result;
-    if (State.Progress & Delivered) return Result;
-    if (!(State.Progress & ManifestRead))
-        Result.Add(FTask{EJob::Manifest,Dispatch,TEXT("Dispatch  /  Read manifest")});
-    else if (!(State.Progress & SealFound))
-        Result.Add(FTask{EJob::Seal,Freight(State.Bay),FString::Printf(TEXT("Freight 0%d  /  Take seal"),State.Bay+1)});
-    if (!(State.Progress & PowerCut))
-        Result.Add(FTask{EJob::Power,Switch,TEXT("Power  /  Override security")});
-    if (Result.IsEmpty())
+    if (!SecurityOpen(State))
     {
-        if (!IsValid(State.Carrier.Get())) Result.Add(FTask{EJob::Cash,Cash,TEXT("Counting house  /  Take shipment")});
+        if (State.Route && (State.Progress & ManifestRead) && !(State.Progress & CodeFound))
+            Result.Add(FTask{EJob::Code,Ledger(State),State.Route==1 ?
+                TEXT("Customs  /  Copy vault code") : TEXT("Relay  /  Copy vault code")});
+        if (!(State.Progress & ManifestRead))
+            Result.Add(FTask{EJob::Manifest,Dispatch,TEXT("Dispatch  /  Read manifest")});
+        else if (!(State.Progress & SealFound))
+            Result.Add(FTask{EJob::Seal,Freight(State.Bay),FString::Printf(TEXT("Freight 0%d  /  Take seal"),State.Bay+1)});
+        if (!(State.Progress & PowerCut))
+            Result.Add(FTask{EJob::Power,Switch,TEXT("Power  /  Override security")});
+        if (State.Route && (State.Progress & ManifestRead) && !State.bHasBadge)
+            Result.Add(FTask{EJob::Badge,AdminCard,TEXT("Admin  /  Take manager card")});
+        if (State.bHasCharge || State.bHasBadge)
+            Result.Add(FTask{EJob::Bypass,VaultMarker,TEXT("Vault  /  Bypass security")});
+    }
+    if (!(State.Progress & Delivered) && Result.IsEmpty())
+    {
+        if (!IsValid(State.Carrier.Get()))
+        {
+            if (State.Transit==1)
+                Result.Add(FTask{EJob::None,State.CashTarget(),TEXT("Intercept cash courier")});
+            else if (State.Transit || !State.DropPoint.IsZero())
+                Result.Add(FTask{EJob::Cash,State.CashTarget(),State.Transit==3 && State.DropPoint.X>9400 && State.DropPoint.Y<-4400
+                    ? TEXT("Vehicle depot  /  Take shipment") : TEXT("Recover shipment")});
+            else Result.Add(FTask{EJob::Cash,Cash,TEXT("Counting house  /  Take shipment")});
+        }
         else Result.Add(FTask{State.Carrier==&Player ? EJob::Load : EJob::None,Van,
             State.Carrier==&Player ? TEXT("Van  /  Load shipment") : TEXT("Van  /  Escort carrier")});
+    }
+    if (State.Route && !State.bBonusLoaded && ((State.Progress & ManifestRead) || State.bBreached))
+    {
+        if (State.HasBonus(&Player) && State.Carrier!=&Player)
+            Result.Add(FTask{EJob::Stow,Van,State.BonusKind==1 ?
+                TEXT("Van  /  Stow goods $4,000") : TEXT("Van  /  Stow jewels $8,000")});
+        if (!State.BonusKind)
+        {
+            auto AddCase=[&](bool Teller,FString Label)
+            {
+                const bool Jewel=Teller!=State.bSwapCases;
+                const auto& Drop=Jewel?State.JewelDrop:State.GoodsDrop;
+                Result.Add(FTask{Jewel?EJob::Jewels:EJob::Goods,CasePoint(State,Teller),
+                    Drop.IsZero()?Label:FString(TEXT("Dropped case"))});
+            };
+            AddCase(false,FString::Printf(TEXT("Freight 0%d  /  Case"),1+(State.Bay+1)%3));
+            if (SecurityOpen(State)) AddCase(true,TEXT("Teller B  /  Case"));
+        }
     }
     return Result;
 }
 
 bool InReach(const ACoopOperator& Player, const FTask& Task)
 {
-    if (Task.Kind==EJob::None || FVector::DistSquared(Player.GetActorLocation(),Task.Point)>FMath::Square(225.)) return false;
+    if (Task.Kind==EJob::None || Task.Kind==EJob::Bypass || FVector::DistSquared(Player.GetActorLocation(),Task.Point)>FMath::Square(225.)) return false;
     const FVector Eye=Player.GetPawnViewLocation();
     // Stop just short of the panel surface. Reject use through a wall.
     FCollisionQueryParams Params(SCENE_QUERY_STAT(DockUse),false,&Player);
@@ -154,45 +225,238 @@ bool InReach(const ACoopOperator& Player, const FTask& Task)
 }
 }
 
+#include "TimerManager.h"
+#include "DockFinds.inl"
+#include "DockUITuning.inl"
+#include "DockPack.inl"
+
 void ADock04Controller::PlayerTick(float Dt)
 {
     Super::PlayerTick(Dt);
-    if (IsLocalController() && WasInputKeyJustPressed(EKeys::E)) ServerUse();
+    if (!IsLocalController()) return;
+    auto* State=GetWorld()->GetGameState<ADock04State>();
+    if (!State) return;
+    if (bSuppressShot && !IsInputKeyDown(EKeys::LeftMouseButton)) bSuppressShot=false;
+    if (PackInput()) return;
+    if (State->Outcome)
+    {
+        PaymentChanged();
+        // Exercise the same travel path as F5 with a disposable test profile.
+        static bool TestedReplay=false;
+        const bool Repeat=!TestedReplay && FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("Dock04Raid")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("RaidRepeat"));
+        if (HasAuthority() && GetWorld()->NextURL.IsEmpty() && (WasInputKeyJustPressed(EKeys::F5) || Repeat))
+        {
+            if (Repeat) TestedReplay=true;
+            const FString Options=State->IsA<ADock04LockdownState>()?TEXT("?Lockdown"):TEXT("");
+            GetWorld()->ServerTravel(TEXT("/Engine/Maps/Entry?game=/Script/PointBlankRange.Dock04Mode")+Options+
+                (GetNetMode()==NM_ListenServer?TEXT("?listen"):TEXT("")),true);
+        }
+        return;
+    }
+    PrepareStock();
+    auto* Op=Cast<ACoopOperator>(GetPawn());
+    if (HasAuthority() && Op && !Op->Life && State->AtVan(*Op) && !State->bHasCharge &&
+        !SecurityOpen(*State) && Balance>=State->ChargePrice && IsInputKeyDown(EKeys::B))
+    {
+        const float Previous=BuyHold;
+        BuyHold+=Dt;
+        if (Previous<1.f && BuyHold>=1.f) BuyCharge();
+    }
+    else BuyHold=0;
+    if (BreachInput()) return;
+    if (WasInputKeyJustPressed(EKeys::V)) ServerDepart();
+    else if (WasInputKeyJustPressed(EKeys::E)) ServerUse();
+    else if (WasInputKeyJustPressed(EKeys::G)) ServerDropShipment();
+}
+
+void ADock04Controller::ServerDropShipment_Implementation()
+{
+    if (auto* State=GetWorld()->GetGameState<ADock04State>())
+        State->DropShipment(Cast<ACoopOperator>(GetPawn()),true);
+}
+
+void ADock04Controller::PawnLeavingGame()
+{
+    // Logout can run after the leaving pawn is already destroyed.
+    if (HasAuthority())
+        if (auto* State=GetWorld()->GetGameState<ADock04State>())
+            State->DropShipment(Cast<ACoopOperator>(GetPawn()));
+    Super::PawnLeavingGame();
+}
+
+void ADock04Controller::OnUnPossess()
+{
+    if (HasAuthority())
+        if (auto* State=GetWorld()->GetGameState<ADock04State>())
+            State->DropShipment(Cast<ACoopOperator>(GetPawn()));
+    Super::OnUnPossess();
+}
+
+int32 ADock04State::LoadedCount() const
+{
+    return int32((Progress & Delivered)!=0)+int32(bBonusLoaded);
+}
+
+int32 ADock04State::CargoValue() const
+{
+    return StowedValue(*this)+((Progress & Delivered)?18000:0)+(bBonusLoaded?(BonusKind==1?4000:8000):0);
+}
+
+bool ADock04State::HasBonus(const ACoopOperator* Holder) const
+{
+    return Holder && BonusCarrier==Holder;
+}
+
+void ADock04State::DropShipment(ACoopOperator* Holder,bool bManual,bool bBonusOnly,int32 FindIndex)
+{
+    if (!HasAuthority() || Outcome || !Holder) return;
+    if (!bManual)
+        for (int I=0; I<Finds.Num(); ++I)
+            if (Finds[I].Holder==Holder) DropShipment(Holder,true,false,I);
+    FDockFind* Find=Finds.IsValidIndex(FindIndex)?&Finds[FindIndex]:nullptr;
+    if (Find && Find->Holder!=Holder) return;
+    const bool Main=!Find && !bBonusOnly && Carrier==Holder && !(Progress & Delivered);
+    if (!Find && !Main && !HasBonus(Holder)) return;
+    FVector_NetQuantize& Spot=Find?Find->Drop:Main ? DropPoint : (BonusKind==1 ? GoodsDrop : JewelDrop);
+    // Try the carrier's facing first, then the space at their feet. Only
+    // accept level, supported surfaces still reachable by the same operator.
+    Spot=FVector::ZeroVector;
+    const FVector Here=Holder->GetActorLocation();
+    const double Feet=Here.Z-Holder->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(DockDrop),false,Holder);
+    for (int I=0; I<=8; ++I)
+    {
+        const FVector Offset=FRotator(0,Holder->GetControlRotation().Yaw+45*I,0).Vector()*(I==8?0.:86.);
+        const FVector Probe(Here.X+Offset.X,Here.Y+Offset.Y,Feet+38);
+        FHitResult Floor;
+        if (!GetWorld()->LineTraceSingleByChannel(Floor,Probe,Probe-FVector(0,0,190),ECC_Visibility,Params)
+            || Floor.ImpactNormal.Z<.98 || Floor.GetActor()!=this) continue;
+        const FVector Center=Floor.ImpactPoint+FVector(0,0,CaseHalfSize.Z+1);
+        if (!InReach(*Holder,{EJob::Cash,Center,FString()}) ||
+            GetWorld()->OverlapBlockingTestByChannel(Center,FQuat::Identity,ECC_Visibility,
+                FCollisionShape::MakeBox(CaseHalfSize),Params)) continue;
+        bool Supported=true;
+        for (double X : {-1.,1.})
+            for (double Y : {-1.,1.})
+            {
+                const FVector Corner=Floor.ImpactPoint+FVector(X*CaseHalfSize.X,Y*CaseHalfSize.Y,2);
+                if (!GetWorld()->LineTraceTestByChannel(Corner,Corner-FVector(0,0,4),ECC_Visibility,Params))
+                    Supported=false;
+            }
+        if (!Supported) continue;
+        auto Occupied=[&](const FVector& Other)
+        {
+            return !Other.IsZero() && FVector::DistSquared(Other,Center)<FMath::Square(92.);
+        };
+        if (Occupied(DropPoint) || Occupied(GoodsDrop) || Occupied(JewelDrop) ||
+            Finds.ContainsByPredicate([&](const FDockFind& F){ return Occupied(F.Drop); })) continue;
+        Spot=Center;
+        break;
+    }
+    // No valid floor (for example in midair) restores the original pickup.
+    if (Find)
+    {
+        if (Spot.IsZero()) RecoverFind(*this,FindIndex);
+        Find->Holder=nullptr;
+    }
+    else if (Main) Carrier=nullptr;
+    else
+    {
+        BonusCarrier=nullptr;
+        BonusKind=0;
+    }
+    if (!bManual && HasBonus(Holder)) DropShipment(Holder);
+    ApplyProgress();
+    ForceNetUpdate();
+    UE_LOG(LogTemp,Display,TEXT("Dock04 shipment dropped at %s"),Spot.IsZero()?TEXT("origin"):*Spot.ToCompactString());
+
 }
 
 void ADock04Controller::ServerUse_Implementation()
 {
+    UseNearby(0);
+}
+
+void ADock04Controller::UseNearby(uint8 Requested,uint8 Place)
+{
     auto* State=GetWorld()->GetGameState<ADock04State>();
     auto* Operator=Cast<ACoopOperator>(GetPawn());
-    if (!State || !Operator) return;
+    if (!State || !Operator || State->Outcome ||
+        (State->Deadline>0 && State->GetServerWorldTimeSeconds()>=State->Deadline)) return;
+    if ((!Requested && TryRevive()) || Operator->Life) return;
+    if (!Requested && State->AtVan(*Operator))
+    {
+        for (auto& F : State->Finds)
+            if (F.Holder==Operator) { F.Stowed=true; F.Holder=nullptr; State->ForceNetUpdate(); }
+    }
+    if (GetNetMode()!=NM_Standalone && State->ReviewIndex==0 && FParse::Param(FCommandLine::Get(),TEXT("Dock04Cargo")) &&
+        InReach(*Operator,{EJob::Cash,Cash,FString()}))
+    {
+        // Record every eligible requester, including those rejected after the first.
+        if (State->CargoClaims.Num() && !ensureAlways(State->Carrier!=nullptr)) return;
+        State->CargoClaims.Add(Operator);
+    }
     for (const auto& Task : Tasks(*State,*Operator))
     {
         if (!InReach(*Operator,Task)) continue;
+        if (Requested && (uint8(Task.Kind)!=Requested || !IsPickup(Task.Kind))) continue;
+        if (IsPickup(Task.Kind))
+        {
+            if (!Requested) { ClientInspect(); return; }
+            if (UnknownCase(*this,Task.Kind))
+            {
+                ClientPackNotice(TEXT("Search this case before packing it."));
+                return;
+            }
+            if (UsesGrid(Task.Kind) && !PlaceCargo(*State,*Operator,Task.Kind,Place))
+            {
+                ClientPackNotice(TEXT("No fit. Rearrange or rotate with R."));
+                return;
+            }
+        }
         switch (Task.Kind)
         {
         case EJob::Manifest: State->Progress |= ManifestRead; break;
         case EJob::Seal: State->Progress |= SealFound; break;
         case EJob::Power: State->Progress |= PowerCut; break;
-        case EJob::Cash: State->Carrier=Operator; break;
+        case EJob::Badge: State->bHasBadge=true; break;
+        case EJob::Code: State->Progress |= CodeFound; break;
+        case EJob::Goods:
+        case EJob::Jewels:
+            State->BonusKind=Task.Kind==EJob::Goods ? 1 : 2;
+            State->BonusCarrier=Operator;
+            if (State->BonusKind==1) State->GoodsDrop=FVector::ZeroVector;
+            else State->JewelDrop=FVector::ZeroVector;
+            break;
+        case EJob::Stow:
+            State->bBonusLoaded=true;
+            State->BonusCarrier=nullptr;
+            break;
+        case EJob::Cash: State->Carrier=Operator; State->DropPoint=FVector::ZeroVector; break;
         case EJob::Load: State->Progress |= Delivered; State->Carrier=nullptr; break;
         default: return;
         }
         State->ApplyProgress();
         State->ForceNetUpdate();
+        for (TActorIterator<ADockGuard> Guard(GetWorld()); Guard; ++Guard)
+            Guard->Noise(Task.Point,Task.Kind==EJob::Power?1700.f:850.f,420.f);
         UE_LOG(LogTemp,Display,TEXT("Dock04 action=%d progress=%d bay=%d"),int32(Task.Kind),State->Progress,State->Bay+1);
+        if (Requested) ClientPackNotice(UsesGrid(Task.Kind)?TEXT("Packed. Unload at the van to secure the payout."):TEXT("Quest item shared with crew. Hover for details."));
         return;
     }
+    if (Requested) ClientPackNotice(TEXT("Item no longer in reach or already claimed."));
+    else if (ReachableBox(*State,*Operator)!=INDEX_NONE || NearbyFinds(*State,*Operator).Num()) ClientInspect();
 }
 
 void ADock04Mode::Logout(AController* Exiting)
 {
     auto* State=GetGameState<ADock04State>();
     if (State && State->Carrier && State->Carrier->GetController()==Exiting)
-    {
-        State->Carrier=nullptr;
-        State->ApplyProgress();
-        State->ForceNetUpdate();
-    }
+        State->DropShipment(State->Carrier.Get());
+    if (State && State->BonusCarrier && State->BonusCarrier->GetController()==Exiting)
+        State->DropShipment(State->BonusCarrier.Get());
     Super::Logout(Exiting);
 }
 
@@ -200,16 +464,55 @@ void ADock04State::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(ADock04State,Progress);
+    DOREPLIFETIME(ADock04State,bHasCharge);
+    DOREPLIFETIME(ADock04State,bHasBadge);
+    DOREPLIFETIME(ADock04State,bBreached);
+    DOREPLIFETIME(ADock04State,BreachPhase);
+    DOREPLIFETIME(ADock04State,BreachStart);
+    DOREPLIFETIME(ADock04State,Breacher);
+    DOREPLIFETIME(ADock04State,Transit);
+    DOREPLIFETIME(ADock04State,Courier);
+    DOREPLIFETIME(ADock04State,RaidId);
+    DOREPLIFETIME(ADock04State,Deadline);
+    DOREPLIFETIME(ADock04State,bLeaving);
+    DOREPLIFETIME(ADock04State,Passengers);
+    DOREPLIFETIME(ADock04State,Outcome);
+    DOREPLIFETIME(ADock04State,Finds);
     DOREPLIFETIME(ADock04State,Bay);
+    DOREPLIFETIME(ADock04State,Route);
+    DOREPLIFETIME(ADock04State,bSwapCases);
+    DOREPLIFETIME(ADock04State,CashCell);
+    DOREPLIFETIME(ADock04State,BonusCell);
+    DOREPLIFETIME(ADock04State,BonusKind);
+    DOREPLIFETIME(ADock04State,BonusCarrier);
+    DOREPLIFETIME(ADock04State,bBonusLoaded);
+    DOREPLIFETIME(ADock04State,GoodsDrop);
+    DOREPLIFETIME(ADock04State,JewelDrop);
     DOREPLIFETIME(ADock04State,Carrier);
+    DOREPLIFETIME(ADock04State,DropPoint);
 }
 
 void ADock04State::ApplyProgress()
 {
     if (!Gate) return;
-    const bool Open=(Progress & Access)==Access;
+    for (int I=0;I<Finds.Num() && I<LooseFinds.Num();++I)
+    {
+        const bool Visible=!Finds[I].Drop.IsZero();
+        LooseFinds[I]->SetVisibility(Visible);
+        if (Visible) LooseFinds[I]->SetWorldLocation(FVector(Finds[I].Drop)-FVector(0,0,7));
+    }
+    const bool Open=SecurityOpen(*this);
+    CodeBook->SetWorldLocation(Ledger(*this));
+    CodeBook->SetVisibility(Route && !Open && (Progress & ManifestRead) && !(Progress & CodeFound));
+    Badge->SetVisibility(Route && !Open && (Progress & ManifestRead) && !bHasBadge,true);
+    GoodsCase->SetWorldLocation(CasePoint(*this,false));
+    JewelCase->SetWorldLocation(CasePoint(*this,true));
+    GoodsCase->SetVisibility(Route && ((Progress & ManifestRead) || bBreached) && !BonusKind);
+    JewelCase->SetVisibility(Route && Open && !BonusKind);
     Gate->SetCollisionEnabled(Open ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
     Gate->SetVisibility(!Open);
+    if (Navigation) Navigation->Gate=Open?FBox(ForceInit):Gate->Bounds.GetBox().ExpandBy(40.);
+    Shipment->SetWorldLocation(Transit?CashTarget():(DropPoint.IsZero()?Shelf:FVector(DropPoint)));
     Shipment->SetVisibility(!IsValid(Carrier.Get()) && !(Progress & Delivered));
 }
 
@@ -238,12 +541,24 @@ void ADock04State::BeginPlay()
     AGameStateBase::BeginPlay();
     SetActorHiddenInGame(false);
     const bool Locked = IsA<ADock04LockdownState>();
+    if (HasAuthority()) Navigation=MakeShared<FDockNavigation>();
     FDockBuilder Map(this);
     Dock04::Build(Map, Locked);
+    BuildLockboxes(Map,*this);
     Map.FinishScene(Locked);
     if (HasAuthority())
     {
         Bay=FMath::RandRange(0,2);
+        bSwapCases=FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")) ?
+            FParse::Param(FCommandLine::Get(),TEXT("SwapCases")) : FMath::RandBool();
+        if (!FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")) || FParse::Param(FCommandLine::Get(),TEXT("Dock04Raid"))
+            || FParse::Param(FCommandLine::Get(),TEXT("Dock04District")))
+        {
+            int32 Selected=FMath::RandRange(1,2);
+            FParse::Value(FCommandLine::Get(),TEXT("Dock04Route="),Selected);
+            Route=FMath::Clamp(Selected,1,2);
+            UE_LOG(LogTemp,Display,TEXT("Dock04 code route=%d freight=%d"),Route,Bay+1);
+        }
         if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")) &&
             FParse::Param(FCommandLine::Get(),TEXT("Dock04Platform"))) Bay=1;
     }
@@ -260,82 +575,55 @@ void ADock04State::BeginPlay()
         Mesh->RegisterComponent();
         return Mesh;
     };
+    for (int I=0; I<FindCount; ++I)
+    {
+        auto* Parcel=Prop(*FString::Printf(TEXT("LooseFind%d"),I),FVector::ZeroVector,{36,28,22},0xF2A52E);
+        Parcel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Parcel->SetVisibility(false);
+        LooseFinds.Add(Parcel);
+    }
     Gate=Prop(TEXT("VaultDoor"),{9000,0,160},{48,360,320},0xBB4128);
-    Shipment=Prop(TEXT("Shipment"),{12592,0,136},{76,150,48},0x202C31);
+    Gate->ComponentTags.Add(TEXT("PBMetal"));
+    Shipment=Prop(TEXT("Shipment"),Shelf,CaseHalfSize*2,0x202C31);
     Shipment->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    GoodsCase=Prop(TEXT("GoodsCase"),CasePoint(*this,false),CaseHalfSize*2,0x338F84);
+    JewelCase=Prop(TEXT("JewelCase"),CasePoint(*this,true),CaseHalfSize*2,0x338F84);
+    Badge=Prop(TEXT("ManagerCard"),AdminCard,FVector(18,26,1.5),0xE0E3D4);
+    Badge->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    auto PrintCard=[&](FName Name,double X,double Y,double W,double D,uint32 Color)
+    {
+        auto* Ink=Prop(Name,AdminCard+FVector(X,Y,.83),FVector(W,D,.15),Color);
+        Ink->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Ink->AttachToComponent(Badge,FAttachmentTransformRules::KeepWorldTransform);
+    };
+    PrintCard(TEXT("CardStripe"),6,0,5,26,0x178F88);
+    PrintCard(TEXT("CardPhoto"),-1,-7,7,7,0x26353D);
+    PrintCard(TEXT("CardName"),1,5,1.5,12,0x36434D);
+    PrintCard(TEXT("CardID"),-2,4,1,10,0x708584);
+    CodeBook=Prop(TEXT("CodeBook"),Ledger(*this),FVector(40,52,8),0xEFE198);
+    GoodsCase->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    JewelCase->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    CodeBook->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     ApplyProgress();
     const bool Review=FParse::Param(FCommandLine::Get(),TEXT("Dock04Check"));
-    if (HasAuthority() && (!Review || FParse::Param(FCommandLine::Get(),TEXT("Dock04Guards"))))
+    if (HasAuthority() && (!Review || FParse::Param(FCommandLine::Get(),TEXT("Dock04Guards"))
+        || (FParse::Param(FCommandLine::Get(),TEXT("Dock04District")) && FParse::Param(FCommandLine::Get(),TEXT("DistrictLive")))))
         ADockGuard::Deploy(*GetWorld(),Bay);
     SceneBuiltFrame = GFrameCounter;
     UE_LOG(LogTemp,Display,TEXT("PB06 Dock04 ready locked=%d boxes=%d groups=%d authority=%d"),
         Locked, Map.Boxes, Map.Groups.Num(), HasAuthority());
-    SetActorTickEnabled(FParse::Param(FCommandLine::Get(), TEXT("Dock04Check")));
+    if (GetNetMode()!=NM_DedicatedServer)
+    {
+        Impacts.Prepare(*GetWorld());
+        LoadReports();
+    }
+    bReview=Review;
+    SetActorTickEnabled(Review || GetNetMode()!=NM_DedicatedServer);
 }
 
-void ADock04HUD::DrawHUD()
-{
-    AHUD::DrawHUD();
-    auto* View = Cast<ACoopOperator>(GetOwningPlayerController()->GetViewTarget());
-    auto* State = GetWorld()->GetGameState<ADock04State>();
-    if (!Canvas || !State || !View) return;
-    DrawRect(FLinearColor(0,0,0,.58f), 20,20,262,48);
-    DrawText(State->IsA<ADock04LockdownState>() ? TEXT("DOCK 04    /    LOCKDOWN") : TEXT("THE COMPOUND    /    DOCK 04"),
-        FLinearColor(1.f,.75f,.34f),30,25,nullptr,1.1f);
-    DrawText(FString::Printf(TEXT("CREW %d/4     %s     %d / %d"), State->PlayerArray.Num(),
-        View->bReloading ? TEXT("RELOADING") : View->WeaponSlot==0 ? TEXT("PISTOL") : View->WeaponSlot==1 ? TEXT("5.56") : TEXT("7.62"),
-        View->Ammo(),View->Spec().Capacity), FLinearColor::White,30,46);
-    const auto Jobs=Tasks(*State,*View);
-    const float W=Canvas->SizeX, H=Canvas->SizeY;
-    float Row=78;
-    if (Jobs.IsEmpty())
-    {
-        DrawRect(FLinearColor(0,0,0,.76f),20,Row,300,30);
-        DrawText(TEXT("SHIPMENT LOADED   /   ROUTE COMPLETE"),FLinearColor::Green,30,Row+7);
-    }
-    for (const auto& Task : Jobs)
-    {
-        const FVector To=Task.Point-View->GetActorLocation();
-        const float Delta=FRotator::NormalizeAxis(To.Rotation().Yaw-View->GetControlRotation().Yaw);
-        const bool Near=InReach(*View,Task) && View==GetOwningPlayerController()->GetPawn();
-        const TCHAR* Arrow=FMath::Abs(Delta)<14 ? TEXT("^") : Delta<0 ? TEXT("<") : TEXT(">");
-        DrawRect(FLinearColor(0,0,0,.73f),20,Row,302,26);
-        DrawText(FString::Printf(TEXT("%s   %s   %.0f m"),Near?TEXT("[E]"):Arrow,*Task.Label,To.Size2D()/100.),
-            Near?FLinearColor::Green:FLinearColor::White,30,Row+5,nullptr,1.05f);
-        Row+=28;
-        if (Near)
-        {
-            DrawRect(FLinearColor(0,0,0,.8f),W*.5f-132,H*.68f,264,32);
-            DrawText(TEXT("[E]   ")+Task.Label,FLinearColor::White,W*.5f-120,H*.68f+6,nullptr,1.2f);
-        }
-        else if (FMath::Abs(Delta)<65 && To.Size2D()>225)
-        {
-            const FVector Screen=Project(Task.Point+FVector(0,0,104));
-            if (Screen.X>20 && Screen.X<W-20 && Screen.Y>144 && Screen.Y<H-30 && Screen.Z>0)
-            {
-                DrawRect(FLinearColor(0,0,0,.68f),Screen.X-19,Screen.Y-10,38,20);
-                DrawText(FString::Printf(TEXT("%.0fm"),To.Size2D()/100.),FLinearColor(1.f,.79f,.32f),Screen.X-13,Screen.Y-7);
-            }
-        }
-    }
-    if (auto* OwnerPC=Cast<ADock04Controller>(GetOwningPlayerController()))
-    {
-        const float Age=GetWorld()->GetTimeSeconds()-OwnerPC->LastDamage;
-        DrawRect(FLinearColor(0,0,0,.7f),20,H-66,212,44);
-        DrawText(FString::Printf(TEXT("HEALTH   %d     /     RETRIES   %d"),OwnerPC->Health,OwnerPC->Retries),
-            FLinearColor::White,30,H-61);
-        DrawRect(FLinearColor(.24f,.26f,.26f),30,H-39,190,7);
-        DrawRect(OwnerPC->Health>36?FLinearColor(.25f,.81f,.64f):FLinearColor::Red,30,H-39,1.9f*OwnerPC->Health,7);
-        if (Age<.36f) DrawRect(FLinearColor(1,0,0,.38f*(.36f-Age)),0,0,W,H);
-        if (Age<3.f && OwnerPC->Retries && OwnerPC->Health==100)
-            DrawText(TEXT("DOWNED    /    BACK AT VAN"),FLinearColor::White,W*.5f-105,H*.67f,nullptr,1.3f);
-    }
-    if (View->HitTime>0)
-        for (int X : {-1,1}) for (int Y : {-1,1})
-            DrawLine(W*.5f+X*5,H*.5f+Y*5,W*.5f+X*10,H*.5f+Y*10,FLinearColor(1,.55f,.15f),2);
-    if (View->Sight()<.65f && !View->bReloading)
-        DrawRect(FLinearColor::White, Canvas->SizeX*.5f-2, Canvas->SizeY*.5f-2,4,4);
-}
+#include "DockHUD.inl"
+#include "DockPackCheck.inl"
+#include "DockFindCheck.inl"
 
 namespace
 {
@@ -386,15 +674,179 @@ void ProbeDock(UWorld& World, ACoopOperator& Player, bool Locked)
         UE_LOG(LogTemp,Display,TEXT("Dock04 sight %s blocked=%d contact=%s"), Name, Obstructed, *Hit.ImpactPoint.ToCompactString());
         ensureAlways(Obstructed==Blocked);
     };
-    Sight(TEXT("van"), {3100,0,163}, {-1518,0,152}, Locked);
+    Sight(TEXT("van"), {3100,0,163}, Van,true);
+    for (int I=0;I<4;++I)
+        for (FVector Eye : {FVector(3100,0,163),FVector(2020,-2120,160),FVector(6460,570,410)})
+            Sight(TEXT("alley"),Eye,Dock04::Spawn(I)+FVector(0,0,65),true);
+    Route(TEXT("yard exit"),{{-3740,-1900},{-2950,-1900},{-2950,-950},{-1900,-950},{-1900,0},{-1000,0}});
+    Route(TEXT("street exit"),{{-3740,-1900},{-2950,-1900},{-2950,-2850},{-1800,-2850},{-1800,-1900},{-1000,-1900}});
     Sight(TEXT("crouch"), {750,235,115}, {1450,235,115}, true);
     Sight(TEXT("stand"), {750,235,163}, {1450,235,163}, false);
 }
 }
 
+void ADock04State::CheckCrewCargo(ADock04Controller& OwnerPC,ACoopOperator& Local,float Dt)
+{
+    if (ReviewIndex==5) return;
+    if (!HasAuthority())
+    {
+        // All remote owners submit once at the same replicated unlock,
+        // including late receivers who can already see the winner.
+        if (ReviewIndex<0 && (Progress & Access)==Access && Local.GetActorLocation().X>12300)
+        {
+            ReviewIndex=0;
+            OwnerPC.ServerPack(uint8(EJob::Cash),false);
+        }
+        if (ReviewIndex==0 && Carrier==&Local && Local.GetActorLocation().X<1000 && !Shipment->IsVisible())
+        {
+            ReviewIndex=5;
+            UE_LOG(LogTemp,Display,TEXT("Dock04 cargo peer verified winner disconnecting"));
+            OwnerPC.ConsoleCommand(TEXT("quit"));
+            return;
+        }
+        if (ReviewIndex==0 && !Carrier && !DropPoint.IsZero() && Shipment->IsVisible() &&
+            Shipment->GetComponentLocation().Equals(DropPoint,.1))
+        {
+            ReviewIndex=1;
+            UE_LOG(LogTemp,Display,TEXT("Dock04 cargo replicated disconnect drop"));
+        }
+        if (ReviewIndex==1 && InReach(Local,{EJob::Cash,DropPoint,FString()}))
+        {
+            ReviewIndex=2;
+            OwnerPC.CheckUse();
+        }
+        if (ReviewIndex==2 && Carrier==&Local && InReach(Local,{EJob::Load,Van,FString()}))
+        {
+            ReviewIndex=3;
+            OwnerPC.CheckUse();
+        }
+        if (ReviewIndex<1) return;
+    }
+    else
+    {
+        ReviewTime+=Dt;
+        if (ReviewIndex<0)
+        {
+            if (PlayerArray.Num()!=4) return;
+            TArray<ACoopOperator*> Crew;
+            for (TActorIterator<ACoopOperator> It(GetWorld()); It; ++It)
+                if (*It!=&Local && It->GetController()) Crew.Add(*It);
+            if (Crew.Num()!=3) return;
+            for (int I=0; I<3; ++I)
+                if (!ensureAlways(Crew[I]->TeleportTo({12425.,110.*(I-1),91},FRotator::ZeroRotator))) return;
+            ReviewTime=0;
+            ReviewIndex=0;
+        }
+        // Solo covers the prerequisites. Synchronize requests after all
+        // three pawns have settled into distinct valid pickup positions.
+        if (ReviewIndex==0 && ReviewTime>.8f && !Progress)
+        {
+            Progress=ManifestRead|Access;
+            ApplyProgress();
+            ForceNetUpdate();
+        }
+        if (ReviewIndex==0 && CargoClaims.Num()==3 && Carrier)
+        {
+            if (!ensureAlways(CargoClaims.Contains(Carrier.Get()) && !Shipment->IsVisible())) return;
+            UE_LOG(LogTemp,Display,TEXT("Dock04 cargo race requests=3 winner=%s"),*Carrier->GetName());
+            ReviewIndex=1;
+            Carrier->TeleportTo({720,0,92},FRotator::ZeroRotator);
+        }
+        if (ReviewIndex==1 && PlayerArray.Num()==3 && !Carrier)
+        {
+            if (!ensureAlways(Shipment->IsVisible() && FVector::Dist2D(DropPoint,FVector(720,0,0))<100)) return;
+            ReviewIndex=2;
+            ReviewTime=0;
+        }
+        if (ReviewIndex==2 && ReviewTime>1.f)
+        {
+            for (TActorIterator<ACoopOperator> It(GetWorld()); It; ++It)
+                if (*It!=&Local && It->GetController())
+                {
+                    It->TeleportTo({720,0,92},FRotator::ZeroRotator);
+                    ReviewIndex=3;
+                    break;
+                }
+        }
+        if (ReviewIndex==3 && Carrier)
+        {
+            if (!ensureAlways(CargoClaims.Contains(Carrier.Get()) && DropPoint.IsZero())) return;
+            ReviewIndex=4;
+            Carrier->TeleportTo(Dock04::LoadingPoint(),FRotator::ZeroRotator);
+        }
+        if (ReviewIndex!=4) return;
+    }
+    if ((Progress & Delivered) && !Carrier && !Shipment->IsVisible())
+    {
+        ReviewIndex=5;
+        UE_LOG(LogTemp,Display,TEXT("Dock04 cargo peer verified delivery authority=%d"),HasAuthority());
+    }
+}
+
+void ADock04State::PresentStrike(const FHitResult& Hit,uint8 Slot)
+{
+    if (!HasAuthority() || !Hit.bBlockingHit || !Hit.GetComponent()) return;
+    const auto* Component=Hit.GetComponent();
+    const EDockSurface Surface=Cast<ADockGuard>(Hit.GetActor()) || Cast<ACoopOperator>(Hit.GetActor()) ?
+        EDockSurface::Body : Component->ComponentHasTag(TEXT("PBWood")) ? EDockSurface::Wood :
+        Component->ComponentHasTag(TEXT("PBMetal")) ? EDockSurface::Metal : EDockSurface::Concrete;
+    ImpactCue(Hit.ImpactPoint,Hit.ImpactNormal,uint8(Surface),Slot);
+}
+
+void ADock04State::ImpactCue_Implementation(FVector_NetQuantize10 Point,FVector_NetQuantizeNormal Normal,
+    uint8 Surface,uint8 Slot)
+{
+    if (GetNetMode()==NM_DedicatedServer) return;
+    Impacts.Emit(*GetWorld(),Point,Normal,EDockSurface(Surface),Slot);
+    DockSound::Contact(*GetWorld(),Point,EDockSurface(Surface),Slot);
+    if (bReview && FParse::Param(FCommandLine::Get(),TEXT("Dock04Feel")))
+        UE_LOG(LogTemp,Display,TEXT("Dock cue surface=%d slot=%d point=%s"),Surface,Slot,*Point.ToCompactString());
+}
+
 void ADock04State::Tick(float Dt)
 {
     AGameStateBase::Tick(Dt);
+    Impacts.Tick(Dt);
+    const bool RaidCheck=bReview && FParse::Param(FCommandLine::Get(),TEXT("Dock04Raid"));
+    const bool DistrictCheck=bReview && FParse::Param(FCommandLine::Get(),TEXT("Dock04District"));
+    if (DistrictCheck && GetNetMode()==NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("DockUI")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("PackManual")))
+    {
+        Deadline=float(GetServerWorldTimeSeconds())+1200.f;
+        if (GFrameCounter>SceneBuiltFrame+1) CheckPack(Dt);
+        return;
+    }
+    if (!bReview || DistrictCheck)
+    {
+        TickBreach(Dt);
+        if (GFrameCounter>SceneBuiltFrame+1) TickTransfer(Dt);
+    }
+    if (HasAuthority() && (!bReview || RaidCheck || DistrictCheck))
+    {
+        TickSurvival(Dt);
+        TickEscape();
+    }
+    if (DistrictCheck && FParse::Param(FCommandLine::Get(),TEXT("Dock04Finds")))
+    {
+        if (GFrameCounter>SceneBuiltFrame+1) CheckFinds(Dt);
+        return;
+    }
+    if (DistrictCheck && FParse::Param(FCommandLine::Get(),TEXT("Dock04Pack")))
+    {
+        if (GFrameCounter>SceneBuiltFrame+1) CheckPack(Dt);
+        return;
+    }
+    if (DistrictCheck)
+    {
+        if (GFrameCounter>SceneBuiltFrame+1) CheckDistrict(Dt);
+        return;
+    }
+    if (RaidCheck)
+    {
+        if (GFrameCounter>SceneBuiltFrame+1) CheckRaid(Dt);
+        return;
+    }
+    if (!bReview || FParse::Param(FCommandLine::Get(),TEXT("Dock04Feel"))) return;
     auto* PC = GetWorld()->GetFirstPlayerController();
     auto* Player = PC ? Cast<ACoopOperator>(PC->GetPawn()) : nullptr;
     if (!PC || !PC->IsLocalController() || !Player) return;
@@ -402,6 +854,123 @@ void ADock04State::Tick(float Dt)
     // Clients can receive the game state during a tick. Let physics register
     // the new static bodies before probing either support or cover.
     if (GFrameCounter <= SceneBuiltFrame + 1) return;
+    if (GetNetMode()==NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("Dock04Audio")))
+    {
+        const FVector Sites[]={{8400,0,92},{720,0,92},{3220,-1100,92}};
+        if (ReviewIndex<0)
+        {
+            UAudioMixerBlueprintLibrary::StartRecordingOutput(this,22.f);
+            ReviewIndex=0;
+        }
+        const float Before=ReviewTime;
+        ReviewTime+=Dt;
+        if (ReviewIndex>=9)
+        {
+            if (ReviewTime>1.5f) PC->ConsoleCommand(TEXT("quit"));
+            return;
+        }
+        if (Before==0)
+        {
+            Player->SetActorLocation(Sites[ReviewIndex/3]);
+            PC->SetControlRotation(FRotator::ZeroRotator);
+            Player->ServerEquip(ReviewIndex%3);
+        }
+        if (Before<.5f && ReviewTime>=.5f) Player->SetTrigger(true);
+        if (Before<.82f && ReviewTime>=.82f) Player->SetTrigger(false);
+        if (ReviewTime>=2.f)
+        {
+            ReviewTime=0;
+            if (++ReviewIndex==9)
+                UAudioMixerBlueprintLibrary::StopRecordingOutput(this,EAudioRecordingExportType::WavFile,
+                    TEXT("CompoundAudio"),TEXT(""));
+        }
+        return;
+    }
+    if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Crate")) && GetNetMode()==NM_Standalone)
+    {
+        // PB-05 uses a disposable component in the review world only.
+        const FVector Base(-800,0,0);
+        if (ReviewIndex<0)
+        {
+            auto* Asset=LoadObject<UStaticMesh>(nullptr,
+                TEXT("/Game/PointBlank/Environment/Dock04/SM_PB_Crate_01.SM_PB_Crate_01"));
+            if (!ensureAlways(Asset)) { PC->ConsoleCommand(TEXT("quit")); return; }
+            if (Asset->IsCompiling()) return;
+            auto* Box=NewObject<UStaticMeshComponent>(this,TEXT("ReviewCrate"));
+            Box->SetStaticMesh(Asset);
+            Box->SetWorldLocation(Base);
+            Box->SetCollisionProfileName(TEXT("BlockAll"));
+            auto* Finish=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+            const uint32 Colors[]={0xBA8E5D,0x336A6D,0x3B4348,0xBFBCAF};
+            for (int I=0;I<4;++I)
+            {
+                auto* Mat=UMaterialInstanceDynamic::Create(Finish,Box);
+                Mat->SetVectorParameterValue(TEXT("Color"),FLinearColor::FromSRGBColor(Paint(Colors[I])));
+                Box->SetMaterial(I,Mat);
+            }
+            Box->RegisterComponent();
+            ReviewIndex=0;
+        }
+        PC->SetControlRotation((Base+FVector(0,0,50)-Player->GetPawnViewLocation()).Rotation());
+        ReviewTime+=Dt;
+        if (!ReviewIndex && ReviewTime>2)
+        {
+            auto* Box=FindObjectFast<UStaticMeshComponent>(this,TEXT("ReviewCrate"));
+            if (!ensureAlways(Box)) { PC->ConsoleCommand(TEXT("quit")); return; }
+            const FVector From=Base+FVector(-165,0,90), To=Base+FVector(0,0,90);
+            FHitResult Trace,Walk;
+            auto& World=*GetWorld();
+            const bool Bullet=World.LineTraceSingleByChannel(Trace,From,To,ECC_Visibility) && Trace.GetComponent()==Box;
+            const bool Body=World.SweepSingleByChannel(Walk,From,To,FQuat::Identity,ECC_Pawn,
+                FCollisionShape::MakeCapsule(34,85)) && Walk.GetComponent()==Box;
+            UE_LOG(LogTemp,Display,TEXT("PB05 trace=%d sweep=%d center=%s extent=%s"),Bullet,Body,
+                *Box->Bounds.Origin.ToCompactString(),*Box->Bounds.BoxExtent.ToCompactString());
+            if (ensureAlways(Bullet && Body && Box->Bounds.BoxExtent.Equals(FVector(50),.1) &&
+                Box->Bounds.Origin.Equals(Base+FVector(0,0,50),.1)))
+                UE_LOG(LogTemp,Display,TEXT("PB05 verified floor pivot, bounds, trace and pawn sweep"));
+            FScreenshotRequest::RequestScreenshot(Locked?TEXT("DockCrateLock.png"):TEXT("DockCrateDay.png"),false,false);
+            ++ReviewIndex;
+        }
+        if (ReviewTime>2.5f) PC->ConsoleCommand(TEXT("quit"));
+        return;
+    }
+    if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Cargo")))
+    {
+        if (GetNetMode()!=NM_Standalone)
+        {
+            CheckCrewCargo(*CastChecked<ADock04Controller>(PC),*Player,Dt);
+            return;
+        }
+        if (ReviewIndex>=0) return;
+        ReviewIndex=0;
+        auto* OwnerPC=CastChecked<ADock04Controller>(PC);
+        auto UseAt=[&](FVector Position)
+        {
+            if (!Player->TeleportTo(Position,FRotator::ZeroRotator)) return false;
+            OwnerPC->CheckUse();
+            return true;
+        };
+        bool Passed=UseAt({3550,-1180,91}) && UseAt({Freight(Bay).X,-2240,91}) &&
+            UseAt({6860,2160,91}) && UseAt({12410,0,91}) && Carrier==Player && !Shipment->IsVisible();
+        OwnerPC->CheckUse(); // duplicate pickup
+        Passed&=Carrier==Player && !(Progress & Delivered);
+        Passed&=Player->TeleportTo({720,0,92},FRotator::ZeroRotator);
+        OwnerPC->ServerDropShipment();
+        const FVector Dropped=DropPoint;
+        OwnerPC->ServerDropShipment(); // duplicate drop
+        Passed&=!Carrier && !Dropped.IsZero() && Dropped.Equals(DropPoint) && Shipment->IsVisible() &&
+            Shipment->GetComponentLocation().Equals(Dropped,.1);
+        Passed&=UseAt({12410,0,91}) && !Carrier; // cannot reclaim at original location
+        Passed&=UseAt({720,0,92}) && Carrier==Player && !Shipment->IsVisible();
+        Passed&=UseAt(Dock04::LoadingPoint()) && !Carrier && (Progress & Delivered);
+        OwnerPC->CheckUse();
+        OwnerPC->ServerDropShipment();
+        Passed&=!Carrier && (Progress & Delivered) && !Shipment->IsVisible();
+        if (ensureAlways(Passed))
+            UE_LOG(LogTemp,Display,TEXT("Dock04 cargo verified drop=%s progress=%d"),*Dropped.ToCompactString(),Progress);
+        OwnerPC->ConsoleCommand(TEXT("quit"));
+        return;
+    }
     if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Guards")))
     {
         CheckGuards(*Player,Dt);
@@ -430,7 +999,7 @@ void ADock04State::Tick(float Dt)
         if (HasAuthority() && Carrier && ReviewIndex==1)
         {
             ReviewIndex=2;
-            Carrier->TeleportTo({-1360,0,91},FRotator::ZeroRotator);
+            Carrier->TeleportTo(Dock04::LoadingPoint(),FRotator::ZeroRotator);
         }
         if ((Progress & Delivered) && ReviewIndex!=3)
         {
@@ -441,7 +1010,7 @@ void ADock04State::Tick(float Dt)
         if (ReviewTime>=.4f && ReviewIndex!=3)
         {
             ReviewTime=0;
-            CastChecked<ADock04Controller>(PC)->ServerUse();
+            CastChecked<ADock04Controller>(PC)->CheckUse();
         }
         return;
     }
@@ -473,13 +1042,14 @@ void ADock04State::Tick(float Dt)
         TArray<FVector2D> Path = Locked
             ? TArray<FVector2D>{{-1000,0},{-1000,1200},{2800,1200},{2800,0}}
             : TArray<FVector2D>{{-1000,0},{2800,0}};
+        Path.Insert({{-2950,-1900},{-2950,-950},{-1900,-950},{-1900,0}},0);
         Path.Append({{2800,-1110},{3550,-1180},{2800,-1110},{2800,1100},{4350,1100},
             {4350,-1050},{X,-1050},{X,-2240},{X,-1050},{4350,-1050},{4350,1020},
             {5600,1020},{5600,2070},{6860,2160},{8020,2070},{8020,1000},{8670,1000},{8670,0},
             {9610,0},{9610,1040},{10810,1040},{10810,1470},{11310,1470},{11310,0},{12410,0},
             {11310,0},{11310,-1470},{10810,-1470},{10810,-1040},{9610,-1040},{9610,0},
             {8640,0},{8640,-1050},{4340,-1050},{4340,-2630},{3090,-2630},{3090,-1900},
-            {-1000,-1900},{-1000,0},{-1360,0}});
+            {-1000,-1900},{-1800,-1900},{-1800,-2850},{-2950,-2850},{-2950,-1900},{-4000,-1900}});
         if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Platform")))
         {
             // Walk over the steel platform on the way out.
@@ -490,7 +1060,7 @@ void ADock04State::Tick(float Dt)
         const FVector Offset = FVector(Path[ReviewIndex],0)-Player->GetActorLocation();
         if (Offset.Size2D()<32)
         {
-            CastChecked<ADock04Controller>(PC)->ServerUse();
+            CastChecked<ADock04Controller>(PC)->CheckUse();
             if (++ReviewIndex==Path.Num())
             {
                 ensureAlways(Progress==(Access|ManifestRead|Delivered));
@@ -511,7 +1081,7 @@ void ADock04State::Tick(float Dt)
     }
 
     struct FView { FVector2D Position; double Yaw; };
-    const FView Views[] = {{{-1100,-120},0}, {{3100,0},180}, {{370,0},0}, {{-1000,-1900},0},
+    const FView Views[] = {{{-3740,-2020},0}, {{3100,0},180}, {{370,0},0}, {{-1000,-1900},0},
         {{2800,1200},180}, {{-1000,1200},-110}, {{-1000,0},180},
         {{2860,-1190},15}, {{1450,-280},-164}, {{1900,-2100},-65}, {{-1900,320},-8},
         {{4380,150},-17},{{6460,402},-90},{{6860,1580},90},{{8000,12},0},

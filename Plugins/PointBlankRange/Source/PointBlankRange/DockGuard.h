@@ -1,11 +1,18 @@
 #pragma once
 
 #include "PointBlankRange.h"
+#include "DockNavigation.h"
 #include "DockGuard.generated.h"
 
 class ACoopOperator;
 
-// Both patrol and combat destinations stay on the assigned beat.
+UENUM()
+enum class EDockAlert : uint8 { Patrol, Suspicious, Investigate, Combat, Search, Return };
+
+UENUM()
+enum class EDockDuty : uint8 { Defend, Cover, Flank };
+
+// Alert describes what is known. Duty describes how a pair responds.
 UCLASS()
 class ADockGuard : public ARangeDummy
 {
@@ -16,10 +23,13 @@ public:
     virtual void Tick(float Dt) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
     static void Deploy(UWorld& World,int32 BayIndex);
-    void Hear(const FHitResult& Hit);
+    void Hear(const FHitResult& Hit,uint8 Slot);
+    void Noise(FVector Where,float Radius,float Muffled,bool Urgent=false);
+    UPROPERTY(Replicated) EDockAlert Alert=EDockAlert::Patrol;
+    UPROPERTY(Replicated) EDockDuty Duty=EDockDuty::Defend;
     bool ReceiveShot(const FHitResult& Hit,uint8 Slot);
     UPROPERTY(Replicated) uint8 Post=0;
-    UPROPERTY(Replicated) bool bAlert=false;
+    bool Alerted() const { return Alert!=EDockAlert::Patrol; }
     UPROPERTY(Replicated) bool bDown=false;
     UPROPERTY(Replicated) int32 Reports=0;
     int32 CoverMoves=0;
@@ -32,11 +42,42 @@ private:
     float Hold=0, Scan=0, Memory=0, Windup=0, Cooldown=0, Hide=0, Decision=0;
     int32 Salvo=0;
     bool bSaw=false;
+    // Server orders. The point guard breaks off to engage a visible attacker.
+    bool bEvacuating=false;
+    FVector TransferGoal=FVector::ZeroVector;
     FVector Goal, Watch;
     TWeakObjectPtr<ACoopOperator> Threat;
     void Sense();
+    void Transition(EDockAlert Next);
+    void ReportContact(FVector Where);
+    void Coordinate();
+    bool PlanFlank(FVector Contact,FVector Anchor);
+    void ReleasePair();
+    bool Navigate(EDockMove Move,FVector Target,FVector Anchor=FVector::ZeroVector);
+    bool FollowPath(float Dt);
+    bool WantsFlank() const;
+    FRandomStream Temper;
+    float Boldness=0;
+    int32 Plans=0;
+    EDockMove Travel=EDockMove::Patrol;
+    FVector Destination=FVector::ZeroVector, Obstacle=FVector::ZeroVector;
+
+    TWeakObjectPtr<ADockGuard> Partner;
+    TArray<FVector> Route;
+    int32 Waypoint=0;
+    float StateAge=0, LastVisual=100, PairTime=0, NextPair=0, Blocked=0, StepIn=0;
+    FVector LastVisualPoint=FVector::ZeroVector;
+    friend class ADock04State;
     void Decide();
+    bool UsingGantry() const;
+    void ConsiderGantry();
+    float NextClimb=0, ContactAge=100, ClimbTime=0;
+    FVector ContactPoint=FVector::ZeroVector;
     void Advance(float Dt);
     void Engage(float Dt);
+    float AimShock() const;
+    UFUNCTION(NetMulticast,Unreliable)
+    void ShowImpact(FVector_NetQuantizeNormal LocalRay,FVector_NetQuantize LocalPoint,
+        FName Bone,uint8 Zone,float Side,float Strength);
     bool Clear(FVector Origin,FVector End,const AActor* Ignore=nullptr) const;
 };

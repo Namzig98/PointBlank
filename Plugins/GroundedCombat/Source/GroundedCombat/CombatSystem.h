@@ -125,6 +125,8 @@ public:
     void StopFlinch();
     // End a delayed reaction without applying the original impact a second time.
     void YieldToGravity();
+    // Opt in for armed NPCs. Leave the calibrated range targets unchanged.
+    bool bYieldOnImpact=false;
     UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bFollowThroughPose = false;
 private:
     UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> Mesh;

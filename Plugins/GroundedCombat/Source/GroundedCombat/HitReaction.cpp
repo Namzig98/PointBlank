@@ -112,12 +112,13 @@ void UPhysicsHitReactionComponent::Flinch_Implementation(FCaliberHitPayload Hit)
     Age = 0;
     Hold = FMath::Clamp(P->SoftSeconds,.2f,.5f);
     Weak = FMath::Clamp(P->MotorFraction,0.f,1.f);
+    if (bYieldOnImpact) Weak=FMath::Max(.10f,Weak*.68f);
     Branch = Hit.HitBone;
     if (State!=ECombatReaction::Stumble) State = ECombatReaction::Flinch;
     Motors->SetComponentTickEnabled(true);
     Mesh->SetAllBodiesBelowSimulatePhysics(Branch,true);
     SetDrive(Weak);
-    Mesh->SetAllBodiesBelowPhysicsBlendWeight(Branch,bFollowThroughPose?.72f:1.f);
+    Mesh->SetAllBodiesBelowPhysicsBlendWeight(Branch,bYieldOnImpact?.82f:bFollowThroughPose?.72f:1.f);
     Push(Hit);
     SetComponentTickEnabled(true);
 }
@@ -212,6 +213,18 @@ void UPhysicsHitReactionComponent::TickComponent(float Dt,ELevelTick Type,FActor
             OnStumble.Broadcast(Current);
             if (Branch.IsNone()) return;
         }
+    }
+    if (bYieldOnImpact)
+    {
+        // Absorb the impulse, then gradually restore muscle drive before
+        // handing the limb back to the pose. Heavier profiles take longer.
+        const float End=.24f+.55f*Hold;
+        const float Recover=FMath::SmoothStep(.055f,End,Age);
+        SetDrive(FMath::Lerp(Weak,1.f,Recover));
+        const float Fade=FMath::SmoothStep(.095f,End,Age);
+        Mesh->SetAllBodiesBelowPhysicsBlendWeight(Branch,.82f*(1-Fade));
+        if (Age>=End) StopFlinch();
+        return;
     }
     if (bFollowThroughPose)
     {

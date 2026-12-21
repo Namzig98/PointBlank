@@ -46,6 +46,15 @@ void ARangeDummy::AdvanceStagger(float Dt)
     const auto& M=Motion;
     const double T=M.Time;
     const bool Head=M.Zone==ERangeZone::Head, Leg=M.Zone==ERangeZone::Leg;
+    // Dock navigation resumes after the catch. Never add captured root
+    // travel on top of resumed path motion or push a guard off a stair.
+    const bool GuardCatch=bExternalOrders && !M.Drop;
+    if(GuardCatch && (M.Sway.bAnchorFeet || T>=.48))
+    {
+        StaggerVelocity=FVector::ZeroVector;
+        Catching=false;
+        return;
+    }
     const FVector Key=Trajectory(M,T+Dt);
     const FVector Rate=(Key-Trajectory(M,T))/Dt;
     const double Power=FMath::Clamp(M.Sway.ReactionScale,.45,1.16);
@@ -67,6 +76,7 @@ void ARangeDummy::AdvanceStagger(float Dt)
         StaggerVelocity=RunningDrift(Wanted,Dt);
     const FVector Here=GetActorLocation();
     FVector Move=StaggerVelocity*Dt;
+    if(GuardCatch) Move*=1.-FMath::SmoothStep(.15,.48,T+Dt*.5);
     if(!PathClear(Here,Here+Move))
     {
         CarryBlocked=true;

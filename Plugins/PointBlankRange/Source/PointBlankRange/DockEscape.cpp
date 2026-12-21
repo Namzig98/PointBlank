@@ -1,0 +1,95 @@
+#include "Dock04.h"
+#include "Dock04Layout.h"
+#include "Engine/World.h"
+
+namespace
+{
+constexpr uint8 ShipmentLoaded=8;
+constexpr float JobSeconds=20.f*60.f;
+constexpr float DepartureSeconds=15.f;
+}
+
+void ADock04Mode::PreLogin(const FString& Options,const FString& Address,
+    const FUniqueNetIdRepl& UniqueId,FString& Error)
+{
+    Super::PreLogin(Options,Address,UniqueId,Error);
+    const auto* State=GetWorld()->GetGameState<ADock04State>();
+    if (!Error.IsEmpty() || !State) return;
+    // A new crew member spawns inside the pickup zone. Close admission before payout.
+    if ((State->Progress & ShipmentLoaded) || State->bLeaving || State->Outcome ||
+        (State->Deadline>0 && State->GetServerWorldTimeSeconds()>=State->Deadline))
+        Error=TEXT("The Compound crew is extracting");
+}
+
+bool ADock04State::AtVan(const ACoopOperator& Op) const
+{
+    // Open rear loading lane, between the two amber stripes. Exclude the roof.
+    const FVector P=Op.GetActorLocation()-Dock04::VanRear;
+    return P.X>=0 && P.X<=500 && FMath::Abs(P.Y)<=250 && P.Z>=0 && P.Z<=200;
+}
+
+void ADock04Controller::ServerDepart_Implementation()
+{
+    auto* State=GetWorld()->GetGameState<ADock04State>();
+    auto* Op=Cast<ACoopOperator>(GetPawn());
+    if (!State || !State->HasAuthority() || State->Outcome || State->bLeaving ||
+        !(State->Progress & ShipmentLoaded) || !Op || Op->Life!=0 || !State->AtVan(*Op)) return;
+    const float Now=float(State->GetServerWorldTimeSeconds());
+    if (State->Deadline<=Now) return;
+    State->Deadline=FMath::Min(State->Deadline,Now+DepartureSeconds);
+    State->bLeaving=true;
+    State->ForceNetUpdate();
+    UE_LOG(LogTemp,Display,TEXT("Dock departure called seconds=%.2f"),State->Deadline-Now);
+}
+
+void ADock04State::TickEscape()
+{
+    if (!HasAuthority() || Outcome) return;
+    const float Now=float(GetServerWorldTimeSeconds());
+    TArray<ADock04Controller*,TInlineAllocator<4>> Crew;
+    int32 Aboard=0;
+    bool CanContinue=false;
+    for (auto It=GetWorld()->GetPlayerControllerIterator(); It; ++It)
+    {
+        auto* PC=Cast<ADock04Controller>(It->Get());
+        auto* Op=PC ? Cast<ACoopOperator>(PC->GetPawn()) : nullptr;
+        if (!Op) continue;
+        Crew.Add(PC);
+        if (Op->Life==0)
+        {
+            CanContinue=true;
+            if (AtVan(*Op)) ++Aboard;
+        }
+    }
+    if (Crew.IsEmpty()) return;
+    if (!RaidId.IsValid())
+    {
+        RaidId=FGuid::NewGuid();
+        Deadline=Now+JobSeconds;
+        ForceNetUpdate();
+    }
+    if (Passengers!=Aboard)
+    {
+        Passengers=uint8(Aboard);
+        ForceNetUpdate();
+    }
+    if (CanContinue && Now<Deadline) return;
+
+    // Freeze the result before publishing any operator's share. The penalties
+    // are forfeited, never redistributed to players who did make the van.
+    Outcome=!CanContinue ? 2 : Aboard>0 && (Progress & ShipmentLoaded) ? 1 : 3;
+    const int32 Share=Outcome==1 ? CargoValue()/Crew.Num() : 0;
+    for (ADock04Controller* PC : Crew)
+    {
+        const auto* Op=CastChecked<ACoopOperator>(PC->GetPawn());
+        const bool Boarded=Op->Life==0 && AtVan(*Op);
+        PC->ExitResult=Outcome!=1 ? 4 : Op->Life==2 ? 3 : Boarded ? 1 : 2;
+        PC->Payout=PC->ExitResult==1 ? Share : PC->ExitResult==3 ? Share/2 : 0;
+        PC->ForceNetUpdate();
+        UE_LOG(LogTemp,Display,TEXT("Dock exit player=%s result=%d payout=%d"),
+            *GetNameSafe(PC),PC->ExitResult,PC->Payout);
+    }
+    ForceNetUpdate();
+    UE_LOG(LogTemp,Display,TEXT("Dock settlement id=%s outcome=%d passengers=%d crew=%d share=%d"),
+        *RaidId.ToString(),Outcome,Passengers,Crew.Num(),Share);
+}

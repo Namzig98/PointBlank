@@ -6,19 +6,29 @@
 // Keep every landmark in the same world coordinates in both route studies.
 namespace Dock04
 {
+// Inspection deck and the two straight stair runs.
+namespace Gantry
+{
+inline constexpr double X=6460, Y=570, Half=770, Rise=250, Tread=40;
+inline constexpr int Steps=13;
+inline constexpr double Run=Tread*Steps;
+}
 inline constexpr double SpawnYaw = 0.;
+inline const FVector VanRear(-4140,-1900,0);
+inline FVector LoadingPoint() { return VanRear+FVector(140,0,92); }
 inline FVector Spawn(int32 Slot)
 {
-    return FVector(-1100-240*(Slot/2), Slot%2 ? 120 : -120, 96);
+    return VanRear+FVector(400-240*(Slot/2), Slot%2 ? 120 : -120, 96);
 }
+
+inline constexpr uint32 Iron=0x253639, Rubber=0x172225, Tin=0x697A79, Wall=0xB4AD92;
+inline constexpr uint32 Chalk=0xF5F1DC, Teal=0x237675, Deep=0x174B50, Glass=0x365764;
+inline constexpr uint32 Amber=0xF2A52E, Clay=0xAD5636, Tile=0x8B8B7F, Red=0xEB3E29;
+inline constexpr uint32 Wood=0xB98854, Paper=0xD4B280, Band=0x795336, Lamp=0xFFEDBF;
 
 template<class T>
 void Build(T& Map, bool Lockdown)
 {
-    constexpr uint32 Iron=0x253639, Rubber=0x172225, Tin=0x697A79, Wall=0xB4AD92;
-    constexpr uint32 Chalk=0xF5F1DC, Teal=0x237675, Deep=0x174B50, Glass=0x365764;
-    constexpr uint32 Amber=0xF2A52E, Clay=0xAD5636, Tile=0x8B8B7F, Red=0xEB3E29;
-    constexpr uint32 Wood=0xB98854, Paper=0xD4B280, Band=0x795336, Lamp=0xFFEDBF;
     auto B = [&](double X,double Y,double Z,double DX,double DY,double DZ,uint32 Hue)
     {
         Map.Box(FVector(X,Y,Z),FVector(DX,DY,DZ),Hue,0.,true);
@@ -39,69 +49,112 @@ void Build(T& Map, bool Lockdown)
         Trim(X-61,Y,H-25,3,28,16,Chalk);
     };
 
-    // Yard and party walls. Low parapets frame a second row of factories.
-    B(5150,-400,-16,15700,5800,32,Tile);
-    B(5150,-3290,275,15700,20,550,Clay);
-    B(5150,2490,180,15700,20,360,Tin);
-    for (double X : {-2690.,12990.}) B(X,-400,190,20,5800,380,Tin);
-    for (double X : {-2500.,-1500.,-500.,500.,1500.,2500.,3500.})
+    // One continuous floor defines the navigation raster, including both routes
+    // around the transfer shed. Keep the counting house east wall solid.
+    B(5150,-400,-16,15700,17400,32,Tile);
+    for (double Y : {-9090.,8290.}) B(5150,Y,240,15700,20,480,Clay);
+    B(12990,-400,300,20,17400,600,Tin);
+    // Extend the protected alley beyond the guard navigation raster. Two
+    // offset exits around the loading wall lead to the yard and side street.
+    B(-3900,-1900,-16,2400,2400,32,Tile);
+    B(-5090,-1900,320,20,2400,640,Clay);
+    B(-2690,-6100,300,20,6000,600,Tin);
+    B(-2690,3800,300,20,9000,600,Tin);
+    B(-2690,-1900,300,30,1400,600,Deep);
+    for (double D : {-1.,1.})
     {
-        Trim(X,2570,330,970,140,660,Wall);
-        Trim(X,2490,510,840,30,96,Glass);
-        Trim(X,2490,650,1000,45,30,Iron);
-        Trim(X,-3290,555,940,40,30,Iron);
-        Trim(X,-3290,415,840,30,90,Glass);
+        const double Y=-1900+D*1190;
+        B(-3900,Y,320,2400,20,640,Clay);
+        B(-3200,-1900+D*805,216,42,770,432,Tin);
+        Trim(-3200,-1900+D*420,216,58,36,432,Iron);
+        for (int I=0;I<5;++I) Trim(-3200,-1900+D*420,36+I*72,60,38,30,Amber);
+        Trim(-3200,-1900+D*805,435,72,795,12,Iron);
+        Trim(-2680,-1900+D*630,170,52,30,340,Amber);
+        Trim(-2660,-1900+D*610,290,26,210,86,Iron);
+        Map.Sign({-2644,-1900+D*610,290},0,TEXT("VAN"),42,Chalk);
+        for (int I=0;I<5;++I)
+        {
+            Trim(-4900+I*460,Y-D*16,317,32,28,634,Iron);
+            Trim(-4670+I*460,Y-D*16,412,354,22,155,Glass);
+            Trim(-4670+I*460,Y-D*30,412,12,12,155,Iron);
+        }
+        Pallet(-4800,-1900+D*983,134,Wood);
+        Pallet(-4630,-1900+D*983,188,Teal);
+        Paint(-2950,-1900+D*805,10,650,Amber);
+        Map.Light({-2980,-1900+D*590,313},1500,780,Lamp);
+    }
+    Trim(-2710,-1900,255,14,730,138,Iron);
+    Map.Sign({-2720,-1900,260},180,TEXT("<   CUSTOMS      /      YARD   >"),41,Chalk);
+    for (int I=0;I<9;++I) Trim(-2710,-2220+I*80,107,19,42,27,Amber);
+    Map.Sign({-5070,-1900,512},0,TEXT("PICKUP  A"),70,Chalk);
+    for (double Y : {-3290.,2490.})
+    {
+        const bool South=Y<0;
+        const double H=South?550:380;
+        auto Party=[&](double Left,double Right)
+        {
+            const double C=(Right+Left)*.5;
+            B(C,Y,H*.5,Right-Left,20,H,South?Clay:Tin);
+            Trim(C,Y,H-5,Right-Left,42,14,Iron);
+            for(double X=Left+240; X<Right-180; X+=480)
+                Trim(X,Y,H-78,397,30,92,Glass);
+        };
+        Party(-2700,-1210);
+        Party(-790,4110);
+        Party(4490,8560);
+        Party(8840,13000);
     }
     for (double Y : {-2300.,-1150.,0.,1150.,2300.})
     {
-        Trim(-2870,Y,405,320,1130,810,Clay);
+        if (Y>=0) Trim(-2870,Y,405,320,1130,810,Clay);
+        else Trim(-2870,Y,632,320,1130,356,Clay);
         Trim(-2710,Y,560,30,940,175,Glass);
         Trim(-2700,Y,800,48,1150,30,Iron);
         Trim(-2610,Y,900,130,130,180,Tin);
     }
+    auto Body=[&](double X,double Y,double Z,double DX,double DY,double DZ,uint32 Color)
+    { Map.Box(VanRear+FVector(X+1500,Y,Z),{DX,DY,DZ},Color); };
+    auto Detail=[&](double X,double Y,double Z,double DX,double DY,double DZ,uint32 Color)
+    { Map.Box(VanRear+FVector(X+1500,Y,Z),{DX,DY,DZ},Color,0,false); };
+    auto VanStripe=[&](double X,double Y,double DX,double DY,uint32 Color)
+    { Detail(X,Y,.5,DX,DY,.6,Color); };
     // White van, facing out to -X. Open rear cargo slot and twin tail lamps.
-    B(-1780,0,80,560,214,62,Chalk);
-    B(-1710,0,171,380,214,126,Chalk);
-    B(-1950,0,151,100,208,96,Glass);
-    B(-1760,0,241,490,216,16,Chalk);
-    B(-1950,0,215,110,210,36,Chalk);
-    Trim(-1518,0,152,6,178,149,Rubber);
-    Trim(-1514,0,96,6,174,26,Wood);
-    Trim(-1508,0,53,24,222,16,Iron);
+    Body(-1780,0,80,560,214,62,Chalk);
+    Body(-1710,0,171,380,214,126,Chalk);
+    Body(-1950,0,151,100,208,96,Glass);
+    Body(-1760,0,241,490,216,16,Chalk);
+    Body(-1950,0,215,110,210,36,Chalk);
+    Detail(-1518,0,152,6,178,149,Rubber);
+    Detail(-1514,0,96,6,174,26,Wood);
+    Detail(-1508,0,53,24,222,16,Iron);
     for(double S : {-1.,1.})
     {
-        Trim(-1514,S*99,131,14,13,67,Red);
-        Trim(-1510,S*99,100,10,13,14,Chalk);
-        Trim(-1780,S*108,87,560,4,17,Deep);
-        Trim(-1890,S*110,170,9,8,122,Chalk);
+        Detail(-1514,S*99,131,14,13,67,Red);
+        Detail(-1510,S*99,100,10,13,14,Chalk);
+        Detail(-1780,S*108,87,560,4,17,Deep);
+        Detail(-1890,S*110,170,9,8,122,Chalk);
         for(double X : {-1950.,-1620.})
         {
-            B(X,S*97,34,71,30,68,Rubber);
-            Trim(X,S*113,34,38,5,38,Tin);
+            Body(X,S*97,34,71,30,68,Rubber);
+            Detail(X,S*113,34,38,5,38,Tin);
         }
-        Paint(-1710,S*194,830,8,Chalk);
-        Paint(-865,S*320,1530,8,Amber);
+        VanStripe(-1710,S*194,830,8,Chalk);
+        VanStripe(-1250,S*250,500,8,Amber);
     }
-    Paint(-1500,0,8,380,Amber);
-    Map.Light(FVector(-1210,0,288),3100,610,0xE7F6FF);
-    Trim(-1510,0,225,9,104,15,Iron);
+    VanStripe(-1500,0,8,380,Amber);
+    Map.Light(VanRear+FVector(290,0,335),720,560,0xE7F6FF);
+    Detail(-1510,0,225,9,104,15,Iron);
     for (double S : {-1.,1.})
     {
-        Trim(-1509,86*S,153,8,7,128,Tin);
-        Trim(-1700,S*109,161,4,3,123,Tin);
-        Trim(-1875,S*109,161,4,3,123,Tin);
-        Trim(-1790,S*109,144,30,4,8,Iron);
-        Trim(-1509,S*59,224,9,18,8,Red);
+        Detail(-1509,86*S,153,8,7,128,Tin);
+        Detail(-1700,S*109,161,4,3,123,Tin);
+        Detail(-1875,S*109,161,4,3,123,Tin);
+        Detail(-1790,S*109,144,30,4,8,Iron);
+        Detail(-1509,S*59,224,9,18,8,Red);
     }
-    // A painted extraction marker high enough to remain visible over the crew.
-    Trim(-2681,0,321,12,570,105,Deep);
-    Map.Sign(FVector(-2673,0,321),0,TEXT("PICKUP  A"),64,Chalk);
-    // Alternate van position along the side street. Keep this footprint empty.
-    for(double S : {-1.,1.}) Paint(540,-1910+S*182,740,8,Chalk);
-    for(double X : {170.,910.}) Paint(X,-1910,8,365,Chalk);
-    Map.Sign(FVector(530,-1523,140),-90,TEXT("PICKUP  B"),50,Chalk);
-
-    // A broken center line ties the second pickup to dispatch and the workshop.
+    VanStripe(-1000,0,8,500,Amber);
+    Map.Sign({530,-1523,140},-90,TEXT("WORKSHOP  >"),50,Chalk);
+    // A broken center line ties the alley exit to dispatch and the workshop.
     for (int I=0; I<9; ++I) Paint(-450+I*540,-1910,210,9,Chalk);
     for (double X : {220.,970.,1720.,2470.,3700.})
     {
@@ -335,13 +388,6 @@ void Build(T& Map, bool Lockdown)
     // The courtyard extends the existing slab without a seam underfoot.
     B(4000,-1800,244,30,570,488,Clay);
     B(4000,2000,244,30,1000,488,Clay);
-    for(double X : {4700.,6200.,7700.,9200.,10700.,12200.})
-    {
-        Trim(X,-3290,415,1200,32,90,Glass);
-        Trim(X,2500,360,1450,36,160,Deep);
-        Trim(X,2500,460,1500,44,40,Iron);
-        Trim(X,-3290,555,1500,45,30,Iron);
-    }
     // Dispatch terminal and route markings.
     Map.Sign({3690,-1180,194},180,TEXT("01   MANIFEST"),27,Chalk);
     Map.Sign({3290,-680,268},90,TEXT("01   DISPATCH"),34,Iron);
@@ -402,15 +448,16 @@ void Build(T& Map, bool Lockdown)
     Pallet(6450,-785,110,Paper);
     Pallet(8080,285,162,Wood);
     Pallet(4880,790,120,Teal);
-    B(6460,570,239,1540,520,22,Deep);
+    B(Gantry::X,Gantry::Y,Gantry::Rise-11,2*Gantry::Half,520,22,Deep);
     for(double X : {5710.,7210.})
         for(double Y : {330.,810.}) B(X,Y,118,32,32,236,Iron);
-    for(int I=0; I<13; ++I)
+    for(int I=0; I<Gantry::Steps; ++I)
         for(double S : {-1.,1.})
         {
-            const double H=250.*(I+1)/13.;
-            B(6460+S*(1270-40*I),570,H/2,40,276,H,Iron);
-            Trim(6460+S*(1287-40*I),570,H,6,276,2,Amber);
+            const double H=Gantry::Rise*(I+1)/Gantry::Steps;
+            const double StepX=Gantry::X+S*(Gantry::Half+Gantry::Run-Gantry::Tread*(I+.5));
+            B(StepX,Gantry::Y,H/2,Gantry::Tread,276,H,Iron);
+            Trim(StepX+S*17,Gantry::Y,H,6,276,2,Amber);
         }
     for(double Y : {320.,820.})
     {
@@ -418,7 +465,7 @@ void Build(T& Map, bool Lockdown)
         Trim(6460,Y,364,1540,17,6,Amber);
     }
     Map.Sign({3560,-1525,211},-90,TEXT("<   YARD"),38,Chalk);
-    Map.Sign({4390,-3268,241},90,TEXT("YARD ACCESS   >"),56,Chalk);
+
     Map.Sign({3980,-1770,218},180,TEXT("YARD   >"),39,Chalk);
     Map.Sign({4020,-1770,218},0,TEXT("VAN   >"),39,Chalk);
     // Power station with offset entries and a switchboard behind transformers.
@@ -525,5 +572,8 @@ void Build(T& Map, bool Lockdown)
     for(double X : {1100.,2900.})
         for(double Y : {-950.,950.})
             Map.Light(FVector(X,Y,440),4400,970,Lockdown?0xAACEEE:Lamp);
+
+    // Uses the same collision, paint, prop and lighting helpers as the inner yard.
+    #include "DockDistrict.inl"
 }
 }
