@@ -1,5 +1,7 @@
 # PointBlank
 
+[Studio guide](AGENTS.md) · [Department agents](Docs/Agents/README.md) · [Task board](Docs/Task-Board.md) · [Roadmap](Docs/Roadmap.md) · [Asset pipeline](Docs/Asset-Pipeline.md)
+
 [Game design document](Docs/Game-Design.md) — Four-player heists, extraction, reality splits and open design questions.
 
 Unreal Engine 5.9 combat prototype for testing how procedural hit reactions, motion capture, ragdoll physics and squad decisions work together. This checkpoint includes the two C++ plugins, the processed motion tracks and nine playable test ranges.
