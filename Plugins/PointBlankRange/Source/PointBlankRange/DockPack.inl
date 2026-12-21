@@ -57,6 +57,23 @@ template<class F> void EachCargo(const ADock04State& State,const ACoopOperator& 
     for (int I=0;I<State.Finds.Num();++I)
         if (State.Finds[I].Holder==&Player) Visit(EJob(FirstFind+I));
 }
+int LootValue(const ADock04State& State,EJob Kind)
+{
+    if (IsFind(Kind))
+    {
+        const int Index=uint8(Kind)-FirstFind;
+        if (!State.Finds.IsValidIndex(Index)) return 0;
+        const int Type=State.Finds[Index].Type;
+        return Type>0 && Type<=int(UE_ARRAY_COUNT(Catalog))?Catalog[Type-1].Value:0;
+    }
+    return Kind==EJob::Cash?18000:Kind==EJob::Jewels?8000:Kind==EJob::Goods?4000:0;
+}
+int StashValue(const ADock04State& State,const ACoopOperator& Player)
+{
+    int Total=0;
+    EachCargo(State,Player,[&](EJob Kind){ Total+=LootValue(State,Kind); });
+    return Total;
+}
 int OccupiedCells(const ADock04State& State,const ACoopOperator& Player,EJob Ignore=EJob::None)
 {
     int Mask=0;
@@ -178,7 +195,9 @@ struct FPackView
         const float S=Scale(W,H);
         return {(X-W*.5f)/S+PackWidth/2,(Y-H*.5f)/S+PackHeight/2};
     }
-    static bool CloseButton(FVector2D P) { return P.X>=1310 && P.X<1440 && P.Y>=736; }
+    // The footer is bottom-aligned, while the grid and pointer are centered.
+    static bool CloseButton(FVector2D P,float Margin)
+    { return P.X>=1310 && P.X<1440 && P.Y>=736+Margin; }
     static int WeaponAt(FVector2D P)
     {
         if (Inside(P,225,398,101,118)) return 0;
@@ -402,9 +421,24 @@ void ADock04Controller::ClientInspect_Implementation()
     if (!bPacking) SetPacking(true);
 }
 
+void ADock04Controller::ToggleProof()
+{
+    if (Proof)
+    {
+        Proof->RemoveFromParent();
+        Proof=nullptr;
+        return;
+    }
+    if (!bPacking || DragItem || GetNetMode()!=NM_Standalone ||
+        !FParse::Param(FCommandLine::Get(),TEXT("DockUI"))) return;
+    Proof=CreateWidget<UDockProof>(this,UDockProof::StaticClass());
+    if (Proof) Proof->AddToViewport(100);
+}
+
 void ADock04Controller::SetPacking(bool Open)
 {
     if (!IsLocalController() || Open==bPacking) return;
+    if (Proof) ToggleProof();
     LootPage=0;
     bPacking=Open;
     bShowMouseCursor=Open;
@@ -447,7 +481,10 @@ void ADock04Controller::PackPointer(FVector2D Point,bool Pressed,bool Released,b
     if (Pressed)
     {
         DragItem=0;
-        if (FPackView::CloseButton(Point)) { SetPacking(false); return; }
+        int32 W,H;
+        GetViewportSize(W,H);
+        const float Margin=W>0 && H>0 ? (H/FPackView::Scale(W,H)-PackHeight)*.5f : 0;
+        if (FPackView::CloseButton(Point,Margin)) { SetPacking(false); return; }
         const int Weapon=FPackView::WeaponAt(Point);
         if (Weapon!=INDEX_NONE) { Op->SelectWeapon(Weapon); return; }
         const FPackView View(*State,*Op);
@@ -514,6 +551,7 @@ bool ADock04Controller::PackInput()
         SetPacking(false);
         return false;
     }
+    if (Proof) return true;
     if (!bPacking)
     {
         if (HeldBreach || !WasInputKeyJustPressed(EKeys::I)) return false;
@@ -547,6 +585,21 @@ bool ADock04Controller::PackInput()
 bool ADock04Controller::InputKey(const FInputKeyEventArgs& Params)
 {
 #if !UE_BUILD_SHIPPING
+    if (Params.Key==EKeys::F6 && bPacking && FParse::Param(FCommandLine::Get(),TEXT("DockUI")))
+    {
+        if (Params.Event==IE_Pressed) ToggleProof();
+        return true;
+    }
+    if (Proof)
+    {
+        if (Params.Event==IE_Pressed)
+        {
+            if (Params.Key==EKeys::F8) Proof->ToggleScene();
+            else if (Params.Key==EKeys::Escape || Params.Key==EKeys::I) ToggleProof();
+        }
+        if (Params.Event==IE_Released) return Super::InputKey(Params);
+        return true;
+    }
     if (!DragItem && DockUI().Handle(Params)) return true;
 #endif
     if (bPacking && !DragItem && Params.Event==IE_Pressed &&

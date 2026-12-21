@@ -38,7 +38,7 @@ void ACoopBodyFrame::ReceiveFrame()
 
 namespace
 {
-    constexpr int32 Words = 6;
+    constexpr int32 WordsPerPoseTransform = 6;
     void Pack(TArray<uint16>& Data, const FTransform& T)
     {
         const FVector P = T.GetLocation();
@@ -192,7 +192,7 @@ void ACoopRangeState::Impact_Implementation(int32 Number, int32 Shooter, FName B
 void ACoopRangeState::Pose(int32 Number, int32 Slot, int32 Sequence, const TArray<uint16>& Data)
 {
     constexpr int32 Count = UE_ARRAY_COUNT(Joints);
-    const int32 Expected = bBench ? Count*Words : (Count+2)*Words+1;
+    const int32 Expected = bBench ? Count*WordsPerPoseTransform : (Count+2)*WordsPerPoseTransform+1;
     if (!Sequences.IsValidIndex(Slot) || (bBench && Number != Stage) || Sequence <= Sequences[Slot] ||
         Number < Generation || Data.Num() != Expected) return;
     Sequences[Slot] = Sequence;
@@ -205,12 +205,12 @@ void ACoopRangeState::Pose(int32 Number, int32 Slot, int32 Sequence, const TArra
         if (bBench)
         {
             for (int32 I=0; I<Count; ++I)
-                Replica->SetBoneTransformByName(Joints[I], Unpack(Data.GetData()+I*Words), EBoneSpaces::ComponentSpace);
+                Replica->SetBoneTransformByName(Joints[I], Unpack(Data.GetData()+I*WordsPerPoseTransform), EBoneSpaces::ComponentSpace);
         }
         else
         {
             GoalPose.SetNum(Count+2);
-            for (int32 I=0; I<GoalPose.Num(); ++I) GoalPose[I] = Unpack(Data.GetData()+I*Words);
+            for (int32 I=0; I<GoalPose.Num(); ++I) GoalPose[I] = Unpack(Data.GetData()+I*WordsPerPoseTransform);
             const bool Snap = DisplayPose.IsEmpty();
             if (Snap) DisplayPose = GoalPose;
             BlendRemaining = Snap ? 0.f : 1.f/30.f;
@@ -278,7 +278,7 @@ void ACoopRangeState::Tick(float Dt)
         {
             Timers[Slot] = FMath::Fmod(Timers[Slot],Period);
             TArray<uint16> Data;
-            Data.Reserve((UE_ARRAY_COUNT(Joints)+2)*Words+5);
+            Data.Reserve((UE_ARRAY_COUNT(Joints)+2)*WordsPerPoseTransform+5);
             for (FName Bone : Joints) Pack(Data, Dummy->Body->GetSocketTransform(Bone, RTS_Component));
             if (!bBench)
             {

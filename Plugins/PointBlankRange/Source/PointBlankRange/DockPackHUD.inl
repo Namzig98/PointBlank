@@ -1,7 +1,7 @@
 if (PC->bPacking && !Op->Life)
 {
-    const float S=FPackView::Scale(W,H), X0=W*.5f-PackWidth*.5f*S;
-    const float CenterY=H*.5f-PackHeight*.5f*S;
+    const float S=LayoutScale;
+    const float X0=(W/S-PackWidth)*.5f,CenterY=(H/S-PackHeight)*.5f;
     float Y0=CenterY;
     const FPackView Pack(*State,*Op);
     const int Load=PackLoad(*State,*Op);
@@ -19,39 +19,44 @@ if (PC->bPacking && !Op->Life)
     const int PreviewMask=Preview?MaskOf(*State,Drag,Target):0;
     const bool Full=BoxPanel?(!Store || !FitsBox(*State,Drag,Pack.BoxIndex,BoxTarget(*PC,PC->PackCursor))):
         Preview && (!PreviewMask || (PreviewMask&OccupiedCells(*State,*Op,Drag)));
-    const FLinearColor Glass(.005f,.006f,.009f,.82f),Tile(.004f,.006f,.008f,Tune[FDockUI::Tiles]),
-        Line(.62f,.73f,.77f,.16f),Dark(.004f,.009f,.012f),Cream(1,.87f,.72f);
+    const FLinearColor Glass(.005f,.006f,.009f,.82f),Tile(.012f,.014f,.018f,Tune[FDockUI::Tiles]),
+        Line(.8f,.82f,.84f,.16f),Dark(.004f,.009f,.012f),Cream(1,.88f,.74f);
     auto Box=[&](float X,float Y,float DX,float DY,FLinearColor Color)
-    { DrawRect(Color,X0+X*S,Y0+Y*S,DX*S,DY*S); };
+    {
+        // At compact scales adjacent subpixel edges can round to the same pixel.
+        const float Pixel=1.f/S;
+        if (DX==1) DX=FMath::Max(DX,Pixel);
+        if (DY==1) DY=FMath::Max(DY,Pixel);
+        Redline->Image(nullptr,X0+X,Y0+Y,DX,DY,Color);
+    };
+    auto Layer=[&](EArt Id,float X,float Y,float DX,float DY,FLinearColor Color=FLinearColor::White)
+    {
+        if (auto* Tex=GearIcons[uint8(Id)].Get()) Redline->Image(Tex,X0+X,Y0+Y,DX,DY,Color);
+    };
+    auto Panel=[&](int X,int DX,int DY)
+    {
+        Redline->Blur(X0+X,Y0+130,DX,DY);
+        const float Shade=Tune[FDockUI::Veil];
+        Layer(EArt::GlassPanel,X,130,DX,DY,FLinearColor(1,1,1,FMath::Min(1.f,Shade*5)));
+        if (Shade>.2f) Box(X,130,DX,DY,Dark.CopyWithNewOpacity(Shade-.2f));
+    };
     auto Frame=[&](float X,float Y,float DX,float DY,FLinearColor Color)
     {
         Box(X,Y,DX,1,Color); Box(X,Y+DY-1,DX,1,Color);
         Box(X,Y,1,DY,Color); Box(X+DX-1,Y,1,DY,Color);
     };
     auto Print=[&](float X,float Y,const FString& Label,FLinearColor Color,float Size,bool Italic=false,bool Right=false)
-    { RText(X0+X*S,Y0+Y*S,Label,Color,Size*S*Tune[FDockUI::Labels],Italic,Right); };
+    { Redline->Label(X0+X,Y0+Y,Label,Color,Size*Tune[FDockUI::Labels]/.85f,Italic,Right); };
     auto Art=[&](EArt Id,float X,float Y,float DX,float DY,bool Shadow=true)
     {
         UTexture2D* Tex=GearIcons[uint8(Id)];
         if (!Tex) return;
         const float Fit=FMath::Min(DX/Tex->GetSizeX(),DY/Tex->GetSizeY());
         const float TW=Fit*Tex->GetSizeX(),TH=Fit*Tex->GetSizeY();
-        const float A=X0+(X+(DX-TW)*.5f)*S,B=Y0+(Y+(DY-TH)*.5f)*S;
-        if (Shadow && Id!=EArt::Operator)
-            DrawTexture(Tex,A+1*S,B+3*S,TW*S,TH*S,0,0,1,1,FLinearColor(0,0,0,.55f));
-        DrawTexture(Tex,A,B,TW*S,TH*S,0,0,1,1);
+        const float A=X+(DX-TW)*.5f,B=Y+(DY-TH)*.5f;
+        if (Shadow) Layer(Id,A+2,B+4,TW,TH,FLinearColor(0,0,0,.45f));
+        Layer(Id,A,B,TW,TH,Id<=EArt::Rifle?FLinearColor(1.45f,1.45f,1.45f):FLinearColor::White);
     };
-    auto Glow=[&](float X,float Y,float DX,float DY,FLinearColor Tint)
-    {
-        RWash(X0+X*S,Y0+Y*S,DX*S,DY*S,Tint);
-    };
-    auto Heading=[&](int X,int Y,const TCHAR* Label,int Width)
-    {
-        RBrush(X0+(X-7)*S,Y0+(Y+12)*S,Width*S,23*S,FLinearColor(.72f,.055f,.014f));
-        Print(X,Y,Label,Cream,25,true);
-    };
-    auto Money=[](int Amount)
-    { return FString(TEXT("$"))+FText::AsNumber(Amount).ToString(); };
     const float LocalTimeSeconds=GetWorld()->GetTimeSeconds();
     auto ItemName=[&](EJob Kind)->FString
     {
@@ -59,11 +64,7 @@ if (PC->bPacking && !Op->Life)
         return Kind==EJob::Cash?TEXT("Cash shipment"):Kind==EJob::Jewels?TEXT("Jewels"):
             Kind==EJob::Goods?TEXT("Freight goods"):Kind==EJob::Badge?TEXT("Manager card"):TEXT("Freight seal");
     };
-    auto ValueOf=[&](EJob Kind)
-    {
-        if (IsFind(Kind)) return Catalog[State->Finds[uint8(Kind)-FirstFind].Type-1].Value;
-        return Kind==EJob::Cash?18000:Kind==EJob::Jewels?8000:Kind==EJob::Goods?4000:0;
-    };
+    auto ValueOf=[&](EJob Kind){ return LootValue(*State,Kind); };
     auto LootArt=[&](EJob K,int X,int Y,int DX,int DY,bool Shadow=true)
     {
         static constexpr EArt FindArt[]={EArt::Phone,EArt::Passport,EArt::Ledger,EArt::Watch,EArt::Drive,
@@ -97,20 +98,20 @@ if (PC->bPacking && !Op->Life)
         const bool Quest=QuestItem(K);
         const auto Tone=Quest?Mint:Unknown?Muted:Gold;
         Box(X,Y,DX,DY,Tile);
-        Glow(X+DX*.5f,Y+DY*.55f,DX,DY,Tone.CopyWithNewOpacity(Highlight?.17f:.075f));
+        if (!Unknown && !Quest)
+        {
+            const auto Tint=IsFind(K) && ValueOf(K)<1000?FLinearColor(.33f,.92f,1.f,.75f):FLinearColor::White;
+            Layer(EArt::CashTile,X,Y,DX,DY,Tint);
+        }
+        if (Highlight || Quest) Box(X,Y,DX,DY,Tone.CopyWithNewOpacity(Highlight?.16f:.07f));
         Frame(X,Y,DX,DY,Quest?Mint:Highlight?Gold:Line);
         if (Quest)
         {
             Box(X,Y,3,DY,Mint);
-            if (Inspect==EJob::None && !Held && Hover==EJob::None) Inspect=K;
         }
         if (Unknown)
         {
-            for(int J=12;J<DX+DY-9;J+=10)
-            {
-                const float A=FMath::Max(2,J-DY+2),B=FMath::Min(DX-2,J-2);
-                DrawLine(X0+(X+A)*S,Y0+(Y+J-A)*S,X0+(X+B)*S,Y0+(Y+J-B)*S,FLinearColor(.036f,.04f,.045f),1);
-            }
+            Layer(EArt::Hatch,X,Y,DX,DY);
             if (DY<Pitch)
             {
                 Print(X+DX/2-8,Y+10,TEXT("?"),Gold,32,true);
@@ -130,17 +131,23 @@ if (PC->bPacking && !Op->Life)
     };
     const auto& Items=Pack.Nearby;
     const int Left=GridX,Right=BagX+324;
-    // Feather the equipment and vicinity backgrounds into the open sightline.
-    if (auto* Veil=GearIcons[uint8(EArt::Veil)].Get())
+    const bool InBox=Pack.BoxPage(Page);
+    // Resolve inspection before sizing the frosted panel, including crew items
+    // that live outside the backpack grid.
+    if (!Held && Hover==EJob::None)
     {
-        const FLinearColor Tint(1,1,1,Tune[FDockUI::Veil]);
-        DrawTexture(Veil,0,0,X0+846*S,Y0+775*S,.004f,.004f,.992f,.992f,Tint);
-        DrawTexture(Veil,X0+919*S,0,W-X0-919*S,Y0+616*S,.996f,.004f,-.992f,.992f,Tint);
+        if (State->Progress&SealFound && FPackView::Inside(PC->PackCursor,Left,636,149,64)) Inspect=EJob::Seal;
+        const int BadgeX=Left+((State->Progress&SealFound)?157:0);
+        if (State->bHasBadge && FPackView::Inside(PC->PackCursor,BadgeX,636,149,64)) Inspect=EJob::Badge;
+        for (int I=0;Inspect==EJob::None && I<Items.Num();++I)
+            if (Pack.PageOf(I)==Page && QuestItem(Items[I])) Inspect=Items[I];
     }
-    DrawExtractionClock();
+    const int LootHeight=(InBox?500:380)+(Inspect!=EJob::None?80:0);
+    Panel(20,318,550);
+    Panel(BagX,341,(State->Progress&SealFound) || State->bHasBadge?580:550);
+    Panel(NearbyX,InBox?355:391,LootHeight);
     #include "DockEquipment.inl"
-    Box(BagX-4,155,1,490,Line);
-    Heading(Left,156,TEXT("BACKPACK"),146);
+    Layer(EArt::Backpack,350,153,210,48);
     Print(Right,160,FString::Printf(TEXT("%02d / %d CELLS"),Load,PackLimit),White,16,false,true);
     Art(EArt::Daypack,Left,211,54,65);
     Print(Left+65,221,TEXT("Daypack"),White,19);
@@ -164,13 +171,11 @@ if (PC->bPacking && !Op->Life)
         }
     };
     DrawCells(GridX,GridY,Rows,Occupied);
-    int Carried=0;
     for (EJob K : Pack.Contents)
     {
         const uint8 Cell=PositionOf(*State,K);
         const auto P=Anchor(Cell),D=ShapeOf(*State,K,Cell&Rotated);
         const int A=GridX+P.X*Pitch,B=GridY+P.Y*Pitch,DX=D.X*Pitch-3,DY=D.Y*Pitch-3;
-        Carried+=ValueOf(K);
         Card(K,A,B,DX,DY);
         if (K==Drag) Box(A,B,DX,DY,Glass);
     }
@@ -191,7 +196,7 @@ if (PC->bPacking && !Op->Life)
     if (Preview) DrawPlacement(false);
     Box(Left,582,306,1,Line);
     Print(Left,601,TEXT("CARRIED VALUE"),White,17);
-    Print(Right,597,Money(Carried),Gold,21,false,true);
+    Print(Right,597,Money(StashValue(*State,*Op)),Gold,21,false,true);
     // Quest items are crew-owned. Their tiles inspect the replicated access
     // state without creating a duplicate, sellable item in each player's bag.
     int QuestX=Left;
@@ -199,7 +204,6 @@ if (PC->bPacking && !Op->Life)
     {
         const int Y=636,DX=149,DY=64;
         const bool Hot=!Held && FPackView::Inside(PC->PackCursor,QuestX,Y,DX,DY);
-        if (Hot) Inspect=K;
         Box(QuestX,Y,DX,DY,Ink);
         Box(QuestX,Y,3,DY,Mint);
         Frame(QuestX,Y,DX,DY,Hot?White:Mint.CopyWithNewOpacity(.55f));
@@ -210,15 +214,15 @@ if (PC->bPacking && !Op->Life)
     };
     if (State->Progress&SealFound) CrewTile(EJob::Seal);
     if (State->bHasBadge) CrewTile(EJob::Badge);
-    const bool InBox=Pack.BoxPage(Page);
     const int VX=BoxX,VR=InBox?VX+Columns*Pitch-3:NearbyX+366;
     const bool Over=Dropping && FPackView::Column(PC->PackCursor)==0;
-    if (Over) Frame(NearbyX,130,391,InBox?500:380,Mint);
-    const FString Title=InBox?FString::Printf(TEXT("LOCKBOX %02d"),Pack.BoxIndex+1):FString(TEXT("VICINITY"));
-    Heading(VX,156,*Title,InBox?152:122);
+    if (Over) Frame(NearbyX,130,InBox?355:391,LootHeight,Mint);
+    Layer(InBox?EArt::Lockbox:EArt::Vicinity,VX-10,153,210,48);
+    if (InBox) Print(VX+122,156,FString::Printf(TEXT("%02d"),Pack.BoxIndex+1),Cream,22,true);
     const FString Source=Pack.Pages()>1?FString::Printf(TEXT("NEXT   %d/%d  >"),Page+1,Pack.Pages()):
         FString(InBox?TEXT("4 x 4"):TEXT("GROUND"));
-    Print(VR,160,Source,White,16,false,true);
+    const bool Next=Pack.Pages()>1 && FPackView::Inside(PC->PackCursor,NearbyX+192,130,199,68);
+    Print(VR,160,Source,Next?Gold:White,16,false,true);
     if (InBox)
     {
         int Used=0;
@@ -253,10 +257,10 @@ if (PC->bPacking && !Op->Life)
     {
         const bool Seal=Inspect==EJob::Seal;
         const int Y=InfoY+46;
-        Box(VX,Y,341,121,Ink);
+        Box(VX,Y,VR-VX,121,Ink);
         Box(VX,Y,3,121,Mint);
         Print(VX+13,Y+9,ItemName(Inspect),White,19);
-        Print(VX+327,Y+12,TEXT("QUEST  /  CREW"),Mint,14,false,true);
+        Print(VR-14,Y+12,TEXT("QUEST  /  CREW"),Mint,14,false,true);
         if (Seal)
         {
             Print(VX+13,Y+40,TEXT("Validates the shipment for vault access."),White,16);
@@ -291,10 +295,15 @@ if (PC->bPacking && !Op->Life)
     }
     else Print(VX,InfoY+65,Over?FString(TEXT("Release to drop")):FString(TEXT("Valuables stowed   +"))+Money(StowedValue(*State)),White,16);
     Y0=2*CenterY;
-    DrawRect(Ink,0,Y0+736*S,W,74*S);
-    DrawRect(Line,0,Y0+736*S,W,1);
+    Box(-X0,736,W/S,74,Ink);
+    Box(-X0,736,W/S,1,Line);
     Print(45,763,FString::Printf(TEXT("%d HP"),PC->Health),PC->Health<=36?Red:White,18);
-    RHealth(X0+116*S,Y0+768*S,143*S,11*S,PC->Health);
+    for (int I=0;I<10;++I)
+    {
+        const float Filled=FMath::Clamp(PC->Health*.1f-I,0.f,1.f);
+        Box(116+14*I,768,12,11,Line);
+        if (Filled>0) Box(116+14*I,768,12*Filled,11,PC->Health<=36?Red:CombatAmber);
+    }
     Print(286,763,FString::Printf(TEXT("VAN CARGO   %d / %d"),State->LoadedCount(),State->Capacity),White,17);
     Print(451,760,Money(State->CargoValue()),Gold,21);
     Print(610,763,BoxPanel && !IsFind(Drag)?FString(TEXT("Mission cargo cannot go in a lockbox.")):
@@ -307,7 +316,7 @@ if (PC->bPacking && !Op->Life)
         PC->MessageUntil>LocalTimeSeconds?PC->PackMessage:
         PC->Searching?FString(TEXT("Stay close. Closing cancels search.")):FString(TEXT("[1 / 2 / 3] Equip")),Full?Red:Muted,16);
     Print(1010,763,Held?TEXT("Drag to move       [R]  Rotate"):TEXT("Ctrl + Click   Quick take"),White,17);
-    Print(1320,763,TEXT("[I]  Close"),FPackView::CloseButton(PC->PackCursor)?Gold:White,17);
+    Print(1320,763,TEXT("[I]  Close"),FPackView::CloseButton(PC->PackCursor,CenterY)?Gold:White,17);
     Y0=CenterY;
     if (Held)
     {
@@ -316,8 +325,8 @@ if (PC->bPacking && !Op->Life)
         const bool Fits=((Preview || Store) && !Full) || TakingKey;
         const auto Tint=Dropping?Gold:Full?Red:Fits?Mint:White;
         const TCHAR* Action=QuestItem(Drag)?TEXT("QUEST"):Dropping?TEXT("DROP"):Full?TEXT("BLOCKED"):Store?TEXT("STORE"):Fits?TEXT("PLACE"):TEXT("TO PACK");
-        const int X=int(PC->PackCursor.X)+((W-X0)/S-PC->PackCursor.X>119?12:-116);
-        const int Y=FMath::Clamp(int(PC->PackCursor.Y)-79,int(-Y0/S)+3,int((H-Y0)/S)-102);
+        const int X=int(PC->PackCursor.X)+((W/S-X0)-PC->PackCursor.X>119?12:-116);
+        const int Y=FMath::Clamp(int(PC->PackCursor.Y)-79,int(-Y0)+3,int(H/S-Y0)-102);
         LootArt(Drag,X,Y-13,104,104,false);
         Box(X+12,Y+74,80,22,Ink);
         Box(X+12,Y+74,3,22,Tint);

@@ -6,6 +6,11 @@ public class PointBlankRange : ModuleRules {
  PrivateDependencyModuleNames.Add("AIModule");
  PrivateDependencyModuleNames.Add("AudioMixer");
  PrivateDependencyModuleNames.Add("SlateCore");
+ foreach (var Layer in new[]{"Backpack","Equipment","Glass","CashTile","Hatch","Tab","Lockbox","Vicinity"})
+     RuntimeDependencies.Add("$(PluginDir)/Resources/Dock04/Proof/"+Layer+".png", StagedFileType.UFS);
+ RuntimeDependencies.Add("$(PluginDir)/Resources/Dock04/Combat/*.png", StagedFileType.UFS);
+ PrivateDependencyModuleNames.Add("UMG");
+ PrivateDependencyModuleNames.Add("ImageCore");
  PCHUsage=PCHUsageMode.UseExplicitOrSharedPCHs;
  PublicDependencyModuleNames.AddRange(new string[]{"Core","CoreUObject","Engine","InputCore","GroundedCombat","RHI"});
  }

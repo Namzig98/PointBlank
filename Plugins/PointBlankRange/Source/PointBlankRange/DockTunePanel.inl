@@ -8,7 +8,7 @@ auto DrawTunePanel=[&]()
     const float X=PC->bPacking?W*.5f+131*PackScale-143*Unit:W*.61f;
     const float Y=H*.5f-196*Unit;
     auto Rect=[&](float A,float B,float D,float E,FLinearColor Tint)
-    { DrawRect(Tint,X+A*Unit,Y+B*Unit,D*Unit,E*Unit); };
+    { ScreenRect(Tint,X+A*Unit,Y+B*Unit,D*Unit,E*Unit); };
     auto Label=[&](float A,float B,const FString& Text,FLinearColor Tint,float Size=16,bool AlignRight=false)
     { RText(X+A*Unit,Y+B*Unit,Text,Tint,Size*Unit,false,AlignRight); };
     Rect(0,0,286,392,FLinearColor(.006f,.009f,.014f,.96f));

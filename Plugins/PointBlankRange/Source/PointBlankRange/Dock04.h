@@ -52,6 +52,8 @@ public:
     float SearchStart=0, ServerStart=0;
     TSet<uint8> Identified;
     virtual bool InputKey(const FInputKeyEventArgs& Params) override;
+    UPROPERTY(Transient) TObjectPtr<class UDockProof> Proof;
+    void ToggleProof();
     void UpdatePackPointer(bool Pressed,bool Released);
     void PackPointer(FVector2D Point,bool Pressed,bool Released,bool QuickTake=false);
     bool bPacking=false, bDragOut=false, bSuppressShot=false;
@@ -209,5 +211,7 @@ class ADock04HUD : public AHUD
     GENERATED_BODY()
     UPROPERTY(Transient) TArray<TObjectPtr<UTexture2D>> GearIcons;
 public:
+    UPROPERTY(Transient) TObjectPtr<class UDockRedlineWidget> Redline;
     virtual void DrawHUD() override;
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 };

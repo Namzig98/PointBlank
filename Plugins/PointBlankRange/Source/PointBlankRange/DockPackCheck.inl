@@ -9,7 +9,7 @@ void ADock04State::CheckPack(float Dt)
     auto Photo=[](const TCHAR* Name)
     {
         if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Photos")))
-            FScreenshotRequest::RequestScreenshot(FString(Name),false,false);
+            FScreenshotRequest::RequestScreenshot(FString(TEXT("UMG_"))+Name,true,false);
     };
     auto Move=[&](FVector Point,double Yaw=0)
     {
@@ -43,6 +43,20 @@ void ADock04State::CheckPack(float Dt)
                 Move({10400,1595,92});
             }
             PC->ServerUse();
+            if (FParse::Param(FCommandLine::Get(),TEXT("DockProof"))) PC->ToggleProof();
+        }
+        if (FParse::Param(FCommandLine::Get(),TEXT("DockProofCheck")))
+        {
+            FInputKeyEventArgs Key;
+            Key.Event=IE_Pressed;
+            auto Press=[&](FKey K){ Key.Key=K; PC->InputKey(Key); };
+            if (At(2)) FScreenshotRequest::RequestScreenshot(TEXT("RedlineUMG.png"),true,false);
+            if (At(3)) Press(EKeys::F8);
+            if (At(4)) FScreenshotRequest::RequestScreenshot(TEXT("RedlineLive.png"),true,false);
+            if (At(5)) { Press(EKeys::F6); ensureAlways(!PC->Proof && PC->bPacking); }
+            if (At(6)) FScreenshotRequest::RequestScreenshot(TEXT("RedlineReturn.png"),true,false);
+            if (At(7)) { Press(EKeys::F6); ensureAlways(PC->Proof && PC->bPacking); }
+            if (At(8)) FScreenshotRequest::RequestScreenshot(TEXT("RedlineReopen.png"),true,false);
         }
         return;
     }
@@ -288,7 +302,10 @@ void ADock04State::CheckPack(float Dt)
         ensureAlways(Carrier==Op && !HasBonus(Op));
         PC->PackPointer({1154,250},true,false);
         PC->PackPointer({620,390},false,true);
-        PC->PackPointer({1360,770},true,false);
+        int32 W,H;
+        PC->GetViewportSize(W,H);
+        const float Footer=W>0 && H>0?(H/FPackView::Scale(W,H)-PackHeight)*.5f:0;
+        PC->PackPointer({1360,770+Footer},true,false);
         ensureAlways(!PC->bPacking && Carrier==Op && HasBonus(Op));
         Move(Dock04::LoadingPoint());
         PC->ServerUse();

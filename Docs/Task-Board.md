@@ -221,3 +221,15 @@ The item follows the pointer while the placement preview snaps to cells. Release
 ### Quick take and compact inventory
 
 Ctrl-click packs revealed vicinity loot using server placement with a rotated fallback. Inventory scale is reduced by up to 12% with a small-window readability floor. The editor build, scripted inventory, lockbox, Lockdown and raid checks passed. Reviewed 1152x720 and 1440x810 captures. UI follow-up is live keyboard and mouse testing.
+
+### Redline UMG review
+
+PB10 and PB08 have a standalone [equipment and backpack comparison](Dock04.md#ui-sandbox) ready for art review. Win64 editor built. Scripted F8 background and F6 inventory round trips passed at 1440x810 and 1152x720. The reopened comparison matched the initial capture at each size. The sample uses fixed values and English heading art. Live inventory binding, localization, packaged builds and GPU cost remain untested. Anthony owns visual approval.
+
+### Live Redline inventory
+
+The Compound now displays the live pack, weapons, quest pocket, ground items, lockboxes, drag feedback, clock and footer through native UMG. Standalone checks covered cargo, quest access, Lockdown, empty lockboxes, interrupted rummaging, settlement and a $26,000 host award. The measured left edges of all three panels matched the pointer transform at 1152x720, 1280x800 and 1440x810. QA follow-up covers hands-on mouse interactions, multiplayer and GPU timing.
+
+### Redline combat HUD
+
+PB08 and PB10 supplied the phase art and layout review. The Compound now uses one native UMG widget for combat, inventory and raid results. Win64 Development Editor and standalone checks passed for all three weapons, damage to 28 HP, reload and refill, both routes, a Lockdown wipe and return to inventory. The route 2 check now explicitly unloads goods first because rotated cash also fits. Evidence is in Saved/Logs/HUDReload.log, HUDDayFinal.log, HUDLockFinal.log, HUDGoods.log, HUDProofFinal.log and InventoryPostCombat.log. QA follow-up covers remote rescue and spectating, the live scan meter, and packaged performance.

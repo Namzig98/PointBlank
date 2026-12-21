@@ -16,7 +16,7 @@ void ADock04State::CheckRaid(float Dt)
     auto Photo=[&](const TCHAR* Name)
     {
         if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Photos")))
-            FScreenshotRequest::RequestScreenshot(FString(Name),false,false);
+            FScreenshotRequest::RequestScreenshot(FString(TEXT("UMG_"))+Name,true,false);
     };
     if (!HasAuthority())
     {
@@ -64,15 +64,15 @@ void ADock04State::CheckRaid(float Dt)
         ensureAlways(Progress==23);
         if (Route==1) Use({10400,1595,92});
         else Use({5397.+1300*((Bay+1)%3),-2280,92});
-        ensureAlways(HasBonus(Op));
-        Use({12410,0,91});
+        ensureAlways(!Carrier && HasBonus(Op));
         if (Route==2)
         {
-            ensureAlways(!Carrier && HasBonus(Op));
+            // Exercise a separate goods delivery explicitly. The 4x3 pack now
+            // fits goods alongside rotated cash, so the cash pickup would succeed.
             Use(Dock04::LoadingPoint());
             ensureAlways(bBonusLoaded && CargoValue()==4000);
-            Use({12410,0,91});
         }
+        Use({12410,0,91});
         ensureAlways(Carrier==Op);
         Move({720,0,92});
         Photo(TEXT("RaidCarry"));

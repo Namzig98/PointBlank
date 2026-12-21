@@ -512,14 +512,35 @@ void ACoopOperator::CheckGunplay(float Dt,APlayerController* PC)
         const float Times[]={.68f,.8f,.88f,1.42f,2.04f,2.19f,2.42f,3.32f};
         for (int I=0;I<UE_ARRAY_COUNT(Times);++I)
             if (Cross(Times[I]))
-                FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("DockFeel%d_%d.png"),Slot,I),false,false);
+                FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("UMG_DockFeel%d_%d.png"),Slot,I),true,false);
     }
     if (Cross(3.38f))
     {
         const int Used=Spec().Capacity-Ammo();
         ensureAlways((Slot?Used>=4:Used==2) && Sight()>.95f && Rig && Rig->Pulses[0].Age>.23f);
         UE_LOG(LogTemp,Display,TEXT("Dock feel slot=%d rounds=%d sight=%.2f camera=%.3f"),Slot,Used,Sight(),Spring.Camera().Pitch);
-        if (Slot==2) PC->ConsoleCommand(TEXT("quit"));
+        if (Slot==2 && !FParse::Param(FCommandLine::Get(),TEXT("DockHUDCheck"))) PC->ConsoleCommand(TEXT("quit"));
+    }
+    // Optional standalone extension of the weapon check. Keep the normal cadence test unchanged.
+    if (Slot==2 && GetNetMode()==NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("DockHUDCheck")))
+    {
+        auto* Controller04=CastChecked<ADock04Controller>(PC);
+        if (Cross(3.45f))
+        {
+            ServerReload();
+            for (int I=0;I<6;++I) Controller04->GuardHit();
+            ensureAlways(bReloading && Controller04->Health==28);
+        }
+        if (Cross(3.98f) && FParse::Param(FCommandLine::Get(),TEXT("Dock04Photos")))
+            FScreenshotRequest::RequestScreenshot(TEXT("UMG_HUDReload.png"),true,false);
+        if (Cross(4.15f+Spec().ReloadSeconds))
+        {
+            if (ensureAlways(!bReloading && Ammo()==Spec().Capacity && Controller04->Health==28))
+                UE_LOG(LogTemp,Display,TEXT("Dock HUD verified damage, reload and refill"));
+            if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Photos")))
+                FScreenshotRequest::RequestScreenshot(TEXT("UMG_HUDRefill.png"),true,false);
+        }
+        if (T>4.4f+Spec().ReloadSeconds) PC->ConsoleCommand(TEXT("quit"));
     }
 }
 

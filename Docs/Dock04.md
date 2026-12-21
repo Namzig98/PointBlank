@@ -4,7 +4,25 @@
 
 ## Play the space
 
+### Combat HUD
+
+The live HUD uses the same native UMG widget as inventory. Its four corner groups follow the local HUD scale and inset. The central aiming dot and hit marker retain their viewport pixel sizes. **F7** opens development tuning. The objective shows the current phase without exposing undiscovered locations. The upper right clock switches from extraction to departure when the van is called. Combat, inventory and lockbox searches share this clock. Its text follows HUD size and edge spacing independently of inventory zoom. **VAN** shows the value already stowed by the team. **STASH** under health shows your used cells and the value currently in your backpack, including mission cargo. Shared quest items have no cash value. The host can still hold **B** at the van to purchase C4. The cost appears only during the hold. The bank balance stays on the after-action screen.
+
+The six phase headings use fixed English artwork. Generate them and the health segments, brush and backing textures with [RedlineCombat.ps1](../ArtSource/RedlineCombat.ps1) on Windows with Impact installed. The generated PNGs are staged from the plugin's Resources/Dock04/Combat directory.
+
+Add `-DockHUDCheck` to the standalone `-Dock04Check -Dock04Feel -Dock04Photos` pass for a low-health reload and refill check after the three weapon passes. Allow 18 seconds of game time. Raid and feel captures with the UMG_ prefix include the Slate overlay.
+
+### Live inventory
+
+Press **I** in the Compound to see the current operator's equipment and backpack. **E** at a lockbox opens its grid, even when empty. After identification, use **Ctrl-click** to take the first available fit or drag to a specific position. **R** rotates held items. Drag back to the lockbox grid to store eligible valuables. Release in open space to drop. Click a weapon or press **1**, **2**, or **3** to equip it. Hover a quest item to inspect its purpose.
+
+The native UMG widget in [DockRedlineWidget.cpp](../Plugins/PointBlankRange/Source/PointBlankRange/DockRedlineWidget.cpp) reuses image, text and background blur widgets. The HUD supplies the current pack view. The controller maps pointer input through the same grid scale and sends transactions through the existing server checks. The comparison and playable inventory share artwork. Use the pack and find checks with `-Dock04Photos` to capture UMG screens with the UMG_ prefix.
+
 ### UI sandbox
+
+Run `Dock04-UI.cmd proof` for the side-by-side Redline review. In the sandbox inventory, **F6** switches between play and review. **F8** changes the right panel's background between the original warehouse illustration and the live sandbox. **I** or **Esc** leaves review. Release any dragged item before entering.
+
+The left pane crops the approved RedlineCombined3 reference at 1440 × 810. The right pane builds a native UMG sample from separate equipment, cash, watch, text and blur layers using the same fixed loadout. The figures are illustrative. Only the regular inventory accepts transactions. The editor sandbox reads the scene from `Docs/Art/Style-B/Compound-Firefight.png`. Regenerate the four English headings and panel textures with `ArtSource/RedlineProof.ps1` on Windows with Impact installed. For automated captures add `-DockProof -DockProofCheck` to the sandbox arguments and allow at least nine seconds of game time.
 
 Launch [Dock04-UI.cmd](../Dock04-UI.cmd) for a standalone preview with a test profile, no guards, a fixed clock, both sample quest items and a real lockbox. Press **I** to switch between the inventory and combat view. **F7** toggles the same tuning panel in the sandbox or the development compound. Use **Up / Down** to select, **Left / Right** to adjust, **Enter** to save all settings and **Backspace** to preview the original defaults. Save after resetting to make it permanent. The panel does not pause real raids.
 

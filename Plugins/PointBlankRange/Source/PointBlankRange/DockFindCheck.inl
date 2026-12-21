@@ -52,7 +52,7 @@ void ADock04State::CheckFinds(float Dt)
     auto Photo=[](const TCHAR* Name)
     {
         if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Photos")))
-            FScreenshotRequest::RequestScreenshot(FString(Name),false,false);
+            FScreenshotRequest::RequestScreenshot(FString(TEXT("UMG_"))+Name,true,false);
     };
     if (At(.35f)) Photo(TEXT("AlleySpawn"));
     if (At(.46f)) PC->SetControlRotation(FRotator(-8,180,0));
@@ -88,6 +88,7 @@ void ADock04State::CheckFinds(float Dt)
         PC->PackPointer({1079,255},true,false,true);
         ensureAlways(!PC->DragItem && PC->Searching==FirstFind && !Finds[0].Holder);
     }
+    if (At(1.25f)) Photo(TEXT("ClockSearching"));
     if (At(3.f))
     {
         ensureAlways(PC->Identified.Num()==1 && PC->Searching==FirstFind+1);
@@ -157,6 +158,10 @@ void ADock04State::CheckFinds(float Dt)
         PC->ServerUse();
         PC->PackPointer({1233,409},true,false,true);
         ensureAlways(Finds[0].Holder==Op);
+        Photo(TEXT("DockEmpty"));
+    }
+    if (At(5.48f))
+    {
         for (int I=2;I<PerBox;++I) if (Finds[I].Type) PC->ServerStoreFind(FirstFind+I,0,Finds[I].BoxCell);
         ensureAlways(PocketCount(*this,*Op)==2);
         UE_LOG(LogTemp,Display,TEXT("Lockbox checked empty reopen, blocked return, rotated store and recovery"));
@@ -164,10 +169,21 @@ void ADock04State::CheckFinds(float Dt)
     if (At(5.6f))
     {
         PC->SetPacking(false);
+        ensureAlways(StashValue(*this,*Op)==Catalog[Finds[0].Type-1].Value+Catalog[Finds[1].Type-1].Value);
+        Photo(TEXT("PersonalStash"));
+    }
+    if (At(5.85f))
+    {
         const int Expected=Catalog[Finds[0].Type-1].Value+Catalog[Finds[1].Type-1].Value;
         ensureAlways(Op->TeleportTo(Dock04::LoadingPoint(),FRotator::ZeroRotator));
         PC->ServerUse();
         PC->ServerUse();
+        ensureAlways(StashValue(*this,*Op)==0 && CargoValue()==Expected);
+        Photo(TEXT("StashUnloaded"));
+    }
+    if (At(6.1f))
+    {
+        const int Expected=Catalog[Finds[0].Type-1].Value+Catalog[Finds[1].Type-1].Value;
         if (ensureAlways(CargoValue()==Expected && !PackLoad(*this,*Op) && LoadedCount()==0))
             UE_LOG(LogTemp,Display,TEXT("Lockbox verified 12 locations, sequence, resume, recovery and stow $%d"),Expected);
         Progress|=Delivered;
