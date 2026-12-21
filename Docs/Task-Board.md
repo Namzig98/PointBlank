@@ -12,6 +12,9 @@ Kickoff reviewed against 7b6defa. Six read-only reviews complete. PB-03 is in re
 | PB-03 | pb_multiplayer | Review | Inspect ARangeShooter setup and dummy spawning in PointBlankRange.cpp. Establish a listen server and one remote client on Range 07. Check distinct possession, mutual movement and no duplicate targets. Record observed failures before fixes. |
 | MP-02 | pb_multiplayer + pb_gameplay + pb_qa | Review | [Four-player development and QA](../README.md#range-07-four-player-co-op). One editor, three scripted clients, camera switching and separate process checks. |
 | MP-03 | pb_multiplayer + pb_gameplay | Review | Replicate jog, crouch and aimed movement. Compare positions, stances, camera and pistol state for four owners across frame rates and packet loss. |
+| MP-04 | pb_gameplay + pb_qa | Review | First-person test pistol, confirmed hit feedback, and server rejection checks for all four players. |
+| MP-05 | pb_multiplayer + pb_qa | Review | Shared Range 07 ragdoll, per-bone impulses, pose delivery and four-player performance checks. |
+| MP-06 | pb_multiplayer + pb_qa | Review | Four-player physics load test, replication under load, low-FPS reset and frame-time checks. |
 | PB-04 | pb_environment | Ready | Deliver one calibration crate following the [pipeline](Asset-Pipeline.md). Send source, export and dimensions to Technical Art. |
 | PB-05 | pb_techart | Blocked by PB-04 | Import and reimport the crate. Confirm bounds, pivot, collision, material slots and lighting response. |
 | PB-06 | pb_level | On demand | Block out Dock 04. Freeze grid, doors, cover, van clearance and shutter detour before final modular modeling. |
@@ -52,3 +55,26 @@ Based on 17b6ea6 with the local PB-03 changes. One integration writer. Multiplay
 - Four independent processes with memory cache. Local runs capped at 30 and 120 fps passed three rounds each with 12 hits each. Impaired at 30 fps passed 12 rounds with 48 hits under 50 ms outgoing delay and 2% loss per endpoint. See Saved/Logs/PB07-20261220-200531-27096-Local.json, PB07-20261220-200608-27096-Local.json and PB07-20261220-200648-27096-Impaired.json.
 - Checks cover ownership, per-axis position agreement within 2 cm at checkpoints, gait speed limits, crouch height, aimed strafe, field of view, shared hits and reload state. They do not measure jitter between checkpoints.
 - Next owner pb_qa for separate-PC sessions, reconnects and sustained play. The test pistol still needs a full first-person weapon pass from pb_gameplay.
+
+## MP-04 first-person pistol
+
+- Baseline matched development aa14384. UE 5.9 Development Editor, same Windows 11 PC as MP-02. CoopRange, Test-Coop.ps1 and README changed. First run overlapped editor startup and missed the first checkpoint. The fourth shot arrived 0.49 s after the host snapshot. Keep this hitch case open for pb_qa.
+- After adjusting sights and audio, four processes passed three Local rounds at a 30 fps cap and six Impaired rounds at a 120 fps cap (50 ms outgoing delay and 2% loss per endpoint). Server credited 36 hits and rejected 12 empty and 12 mid-reload attempts. See Saved/Logs/PB07-20261220-201836-8120-Local.json and PB07-20261220-201926-5532-Impaired.json.
+- Corrected the camera-space grip offset after visual inspection. Three additional Impaired rounds at a 30 fps cap passed (12 hits, eight rejected attempts, Saved/Logs/PB07-20261220-202135-19808-Impaired.json).
+- The three-round pistol remains a range fixture. Recoil is cosmetic. Next owners are pb_gameplay for weapon tuning and pb_qa for sustained sessions, separate PCs and reconnects.
+
+## MP-05 shared physics target
+
+- Local MP-04 plus CoopTarget.cpp, CoopRange, Test-Coop.ps1 and README. Same Windows 11 PC and UE 5.9 Development Editor. Replaced the fixed scoring box with a server dummy that releases on first hit and applies every contact through HitRagdoll.
+- Saved/Logs/PB07-20261220-202815-33344-Impaired.json. Four headless processes at a 60 fps cap with 50 ms outgoing delay and 2% loss per endpoint. All peers matched 12 ordered impacts and three falls. Active p95 frame intervals ranged from 16.96 to 17.06 ms. Maximum active interval 19.07 ms. Peak server impulse handling 89 microseconds. One client reached 750.17 ms outside the active windows.
+- Live PIE CoopStudio.log. First two volleys ran at about 3 fps (15 frames in five seconds). Three traces struck RoomBlock77 and neither target crossed the drop threshold before reset. Bodies 3 through 7 each took three impacts and registered a fall in all four worlds at normal foreground speed. Recheck background throttling and reset timing under sustained low fps.
+- Next owner pb_qa. Investigate startup hitches and profile rendered sessions on separate PCs. This drill measures one forced collapse at a time, without scaling to a crowd.
+
+## MP-06 four-player physics load
+
+- Local changes following MP-05 on the aa14384 development snapshot. Same Windows 11 PC and UE 5.9 Development Editor. See [benchmark instructions](../README.md#four-player-physics-benchmark). Logs and JSON reports are under Saved/Logs.
+- First headless run PB07-20261220-203501-644-Local-Bench lost pose updates. One client saw only five of twenty drops. Independent replicated target channels fixed the missing drops. PB07-20261220-203719-18116-Local-Bench then exposed a client missing wave one. The host now waits for four ready acknowledgements.
+- Rendered host at 1280x720 plus three headless clients. PB07-20261220-203910-9276-Local-Bench with all caps at 120 had 110 hits and falls on each peer. Failed client frame pacing at up to 20.20 ms p95. PB07-20261220-204117-6560-Local-Bench with uncapped clients passed the 60 FPS and 16.67 ms p95 gates, but a 20-body host frame took 178.13 ms.
+- The separate single-target pistol test PB07-20261220-204305-2324-Impaired passed 12 hits, three falls, ammo, reload and movement checks at a 60 FPS cap with 50 ms outgoing delay and 2% loss per endpoint.
+- PB07-20261220-204353-27776-Local-Bench passed with the launcher settings (120 host, 240 client caps). Each peer saw 110 impacts and 110 falls including five at a forced 3 FPS host rate. Twenty-body waves peaked at 20 awake, 119.66–119.87 host FPS, 8.78 ms highest host p95 and 15.92 ms worst host interval. Host CPU averaged 33.79–36.26% per wave, GPU 4.13–4.36 ms and outbound traffic 221.87–222.62 KB/s across three connections.
+- Next owner pb_qa. Trace the 106.97 ms outlier on a headless client during the 20-body run, then measure sustained load and packet loss with separate rendered machines. The automated gate covers average and p95, so a single hitch can still pass.

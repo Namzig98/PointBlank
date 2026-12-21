@@ -180,6 +180,7 @@ void ARangeShooter::BuildRoom(AActor* OwnerActor, int32 RoomBay)
         L->SetCastShadows(true);
         L->RegisterComponent();
     }
+    if (RoomBay == 10) return; // Unobstructed co-op physics benchmark.
     if(RoomBay<=5 || RoomBay==9)
     {
         const FVector Home=RoomBay==5?FVector(450.76,-216.36,0):FVector(RoomBay==2?720.:510.,0,0);
