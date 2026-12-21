@@ -344,7 +344,7 @@ public:
     void Select(int32 Id);
     FHitResult CrosshairTrace() const;
     void Fire();
-    void BuildRoom();
+    static void BuildRoom(AActor* OwnerActor, int32 RoomBay);
     int32 Bay=8;
     bool Picker=false;
     void EnterBay(int32 Number);

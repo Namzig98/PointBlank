@@ -21,6 +21,52 @@ Unreal Engine 5.9 combat prototype for testing how procedural hit reactions, mot
 
 Setup restores the 146 stock assets listed in TemplateAssets.txt from your installation, leaves existing assets alone and builds PointBlankEditor. Run Setup.ps1 again after C++ changes. The project runs in standalone game mode through Unreal Editor.
 
+## Range 07 four-player co-op
+
+Build with Setup.ps1 after C++ changes. The host takes one of the four slots.
+
+### Fast development in one editor
+
+Double-click `Ranges\07-Coop-Studio.cmd` with the editor closed. The launcher opens the Entry map and runs **PB.Coop**. Look for **Server 0** and three client windows. The host is yours. At **CREW 4/4**, the clients repeatedly move, aim at the fixed mannequin, shoot and reload a three-round test pistol. They pause if a player leaves. These are networked players with scripted input, not tactical AI.
+
+- Use WASD to move. Hold Left Shift to jog forward. C or Left Ctrl toggles crouch. Right mouse narrows the view and slows movement. Left-click fires and R reloads the test pistol.
+- The crosshair and server shot originate from the stance camera. The preview uses 163 cm standing and 115 cm crouched eye heights relative to the capsule base. Teammates use eight-direction pistol clips with procedural knee bends and foot placement. The solo first-person weapon rig is separate.
+- Tab cycles the camera through the squad without transferring control. Home returns to your pawn. Manual movement and firing are suppressed during observation.
+- Esc stops Play In Editor. For another run, enter `PB.Coop` in the editor Output Log console. Use `PB.Coop manual` for four human-controlled windows, `PB.Coop lag` for 50 ms outgoing delay with 2% loss, or `PB.Coop manual lag` for both. Stop the previous run first.
+- The command requests four worlds in one editor process. It leaves the default game mode intact. Unreal may remember window placement.
+
+### Automated checks
+
+Double-click `Ranges\07-Coop-QA.cmd` for a short local run and a 12-round impaired run. This launches independent headless game processes, waits for the host and three clients, and closes those processes on completion. The launcher uses RemoteSigned only in its Windows PowerShell processes. No machine policy changes are needed.
+
+For individual checks use PowerShell from the project root.
+
+~~~powershell
+.\Ranges\Test-Coop.ps1 -Rounds 3 -FPS 30
+.\Ranges\Test-Coop.ps1 -Rounds 3 -FPS 120
+.\Ranges\Test-Coop.ps1 -Profile Impaired
+.\Ranges\Test-Coop.ps1 -Profile Stress -Rounds 3
+.\Ranges\Test-Coop.ps1 -Profile Typical -Rounds 360
+~~~
+
+| Profile | Outgoing delay per endpoint | Packet loss per endpoint |
+| --- | ---: | ---: |
+| Local (default) | 0 ms | 0% |
+| Typical | 40 ms | 1% |
+| Impaired | 50 ms | 2% |
+| Poor | 75 ms | 3% |
+| Stress | 250 ms | 10% |
+
+Use `-MemoryCache` when Zen is unavailable, or `-Port` to change UDP port 17977. Use `-FPS` to set a 20 to 144 fps cap (30 by default). Each three-round cycle tests jogging, crouched travel and an aimed diagonal step. Each round lasts at least five seconds, seven for Stress. Stress is diagnostic. Slow delivery can exceed the snapshot deadline. The server starts each round after all four owners acknowledge the preceding one.
+
+Each run writes four logs and a JSON report under `Saved/Logs/PB07-*`. A pass requires three joins, four distinct owners, one target, matching settled positions within 2 cm per axis, matching stance, eye height and field of view, one credited hit per player per round, and matching ammo and reload counts. Inspect the failure field and the four logs if a run exits nonzero. Logs include Unreal startup diagnostics. Check animation quality separately in the studio.
+
+### Standalone and LAN checks
+
+Run `Ranges\07-Coop-Host.cmd`. After the host sees the counter, run `Ranges\07-Coop-Local-Trio.cmd` once on the same PC to start three rendered clients, or run `Ranges\07-Coop-Join.cmd` on each client and enter the host's LAN IPv4 address. Use the same build on a trusted LAN, UDP port 7777. Closing the host ends the session.
+
+The studio and QA checks cover the test pistol and fixed target. Full first-person weapon rigs, combat AI, physical reactions and heist state remain separate work.
+
 ## First-person movement
 
 Press **C** or **Left Ctrl** to toggle between standing and crouching. WASD moves in both stances. Shift only affects standing movement. The camera moves between 163 cm and 115 cm. The movement sweep checks clearance on the way up. F5 returns you to standing.

@@ -54,7 +54,7 @@ void ARangeShooter::EnterBay(int32 Number)
     Select(Bay==3?2:1);
     Flash->SetIntensity(0);
     SinceShot=1;
-    BuildRoom();
+    BuildRoom(this, Bay);
     if(Bay==5) ToggleRail();
     ResetTargets();
 }

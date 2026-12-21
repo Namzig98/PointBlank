@@ -99,16 +99,26 @@ ARangeShooter::ARangeShooter()
     Recoil=CreateDefaultSubobject<UProceduralRecoilComponent>("Spring");
 }
 
-void ARangeShooter::BuildRoom()
+void ARangeShooter::BuildRoom(AActor* OwnerActor, int32 RoomBay)
 {
     UStaticMesh* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
     UMaterialInterface* Mat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
     const FLinearColor Dark(.042f,.063f,.085f), Steel(.15f,.20f,.24f), White(.72f,.79f,.78f), Orange(.95f,.22f,.035f);
-    auto Block=[&](FVector At,FVector Size,FLinearColor Color,bool Solid=false){
-        auto* C=NewObject<UStaticMeshComponent>(this);
+    // CharacterMovement exchanges movement bases by name. All peers build
+    // the same immutable Range 07 geometry in the same order.
+    const bool bShared = !OwnerActor->IsA<ARangeShooter>();
+    int32 BlockIndex = 0;
+    auto Block=[&](FVector At,FVector Size,FLinearColor Color,bool Solid=false,FRotator Rotation=FRotator::ZeroRotator){
+        const FName BlockName = bShared ? FName(*FString::Printf(TEXT("RoomBlock%d"), BlockIndex++)) : NAME_None;
+        auto* C=NewObject<UStaticMeshComponent>(OwnerActor, BlockName);
+        if (bShared)
+        {
+            C->SetMobility(EComponentMobility::Static);
+            C->SetNetAddressable();
+        }
         C->ComponentTags.Add("BayScenery");
         C->SetStaticMesh(Cube);
-        C->SetWorldLocation(At);
+        C->SetWorldLocationAndRotation(At,Rotation);
         C->SetWorldScale3D(Size/100);
         C->SetCollisionEnabled(Solid?ECollisionEnabled::QueryAndPhysics:ECollisionEnabled::NoCollision);
         C->SetCollisionObjectType(ECC_WorldStatic);
@@ -119,7 +129,7 @@ void ARangeShooter::BuildRoom()
         return C;
     };
     auto Label=[&](FVector At,FString Text,float Size){
-        auto* T=NewObject<UTextRenderComponent>(this);
+        auto* T=NewObject<UTextRenderComponent>(OwnerActor);
         T->ComponentTags.Add("BayScenery");
         T->SetWorldLocationAndRotation(At,FRotator(0,180,0));
         T->SetHorizontalAlignment(EHTA_Center);
@@ -132,7 +142,7 @@ void ARangeShooter::BuildRoom()
     Block({850,0,540},{2300,1950,20},Dark);
     // Close the view behind the firing line without introducing a new
     // candidate for the AI cover search. Movement enforces the rear limit.
-    Block({-307,0,260},{14,1950,540},Dark);
+    Block({-307,0,260},{14,1950,540},Dark,bShared);
     Block({-299,0,151},{2,1900,7},Orange);
     for(int Y=-900;Y<=900;Y+=150)
         Block({-298,double(Y),257},{4,6,510},Steel);
@@ -150,11 +160,11 @@ void ARangeShooter::BuildRoom()
     for(int Y=-900;Y<=900;Y+=75) Block({1904.,double(Y),250},{10,69,500},Steel);
     for(int Y:{-700,-260,260,700}) Block({950.,double(Y),.6},{1900,5,1},White);
     // Additional scenery only. The coordinator discovers all surfaces from collision.
-    if(Bay==8 || Bay==7) for(FVector Panel:{FVector(238,-556,0),FVector(805,724,0)})
+    if(RoomBay==8 || RoomBay==7) for(FVector Panel:{FVector(238,-556,0),FVector(805,724,0)})
     {
         const FRotator Facing=Panel.Rotation();
         auto Part=[&](FVector Offset,FVector Size,FLinearColor Tint,bool Solid=false){
-            Block(Panel+Facing.RotateVector(Offset),Size,Tint,Solid)->SetWorldRotation(Facing);
+            Block(Panel+Facing.RotateVector(Offset),Size,Tint,Solid,Facing);
         };
         Part({0,0,95},{29,108,190},Dark,true);
         Part({-15,0,92},{2,97,170},Steel);
@@ -162,7 +172,7 @@ void ARangeShooter::BuildRoom()
     }
     for(FVector Pos:{FVector(60,0,300),FVector(330,-300,310),FVector(760,80,330),FVector(1230,470,340),FVector(1590,-390,320)})
     {
-        auto* L=NewObject<UPointLightComponent>(this);
+        auto* L=NewObject<UPointLightComponent>(OwnerActor);
         L->ComponentTags.Add("BayScenery");
         L->SetWorldLocation(Pos);
         L->SetIntensity(5400);
@@ -170,12 +180,12 @@ void ARangeShooter::BuildRoom()
         L->SetCastShadows(true);
         L->RegisterComponent();
     }
-    if(Bay<=5 || Bay==9)
+    if(RoomBay<=5 || RoomBay==9)
     {
-        const FVector Home=Bay==5?FVector(450.76,-216.36,0):FVector(Bay==2?720.:510.,0,0);
-        const double Span=Bay==2?810.:235.;
+        const FVector Home=RoomBay==5?FVector(450.76,-216.36,0):FVector(RoomBay==2?720.:510.,0,0);
+        const double Span=RoomBay==2?810.:235.;
         // Physical screens only. The escape planner has no knowledge of their positions.
-        if(Bay==3) for(double Side:{-1.,1.})
+        if(RoomBay==3) for(double Side:{-1.,1.})
         {
             const FVector Center(545.,Side*372.,0.);
             const FRotator Face=Center.Rotation();
@@ -185,18 +195,18 @@ void ARangeShooter::BuildRoom()
         }
         Block(Home+FVector(208,0,160),{14,Span+90,320},Dark,true);
         Block(Home+FVector(199,0,233),{3,Span+90,5},Orange);
-        Label(Home+FVector(196,0,265),FString::Printf(TEXT("0%d    /    %s"),Bay,BayName(Bay)),22);
+        Label(Home+FVector(196,0,265),FString::Printf(TEXT("0%d    /    %s"),RoomBay,BayName(RoomBay)),22);
         for(int N=-int(Span/100);N<=int(Span/100);++N)
         {
             Block(Home+FVector(199,N*50.,116),{2,1,216},Steel);
             Block(Home+FVector(0,N*50.,1.1),{165,1,1},Steel);
         }
         Block(Home+FVector(0,0,.6),{175,Span,.6},Dark);
-        for(int Sign:{-1,1}) Block(Home+FVector(0,Sign*(Bay==2?330.:96.),1.3),{175,4,.6},Orange);
+        for(int Sign:{-1,1}) Block(Home+FVector(0,Sign*(RoomBay==2?330.:96.),1.3),{175,4,.6},Orange);
         Block(Home+FVector(-87,0,1.3),{4,Span,.6},Orange);
         return;
     }
-    for(int I=0;I<(Bay==8?3:1);++I)
+    for(int I=0;I<(RoomBay==8?3:1);++I)
     {
         const double X=500.*(I+1)/(I==1?1.:1.109234),Y=(I-1)*X*.48;
         Block({X+100,Y+(I-1)*42,141},{12,218,282},Dark,true);
@@ -211,8 +221,7 @@ void ARangeShooter::BuildRoom()
         const FVector Center=Radial*(I==0?267.:I==1?757.:1257.);
         const double Height=I==0?65.:I==1?52.:47.;
         auto Barrier=[&](FVector Offset,FVector Size,FLinearColor Tint,bool Solid=false){
-            UStaticMeshComponent* Box=Block(Center+Radial.Rotation().RotateVector(Offset),Size,Tint,Solid);
-            Box->SetWorldRotation(Radial.Rotation());
+            Block(Center+Radial.Rotation().RotateVector(Offset),Size,Tint,Solid,Radial.Rotation());
         };
         Barrier({0,0,Height*.5},{22,92,Height},Dark,true);
         Barrier({-12,0,Height*.5},{2,84,Height-9},Steel);
