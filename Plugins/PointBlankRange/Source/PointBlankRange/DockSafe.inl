@@ -18,7 +18,8 @@ bool AtIntercom(const ADock04State& State,const ACoopOperator& Op)
 }
 bool AtPanel(const ADock04State& State,const ACoopOperator& Op)
 {
-    if (State.bSecurityOff || (State.IsNightShift() && State.SecurityLevel>=2)) return false;
+    // The panel controls local sensors. A transmitted alarm stays active.
+    if (State.bSecurityOff) return false;
     for (const auto& Site:Sites(State))
         if (InReach(Op,{EJob::Power,Site.SwitchPoint,{}})) return true;
     return false;
@@ -45,7 +46,9 @@ void Build(FDockBuilder& Map)
         Map.Box(P,{22,85,118},Iron,0,false);
         Map.Box(P+FVector(-12,0,15),{4,74,44},Teal,0,false);
         Map.Box(P+FVector(-16,0,-19),{12,46,16},Amber,0,false);
-        Map.Sign(P+FVector(-15,0,17),180,TEXT("CUT"),16,Chalk);
+        if (Map.Owner->IsNightShift())
+            Map.Owner->SecurityDisplay=Map.Sign(P+FVector(-16,0,17),180,TEXT("ONLINE"),13,Chalk);
+        else Map.Sign(P+FVector(-15,0,17),180,TEXT("CUT"),16,Chalk);
         Map.Sign(P+FVector(0,0,89),180,TEXT("SECURITY"),27,Chalk);
         const auto B=BoxLocation(*Map.Owner,Site.Box);
         if (Map.Owner->IsNightShift())
@@ -99,6 +102,7 @@ bool Interact(ADock04State& State,ADock04Controller& PC,ACoopOperator& Op,bool D
     if (!Drill && AtPanel(State,Op))
     {
         State.bSecurityOff=true;
+        OffBooks::Update(State);
         if (!State.IsNightShift())
         {
             State.SecurityLevel=0;
@@ -260,6 +264,7 @@ void ADock04State::SendDrillGuard(int Slot)
 void ADock04State::TickHeist(float Dt)
 {
     TickSecurity(Dt);
+    OffBooks::Update(*this);
     CameraPoll-=Dt;
     if (CameraPoll>0) return;
     CameraPoll=.1f;
@@ -279,6 +284,8 @@ void ADock04State::TickHeist(float Dt)
         ForceNetUpdate();
         UE_LOG(LogTemp,Display,TEXT("Drill finished box=%d now=%.2f"),Box,GetServerWorldTimeSeconds());
     }
+    if (IsNightShift() && SecurityLevel==3 && (OpenSafes&NightShift::Unlocked) && !bExitOrdered &&
+        !bLeaving && !LoadedCount() && DockSecurity::Enabled(*this)) CoverDispatch();
     for (TActorIterator<ADock04Controller> It(GetWorld());It;++It)
     {
         auto* Op=Cast<ACoopOperator>(It->GetPawn());

@@ -362,16 +362,24 @@ void ADock04Controller::ServerPack_Implementation(uint8 Item,bool Drop,uint8 Pla
             ClientPackNotice(TEXT("Unsearched or no longer available."));
             return;
         }
+        OffBooks::Update(*RaidState);
         if (!PlaceCargo(*RaidState,*PlayerOp,Kind,Place))
         {
             ClientPackNotice(TEXT("No fit. Rearrange or rotate with R."));
             return;
         }
+        const bool Disarmed=F.Type==OffBooks::Live;
+        if (Disarmed)
+        {
+            F.Type=OffBooks::Clean;
+            RaidState->DyeAt=0;
+        }
         F.Holder=PlayerOp;
         F.Drop=FVector::ZeroVector;
         RaidState->ApplyProgress();
         RaidState->ForceNetUpdate();
-        ClientPackNotice(TEXT("Packed. Unload at the van."));
+        ClientPackNotice(Disarmed?TEXT("Dye pack removed. Unload at the van."):
+            F.Type==OffBooks::Stained?TEXT("Ink-stained. Salvage value only."):TEXT("Packed. Unload at the van."));
         return;
     }
     if (Kind!=EJob::Cash) return;

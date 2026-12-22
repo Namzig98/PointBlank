@@ -14,7 +14,10 @@ constexpr FFindSpec Catalog[]={
     {TEXT("Cut sapphire"),TEXT("Gem"),1600},
     {TEXT("Black market chip"),TEXT("Chip"),1400},
     {TEXT("Bonded gold"),TEXT("Gold"),4500,3,3},
-    {TEXT("Rifle case"),TEXT("Rifle"),2400,4,1}
+    {TEXT("Rifle case"),TEXT("Rifle"),2400,4,1},
+    {TEXT("Manager's cut"),TEXT("Mgr cut"),4200,2,2},
+    {TEXT("Off-books cash"),TEXT("Cash"),4200,2,2},
+    {TEXT("Ink-stained bills"),TEXT("Stained"),250,2,2}
 };
 // Random bins use 2x2 quadrants. Only safes have room for the two oversized finds.
 constexpr uint8 StandardFindTypes=10;
@@ -24,6 +27,26 @@ bool UsesSafeLayout(const ADock04State& State,int I)
 }
 constexpr int FirstFind=32, PerBox=4, FindCount=NightShift::SafeBox*PerBox;
 static_assert(FirstFind+FindCount<=256);
+namespace OffBooks
+{
+constexpr int Office=4, Index=Office*PerBox;
+constexpr uint8 Live=13, Clean=14, Stained=15;
+static_assert(UE_ARRAY_COUNT(Catalog)==Stained);
+// Keep a stable ID and footprint while a client is inspecting or dragging it.
+// Only a successful server pickup disarms the pack permanently.
+void Update(ADock04State& State)
+{
+    if (!State.IsNightShift() || !State.Finds.IsValidIndex(Index) || State.Finds[Index].Type!=Live) return;
+    auto& Cut=State.Finds[Index];
+    // Expiry wins even when the switch RPC arrives before this frame's tick.
+    if (State.DyeAt>0 && State.GetServerWorldTimeSeconds()>=State.DyeAt) Cut.Type=Stained;
+    else if (State.bSecurityOff) Cut.Type=Clean;
+    else return;
+    State.DyeAt=0;
+    State.ForceNetUpdate();
+    UE_LOG(LogTemp,Display,TEXT("NS04 manager cut type=%d"),int(Cut.Type));
+}
+}
 bool IsFind(EJob Kind) { return uint8(Kind)>=FirstFind && uint8(Kind)<FirstFind+FindCount; }
 int StowedValue(const ADock04State& State)
 {
@@ -93,6 +116,7 @@ void BuildLockboxes(FDockBuilder& Map,ADock04State& State)
                 const int K=SafeLayout?0:FMath::RandRange(0,Choices.Num()-1);
                 auto& Find=State.Finds[I*PerBox+J];
                 Find.Type=SafeLayout?SafeTypes[J]:Choices[K];
+                if (State.IsNightShift() && I==OffBooks::Office && J==0) Find.Type=OffBooks::Live;
                 Find.BoxId=I;
                 Find.BoxCell=SafeLayout?SafeCells[J]:(J%2)*2+(J/2)*8;
                 if (!SafeLayout) Choices.RemoveAtSwap(K);

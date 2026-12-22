@@ -87,7 +87,7 @@ struct FDockBuilder
         ++Boxes;
     }
 
-    void Sign(FVector Center, double FacingYaw, const TCHAR* Text, float HeightCm, uint32 RGB)
+    UTextRenderComponent* Sign(FVector Center, double FacingYaw, const TCHAR* Text, float HeightCm, uint32 RGB)
     {
         auto* Label = NewObject<UTextRenderComponent>(Owner);
         Label->SetWorldLocationAndRotation(Center, FRotator(0,FacingYaw,0));
@@ -98,9 +98,10 @@ struct FDockBuilder
         Label->SetText(FText::FromString(Text));
         Label->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Label->RegisterComponent();
+        return Label;
     }
 
-    void Light(FVector Position, float Lumens, float RadiusCm, uint32 RGB)
+    UPointLightComponent* Light(FVector Position, float Lumens, float RadiusCm, uint32 RGB)
     {
         auto* Lamp = NewObject<UPointLightComponent>(Owner);
         Lamp->SetMobility(EComponentMobility::Movable);
@@ -111,6 +112,7 @@ struct FDockBuilder
         Lamp->SetAttenuationRadius(RadiusCm);
         Lamp->SetCastShadows(false);
         Lamp->RegisterComponent();
+        return Lamp;
     }
 
     void FinishScene(bool Locked)
@@ -136,7 +138,6 @@ struct FDockBuilder
 
 #include "DockNightLayout.inl"
 #include "DockKillhouse.inl"
-#include "DockSecurity.inl"
 #include "DockGarageLayout.inl"
 #include "DockGarage.inl"
 #if !UE_BUILD_SHIPPING
@@ -193,6 +194,7 @@ bool BoxUnlocked(const ADock04State& State,int Index)
 }
 }
 #include "DockFinds.inl"
+#include "DockSecurity.inl"
 #include "DockSafe.inl"
 #include "DockUITuning.inl"
 #if !UE_BUILD_SHIPPING
@@ -416,6 +418,7 @@ void ADock04State::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
     DOREPLIFETIME(ADock04State,EscalateAt);
     DOREPLIFETIME(ADock04State,bSecurityOff);
     DOREPLIFETIME(ADock04State,DeliveryUntil);
+    DOREPLIFETIME(ADock04State,DyeAt);
     DOREPLIFETIME(ADock04State,OpenSafes);
     DOREPLIFETIME(ADock04State,ClosedRoutes);
     DOREPLIFETIME(ADock04State,bServiceOpen);
@@ -442,6 +445,11 @@ void ADock04State::ApplyProgress()
         if (Navigation && Closed) Navigation->Shutters.Add(Door->Bounds.GetBox().ExpandBy(40.));
     };
     for (auto& Beam:LoadingBeams) Beam->SetVisibility(!bSecurityOff);
+    if (SecurityDisplay)
+    {
+        SecurityDisplay->SetText(FText::FromString(bSecurityOff?TEXT("OFFLINE"):TEXT("ONLINE")));
+        SecurityDisplay->SetTextRenderColor(Paint(bSecurityOff?0x96FFBE:Dock04::Chalk));
+    }
     if (ServiceDoor) Block(ServiceDoor,!bServiceOpen);
     if (EscapeDoor) Block(EscapeDoor,!ClosedRoutes);
     for (int I=0;I<RouteShutters.Num();++I) Block(RouteShutters[I],ClosedRoutes&(1<<I));
@@ -548,6 +556,10 @@ void ADock04State::BeginPlay()
         }
         if (IsNightShift())
         {
+            if (GetNetMode()!=NM_DedicatedServer)
+                for (FVector P:{FVector(-2570,-200,395),FVector(1990,-620,272),FVector(2460,-252,267),
+                    FVector(420,1330,270),FVector(-2520,890,269)})
+                    WarningLights.Add(Map.Light(P,0,430,0xff3410));
             for (int I=0;I<3;++I)
             {
                 auto* Beam=Prop(*FString::Printf(TEXT("LightCurtain%d"),I),FruitCo::Beams_Dock04+FVector(0,0,40.+56*I),{3,400,3},Dock04::Red);
@@ -653,6 +665,7 @@ void ADock04State::Tick(float Dt)
     }
 #endif
     if (HasAuthority() && IsExpedition() && !Outcome) TickHeist(Dt);
+    if (IsNightShift() && !Outcome && GetNetMode()!=NM_DedicatedServer) TickShiftCues();
 #if !UE_BUILD_SHIPPING
     if (IsNightShift() && GetNetMode()==NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("NightContact")))
         NightContactCheck(*GetWorld());

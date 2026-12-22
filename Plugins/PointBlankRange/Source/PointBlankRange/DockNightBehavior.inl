@@ -1,5 +1,39 @@
 // Night Shift perception and coordination. The server owns the scene and
 // replicates existing alert, pose, motion and shot data to other players.
+namespace NightShiftWatch
+{
+// Work surfaces and sightlines at each end of the Fruit Co. patrols.
+// Only the server selects bearings. Sense() and remote players see the
+// same actor rotation, so a crew can time the crossing by watching a guard.
+struct FStation
+{
+    FVector AtA, AtB;
+    float ExtraSeconds;
+};
+static const FStation Stations[]={
+    {{-2700,850,0},FruitCo::SecurityPanel,.55f},                 // Staff entrance and security panel
+    {FruitCo::Shutter_Dock04_4_0x4_2,{-2700,-1250,0},.35f},    // Loading ramp and reefer
+    {{-1820,360,0},{480,410,0},.25f},                          // Scale desk and conveyor
+    {{1100,-320,0},{1520,-220,0},.45f},                       // Ripening bays
+    {{2160,-140,0},{2160,120,0},1.4f},                        // Cash sorting tables
+    {{160,880,0},{480,410,0},1.1f},                           // Packing and conveyor
+    {{-1560,1290,0},{-920,1900,0},.45f},                      // Counter and stair
+    {{-2200,-1340,0},{800,-1920,0},.25f},                     // Rear cross aisle
+    {{420,-20,0},{800,-1230,0},1.3f},                         // Control console and landing
+    {{-780,200,0},{800,0,0},.5f},                             // Watch the floor from the rail
+    {{1240,-440,0},FruitCo::RoofHatch_1_4x1_4,.65f},          // Condenser and hatch
+    {{-1200,1320,0},{-700,1440,0},.85f},                      // Files and office door
+    {{1940,600,0},{1700,1030,0},.55f}                         // Bonded goods and passage
+};
+
+static const FStation* Station(const ADockGuard& Guard)
+{
+    if (Guard.Post>=UE_ARRAY_COUNT(Stations) || Guard.Alerted()) return nullptr;
+    const auto* State=Guard.GetWorld()->GetGameState<ADock04State>();
+    return State && State->SecurityLevel==0 ? &Stations[Guard.Post] : nullptr;
+}
+}
+
 bool ADock04State::Obscured(FVector From,FVector To) const
 {
     if (Smoke.IsEmpty()) return false;

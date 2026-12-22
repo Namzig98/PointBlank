@@ -69,7 +69,8 @@ if (PC->bPacking && !Op->Life)
     auto LootArt=[&](EJob K,int X,int Y,int DX,int DY,bool Shadow=true)
     {
         static constexpr EArt FindArt[]={EArt::Phone,EArt::Passport,EArt::Ledger,EArt::Watch,EArt::Drive,
-            EArt::Ingot,EArt::Cash,EArt::Cigars,EArt::Sapphire,EArt::Chip,EArt::Ingot,EArt::Rifle};
+            EArt::Ingot,EArt::Cash,EArt::Cigars,EArt::Sapphire,EArt::Chip,EArt::Ingot,EArt::Rifle,
+            EArt::Cash,EArt::Cash,EArt::Cash};
         static_assert(UE_ARRAY_COUNT(FindArt)==UE_ARRAY_COUNT(Catalog));
         EArt Icon=EArt::Cash;
         if (IsFind(K))
@@ -124,6 +125,11 @@ if (PC->bPacking && !Op->Life)
         }
         LootArt(K,X,Y,DX,DY);
         Print(X+6,Y+3,LabelFor(K,DX),Required?Mint:White,DX<100?14:16);
+        if (IsFind(K) && State->Finds[uint8(K)-FirstFind].Type==OffBooks::Live)
+        {
+            const int LeftSeconds=FMath::Max(0,FMath::CeilToInt(State->DyeAt-State->GetServerWorldTimeSeconds()));
+            Print(X+6,Y+DY-19,State->DyeAt>0?FString::Printf(TEXT("INK %ds"),LeftSeconds):FString(TEXT("DYE PACK")),Gold,14);
+        }
         Print(X+DX-6,Y+DY-19,Quest?FString(TEXT("QUEST")):Money(ValueOf(K)),Quest?Mint:Gold,15,false,true);
     };
     const auto& Items=Pack.Nearby;

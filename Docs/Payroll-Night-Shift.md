@@ -12,15 +12,23 @@ The receiving support was shifted and two props shortened for door clearance. A 
 
 **Quiet** — Bring a $600 slim pick. At the last bend before the court, press E on the receiving intercom to fake a delivery. Let the staff move, crouch through Staff and use E at Security to disable the beams, safe contact and camera. At payroll, press E to start the pick and E again on green. Success spends one pick. Pack the 3 × 2 payroll and leave while the detour holds. The call is shared, lasts 180 seconds and cannot be renewed. Guards can see and hear you while responding.
 
-**Loud** — Break the red beams at Loading or fire an unsuppressed weapon in the building. A confirmed sighting, drilling or opening a wired safe also triggers the alarm. The shutters close after 12 seconds when clear. Race the ripening room shutter or circle through the packing rooms and bonded cage. Press F at payroll and defend the drill for 22 seconds. Surviving guards can respond even after a sensor cut. Return via the service corridor and Staff or use the parked reefer. Once the alarm is sent, cutting the panel cannot recall it.
+**Loud** — Break the red beams at Loading or fire an unsuppressed weapon in the building. A confirmed sighting, drilling or opening a wired safe also triggers the alarm. The shutters close after 12 seconds when clear. Race the ripening room shutter or circle through the packing rooms and bonded cage. Press F at payroll and defend the drill for 22 seconds. Surviving guards can respond even after a sensor cut. Return via the service corridor and Staff or use the parked reefer. The Security panel still accepts E during the alarm and lockdown. Its display changes from ONLINE to OFFLINE. Cutting power disables sensors and any live dye pack. It cannot cancel the response, reopen shutters or restore stained bills.
 
 **High** — Climb the side steps into the reefer at Dock 02. Cross the rear of the rack hall to the north stair and take the condenser deck. The yellow rail marks a one-way drop into the counting room. Use `Ranges/Test-NightShift.ps1 -High` to test this entrance.
 
 All approaches pay the same $18,000 before optional loot. The standalone NightShift.cmd test profile supplies one practice pick. Standard garage play requires purchase and deployment. No new persistent currency or unlocks. The room ideas below include proposals beyond the playable test.
 
+## NS-04 · Working shift
+
+The front packs taped parcels under produce and counts cash in the back. Calm guards pause facing work surfaces, entrances and the floor below. Their actual facing changes what they can see. Watch a full stop before choosing a crossing. A delivery call, suspicion or a drill can interrupt the routine.
+
+Dispatch has a clue to the manager’s upstairs lockbox. Its optional 2 × 2 bundle is worth $4,200 at default settings. Packing it removes the dye pack, even if the bundle is dropped later. Cutting security before the dye fires also disarms it. Otherwise 90 seconds after the alarm the bills stain and fall to $250. Rummaging or trying to cram it into a full bag does not stop the clock. Leave two adjacent columns free for a rotated payroll in the basic bag. Load both at the van. Only the payroll completes the job.
+
+During the alarm, lights pulse and warning horns accelerate before the shutters close. If payroll opens during lockdown, one free defender can leave a post to cover Dispatch for up to 32 seconds including travel. The order targets a fixed corridor, never a hidden player. It does not spawn anyone. Cleared defenders, occupied responders and closed routes can prevent interception.
+
 ## Route checks
 
-From PowerShell, use `./Ranges/Test-NightShift.ps1 -FullRoster` for the 13-guard solo regression or `./Ranges/Test-NightShift.ps1 -Crew -FixedCrew:$false` for four local processes at normal speed. Accelerated network playback can stall during travel. These checks isolate the drill and payout first, then deploy patrols for the quiet route. Use `-Pressure` separately for live drill response, `-Stairs` for elevated fire and `-Awareness` for doorway reactions.
+Use `./Ranges/Test-NightShift.ps1 -Panel` to check the local switch through alarm and lockdown, including a repeat press. From PowerShell, use `./Ranges/Test-NightShift.ps1 -FullRoster` for the 13-guard solo regression or `./Ranges/Test-NightShift.ps1 -Crew -FixedCrew:$false` for four local processes at normal speed. Accelerated network playback can stall during travel. These checks isolate the drill and payout first, then deploy patrols for the quiet route. Add `-Cut` to the solo or crew route test to isolate a manager pickup before the normal walk. It teleports only the test operator to the office and back before the first trip. The standard route leaves the pack armed to exercise expiry. Use `-Pressure` separately for live drill response, `-Stairs` for elevated fire and `-Awareness` for doorway reactions.
 
 ## Original proposal
 

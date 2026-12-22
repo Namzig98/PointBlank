@@ -537,6 +537,11 @@ bool ADockGuard::FollowPath(float Dt)
             if (Travel==EDockMove::Patrol)
             {
                 Hold=Temper.FRandRange(1.4f,3.1f);
+                if (bWarehouse && PageGoal.IsZero() && DrillOrderUntil<=0)
+                {
+                    if (const auto* Station=NightShiftWatch::Station(*this))
+                        Hold+=Station->ExtraSeconds;
+                }
                 Decision=0;
             }
             if (Travel==EDockMove::Shelter)
@@ -631,13 +636,27 @@ void ADockGuard::Advance(float Dt)
     if (Hold>0 || SinceImpact<.48f || Stance.Grounded || Stance.Knee) Step=0;
     const bool Transit=Step>0 && (!PageGoal.IsZero() || Stair || Duty==EDockDuty::Flank || Alert==EDockAlert::Return);
     FVector Look=Transit?Dir:Alerted()?(Focus-Here).GetSafeNormal2D():Hold>0?Watch:(Dir+Watch*.90).GetSafeNormal2D();
+    double BearingSpeed=245.;
+    if (bWarehouse && Hold>0 && Travel==EDockMove::Patrol && PageGoal.IsZero() && DrillOrderUntil<=0)
+    {
+        if (const auto* Station=NightShiftWatch::Station(*this))
+        {
+            // Finish the check by turning back toward the aisle before walking.
+            // The next alert cancels Hold and immediately restores combat turn speed.
+            const bool AtA=FVector::DistSquared2D(Here,A)<FVector::DistSquared2D(Here,B);
+            const FVector Task=AtA?Station->AtA:Station->AtB;
+            Look=((Hold>.82f?Task:(AtA?B:A))-Here).GetSafeNormal2D();
+            BearingSpeed=Hold>.82f?135.:190.;
+        }
+    }
     if (bWarehouse && !Transit && !bSaw && Alert==EDockAlert::Search && !Look.IsNearlyZero())
         Look=Look.RotateAngleAxis((Vigilance>0?11.:38.)*FMath::Sin(2.25*StateAge+Post),FVector::UpVector);
+    if (bCoverExit && Step<.01 && FVector::Dist2D(Here,DrillGoal)<65) Look=FVector::ForwardVector;
     if (!PageGoal.IsZero() && Step<.01 && FVector::Dist2D(PageGoal,Here)<45)
         Look=Post<2?FVector(-1,0,0):FVector(0,1,0);
     if (!Look.IsNearlyZero())
     {
-        const double Yaw=FMath::FixedTurn(GetActorRotation().Yaw,Look.Rotation().Yaw-180.,Dt*245.);
+        const double Yaw=FMath::FixedTurn(GetActorRotation().Yaw,Look.Rotation().Yaw-180.,Dt*BearingSpeed);
         SetActorRotation(FRotator(0,Yaw,0));
     }
     // A fresh gun report warrants a quick move to the angle. Keep the
@@ -747,14 +766,26 @@ void ADockGuard::Engage(float Dt)
     // Drop the approach order on contact so normal cover and firing take over.
     if (DrillOrderUntil>0)
     {
-        if (bSaw || GetWorld()->GetTimeSeconds()>=DrillOrderUntil || FVector::Dist2D(GetActorLocation(),DrillGoal)<65)
+        const bool Arrived=FVector::Dist2D(GetActorLocation(),DrillGoal)<65;
+        if (bSaw || GetWorld()->GetTimeSeconds()>=DrillOrderUntil || (Arrived && !bCoverExit))
         {
+            bCoverExit=false;
             DrillOrderUntil=0;
             Route.Reset();
             Decision=0;
         }
         else
         {
+            if (bCoverExit && Arrived)
+            {
+                // Watch the approach from Bonded, never an unseen player.
+                Route.Reset();
+                Goal=GetActorLocation();
+                Hold=.25f;
+                bAiming=Blind<=0 && !DroppedGun;
+                Advance(Dt);
+                return;
+            }
             bAiming=false;
             Memory=FMath::Max(Memory,2.f);
             if (!FollowPath(Dt) && Decision<=0)

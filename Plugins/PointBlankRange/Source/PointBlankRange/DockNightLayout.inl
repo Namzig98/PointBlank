@@ -14,6 +14,83 @@ const FVector Boxes[]={FruitCo::Loot_1_Reefertrailer+Lid,FruitCo::Loot_2_Lockers
     FruitCo::Loot_3_Coldstore+Lid,FruitCo::Loot_4_Dispatch+Lid,FruitCo::Loot_5_Managersoffice+Lid,
     FruitCo::Loot_6_Rooftop+Lid,FruitCo::Objective_Payroll+Lid};
 
+// Dressing rests on the exported table tops. Keep these details out of
+// collision, navigation and sight traces. Units are centimetres.
+static void DressShift(FDockBuilder& Map)
+{
+    using namespace Dock04;
+    auto Part=[&](FVector P,FVector Size,uint32 Color){ Map.Box(P,Size,Color,0,false); };
+
+    // The same taped parcels on the line and in the counting room.
+    auto Parcel=[&](FVector Base)
+    {
+        Part(Base+FVector(0,0,5),{30,18,10},Chalk);
+        for (double X:{-9.,9.})
+            Part(Base+FVector(X,0,5),{4,18.5,10.5},Band);
+    };
+    for (double Y:{345.,440.,535.,835.})
+    {
+        // Open produce carton with a false bottom.
+        Part({160,Y,97},{70,56,4},Paper);
+        for (double X:{126.,194.}) Part({X,Y,107},{2,56,16},Wood);
+        for (double Edge:{Y-27,Y+27})
+        {
+            Part({160,Edge,107},{66,2,16},Wood);
+            Part({160,Edge,109},{18,2.5,4},Band);
+        }
+        if (Y==835)
+        {
+            Parcel({144,Y,99});
+            Parcel({176,Y,99});
+        }
+        else
+        {
+            for (double X:{138.,160.,182.})
+                for (double Row:{Y-12,Y+12}) Part({X,Row,106},{19,20,14},Amber);
+        }
+    }
+    Parcel({157,922,95});
+    Parcel({2140,112,80});
+    Parcel({2176,112,80});
+    Parcel({2158,112,90});
+
+    // Sorting mat, bundled notes and the counter's intake and output trays.
+    Part({2160,-140,81},{270,84,2},Deep);
+    for (int I=0;I<5;++I)
+        for (int J=0;J<3;++J)
+        {
+            const FVector P(2050+I*20,-158+J*17,82);
+            const double Height=5+3*((I+J)%3);
+            Part(P+FVector(0,0,Height*.5),{17,10,Height},Paper);
+            Part(P+FVector(0,0,Height+.3),{17,10,.6},Teal);
+            Part(P+FVector(0,0,Height*.5+.5),{4,10.5,Height+1},Chalk);
+        }
+    Part({2210,-140,85},{44,60,6},Iron);
+    Part({2210,-148,97},{40,32,18},Tin);
+    Part({2210,-131,98},{30,3,8},Rubber);
+    Part({2210,-129,99},{16,2,4},Amber);
+    Part({2210,-120,90},{24,16,4},Paper);
+    Part({2210,-151,108},{28,14,4},Rubber);
+    Part({2210,-151,113},{21,9,6},Paper);
+    Part({2268,-138,83},{34,46,2},Chalk);
+    for (int I=0;I<5;++I) Part({2268,-152.+I*6,84.2},{26,1,.4},Tin);
+
+    // Intercom housing backs onto the neighbouring building at X=-4600.
+    Part(Intercom+FVector(10,0,24),{20,124,134},Deep);
+    Part(Intercom+FVector(-3,0,89),{6,124,4},Amber);
+    Map.Sign(Intercom+FVector(-1,0,70),180,TEXT("AFTER HOURS"),12,Chalk);
+    Map.Sign(Intercom+FVector(-1,0,49),180,TEXT("RING RECEIVING"),10,Chalk);
+    for (int I=-2;I<=2;++I) Part(Intercom+FVector(-12,0,22+I*3),{2,26,1},Tin);
+
+    // Shift board on the dispatch corridor wall. Face the crew walking to payroll.
+    Part({110,1437,155},{197,6,96},Iron);
+    Part({110,1433,155},{182,2,82},Paper);
+    Part({110,1431,180},{182,2,30},Clay);
+    Map.Sign({110,1429,180},-90,TEXT("MANAGER CUT  /  2F"),13,Chalk);
+    Map.Sign({110,1431,149},-90,TEXT("CUT SENSORS FIRST"),12,Rubber);
+    Map.Sign({110,1431,128},-90,TEXT("INK 90s AFTER ALARM"),11,Rubber);
+}
+
 void Build(FDockBuilder& Map)
 {
     using namespace Dock04;
@@ -58,7 +135,7 @@ void Build(FDockBuilder& Map)
     Map.Sign({-4020,2033,80},90,TEXT("DOCK  04    >"),40,Chalk);
     Map.Box(Intercom,{22,50,62},Iron,0,false);
     Map.Box(Intercom-FVector(12,0,0),{4,36,31},Amber,0,false);
-    Map.Sign(Intercom+FVector(-12,0,56),180,TEXT("DELIVERIES"),19,Chalk);
+    DressShift(Map);
     Map.Sign({2510,-484,199},90,TEXT("PAYROLL"),24,Chalk);
     Map.Box(FruitCo::OddDevice+FVector(0,0,16),{52,52,32},0x684BA3);
     Map.Box(FruitCo::OddDevice+FVector(0,0,34),{35,35,4},0xB79BFF,0,false);
@@ -81,6 +158,17 @@ void Build(FDockBuilder& Map)
     Sign({1940,1216,287},90,TEXT("BONDED"),22,Clay);
     Sign({-799,1184,695},-90,TEXT("OFFICES"),26,Teal);
     Sign({2010,134,475},90,TEXT("DROP"),15,Clay);
+    Sign({-712.5,1530,672},180,TEXT("MANAGER"),19,Deep);
+    Sign({212.5,1810,672},0,TEXT("MANAGER"),19,Deep);
+    Sign({-120,1187.5,697},-90,TEXT("MANAGER"),20,Deep);
+    Sign({-260,1212.5,446},90,TEXT("DYE LINK  /  SECURITY"),10,Clay);
+    // Continuous staff egress through Bonded and Lockers after both shutters fall.
+    Sign({2535,487.5,265},-90,TEXT("EXIT"),20,Teal);
+    Sign({1940,1187.5,265},-90,TEXT("EXIT"),20,Teal);
+    Sign({-687.5,1330,265},0,TEXT("EXIT"),20,Teal);
+    Sign({-1687.5,1610,265},0,TEXT("EXIT"),20,Teal);
+    Sign({-2470,1212.5,265},90,TEXT("EXIT"),20,Teal);
+    Sign({-2682.5,850,282},0,TEXT("EXIT"),20,Teal);
     auto Strip=[&](FVector P,uint32 Tint,float Power,float Reach)
     {
         Map.Box(P,{185,24,9},Iron,0,false);

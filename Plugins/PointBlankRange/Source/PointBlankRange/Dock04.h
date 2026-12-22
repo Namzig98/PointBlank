@@ -140,9 +140,16 @@ public:
     UPROPERTY(Replicated) uint8 SecurityLevel=0;
     UPROPERTY(Replicated) float EscalateAt=0;
     UPROPERTY(ReplicatedUsing=ApplyProgress) bool bSecurityOff=false;
+    UPROPERTY(Transient) TObjectPtr<class UTextRenderComponent> SecurityDisplay;
     UPROPERTY(Replicated) float DeliveryUntil=0;
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> LoadingBeams;
     void PageReceiving();
+    UPROPERTY(Replicated) float DyeAt=0;
+    void TickShiftCues();
+    UPROPERTY(Transient) TArray<TObjectPtr<class UPointLightComponent>> WarningLights;
+    float NextShiftCue=0, NextMotor=0, LastDrillEnd=0;
+    uint8 LastSignal=0, LastBarriers=0;
+    bool bHeardCall=false,bHeardCut=false,bHeardLoad=false;
     UPROPERTY(ReplicatedUsing=ApplyProgress) uint16 OpenSafes=0;
     UPROPERTY(ReplicatedUsing=ApplyProgress) uint8 ClosedRoutes=0;
     UPROPERTY(ReplicatedUsing=ApplyProgress) TArray<float> DrillEnds;
@@ -151,6 +158,8 @@ public:
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> EscapeDoor;
     void UpdateShutters();
     bool bBackupSent=false;
+    bool bExitOrdered=false;
+    void CoverDispatch();
     UPROPERTY(ReplicatedUsing=ApplyProgress) bool bServiceOpen=false;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ServiceDoor;
     void CallNightBackup();

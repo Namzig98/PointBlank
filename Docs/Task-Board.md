@@ -12,6 +12,14 @@ Integration owns the [player and mission boundaries](Technical-Standards.md#play
 
 Systems owns the [personal loadout](Garage.md#personal-loadout) and server transaction rules. Level design owns replacement geometry and the [station anchors](Garage.md#replacement-garage-handoff). Both current layouts stay playable while the maps are in development.
 
+## NS-04 · Working shift
+
+Base `7903f2f`. NS04-A Gameplay owns guard work stops, NS04-B Level Design owns Fruit Co. dressing and exits, NS04-C QA reviewed optional cargo and expiry, Integration owns security, audio, tests and the combined pass. [Playtest notes](Payroll-Night-Shift.md#ns-04--working-shift).
+
+Watch an uncoached run. Does the crew notice the false bottoms or the office clue? Record whether they risk the extra bag space, when they notice the lockdown and where the first returning defender makes contact. Ask which part they would play differently. The 30-minute review stays open.
+
+**NS04 review evidence** · Win64 Development editor, RTX 4080, 30 fps test target. The automated pressure check sent two responders to payroll and observed guard 2 covering Dispatch after the safe opened (`87e4e5907aa1`). The hatch run observed the unclaimed bundle stain after the alarm (`eebaee82f6cc`). Four local processes at normal speed passed `-Crew -Cut -FixedCrew:$false` including the $22,200 payout, 13-guard quiet return with no shots and the bank restart (`0a6dfe8b6b95`). Accelerated networking lost a guest during travel in an earlier attempt. The pickup fixture teleports to the office and the loud route isolates settlement without patrols. These tests do not measure first-run difficulty, route discovery, audio balance or human session length.
+
 ## NS-03 Fruit Co. integration
 
 [Dock 04 Fruit Co.](Payroll-Night-Shift.md) is the Night Shift playtest. Layout source and conversion live under `ArtSource/Environment/NightShift`. Level design owns layout revisions. Integration owns gameplay markers, traversal, collision and regression routes. Earlier greybox room names and timings below are historical.

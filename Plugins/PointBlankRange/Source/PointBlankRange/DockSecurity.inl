@@ -141,6 +141,8 @@ void ADock04State::RaiseSecurity(FVector Point,bool Loud)
     // or a second report during that window starts a fixed alarm countdown.
     SecurityLevel=(Loud || (SecurityLevel==1 && Now<EscalateAt))?2:1;
     EscalateAt=Now+(SecurityLevel==1?6.f:DockDev::For(*this).Alarm);
+    if (SecurityLevel==2 && IsNightShift() && !bSecurityOff &&
+        Finds.IsValidIndex(OffBooks::Index) && Finds[OffBooks::Index].Type==OffBooks::Live) DyeAt=Now+90.f;
     if (SecurityLevel==2)
         for (TActorIterator<ADockGuard> It(GetWorld());It;++It)
         {
@@ -206,4 +208,33 @@ void ADock04State::TickSecurity(float Dt)
     if (IsNightShift()) { CallNightBackup(); return; }
     bBackupSent=DockSecurity::CallTrainingBackup(*GetWorld(),SecurityPoint);
     SecurityPoll=1.f;
+}
+
+// A single radio order when the safe opens under lockdown. Surviving staff
+// have to reach the corridor on foot. Clearing it first can buy a clean exit.
+void ADock04State::CoverDispatch()
+{
+    bExitOrdered=true;
+    const FVector PostPoint(-350,1290,2);
+    TArray<ADockGuard*> Available;
+    for (TActorIterator<ADockGuard> It(GetWorld());It;++It)
+    {
+        if (It->Post>=13 || It->bDown || It->Dead || It->bSaw || It->Duty!=EDockDuty::Defend ||
+            It->Alert==EDockAlert::Combat || It->UsingGantry() || It->DrillOrderUntil>0 ||
+            It->DroppedGun || It->Stance.Grounded || It->Stance.Knee || It->bAnsweredDrill) continue;
+        Available.Add(*It);
+    }
+    Available.Sort([PostPoint](const ADockGuard& L,const ADockGuard& R)
+    {
+        return FVector::DistSquared(L.GetActorLocation(),PostPoint)<FVector::DistSquared(R.GetActorLocation(),PostPoint);
+    });
+    for (auto* G:Available)
+    {
+        if (!G->Navigate(EDockMove::Patrol,PostPoint)) continue;
+        G->DrillGoal=PostPoint;
+        G->DrillOrderUntil=GetWorld()->GetTimeSeconds()+32.f;
+        G->bCoverExit=true;
+        UE_LOG(LogTemp,Display,TEXT("NS04 dispatch cover post=%d"),G->Post);
+        return;
+    }
 }

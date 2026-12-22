@@ -97,6 +97,8 @@ void ADock04State::CheckNightShift()
     for (auto* Member:Crew)
         if (!Member->GetPawn() || !Member->AccountSlot.StartsWith(TEXT("PB_Dock04_Test_"))) return;
     auto* Op=CastChecked<ACoopOperator>(Host->GetPawn());
+    const bool CheckCut=FParse::Param(FCommandLine::Get(),TEXT("NightCut"));
+    const int Bonus=CheckCut?4200:0;
     static int Trip=0;
     static int Step=0;
     static int Way=0;
@@ -115,7 +117,7 @@ void ADock04State::CheckNightShift()
                 if (Failures)
                     ensureAlways(Bank && Bank->Receipts.Num()==2 && !Member->Balance && Member->Stock==1 && Member->Kit==1);
                 else
-                    ensureAlways(Bank && Bank->Receipts.Num()==2 && Member->Balance==36000/Count-(Member==Host?600:0) && !(Member->Kit&HQ::PickKit));
+                    ensureAlways(Bank && Bank->Receipts.Num()==2 && Member->Balance==(36000+Bonus)/Count-(Member==Host?600:0) && !(Member->Kit&HQ::PickKit));
             }
             UE_LOG(LogTemp,Display,TEXT("NS01 bank verified players=%d cash=%lld"),Count,Host->Balance);
             return;
@@ -190,16 +192,29 @@ void ADock04State::CheckNightShift()
                 const FVector Home=Op->GetActorLocation();
                 ensureAlways(Op->TeleportTo({-1870,950,96},FRotator::ZeroRotator));
                 Host->ServerUse();
-                ensureAlways(bSecurityOff && !SecurityLevel);
+                ensureAlways(bSecurityOff && !SecurityLevel && Finds[OffBooks::Index].Type==OffBooks::Clean);
                 ensureAlways(Op->TeleportTo({2470,-240,96},FRotator::ZeroRotator));
                 Host->ServerDrill();
                 ensureAlways(SecurityLevel==2 && DrillEnds[0]>Now+21);
+                Until=DrillEnds[0]+29;
                 ensureAlways(Op->TeleportTo(Home,FRotator::ZeroRotator));
                 ReviewIndex=0;
             }
             else if (!ReviewIndex && OpenSafes)
             {
                 ensureAlways(SecurityLevel==3 && ClosedRoutes==3 && bBackupSent && bServiceOpen && DrillPushes[0]==2);
+                ensureAlways(!DyeAt && Finds[OffBooks::Index].Type==OffBooks::Clean);
+                ensureAlways(bExitOrdered);
+                bool Posted=false;
+                for (TActorIterator<ADockGuard> G(GetWorld());G;++G)
+                    if (G->bCoverExit && G->bAiming && FVector::Dist(G->GetActorLocation(),G->DrillGoal)<65 &&
+                        -G->GetActorForwardVector().X>.90)
+                    {
+                        Posted=true;
+                        UE_LOG(LogTemp,Display,TEXT("NS04 exit covered post=%d at %s"),G->Post,*G->GetActorLocation().ToString());
+                    }
+                if (!Posted && Now<Until) return;
+                if (!ensureAlways(Posted)) return;
                 UE_LOG(LogTemp,Display,TEXT("NS02 pressure verified cameras cut, drill, lockdown, two responders and dispatch"));
                 ReviewIndex=1;
             }
@@ -548,6 +563,41 @@ void ADock04State::CheckNightShift()
             CaptureAt=Now+.12;
         }
     };
+    if (FParse::Param(FCommandLine::Get(),TEXT("NightPanel")))
+    {
+        if (Now<1 || !RaidId.IsValid() || Now<Until || Step==90) return;
+        if (Step==1)
+        {
+            Host->ServerUse();
+            ensureAlways(!bSecurityOff && !Safes::AtPanel(*this,*Op));
+            ensureAlways(Op->TeleportTo({-1880,960,96},FRotator::ZeroRotator));
+            ensureAlways(Safes::AtPanel(*this,*Op));
+            RaiseSecurity(Op->GetActorLocation(),true);
+            ensureAlways(SecurityLevel==2 && DyeAt>Now && Safes::AtPanel(*this,*Op));
+            Shot(TEXT("PanelAlarm"),0,-6);
+            Until=EscalateAt+.35;
+            Step=2;
+        }
+        else if (Step==2)
+        {
+            ensureAlways(SecurityLevel==3 && ClosedRoutes==3 && Safes::AtPanel(*this,*Op));
+            ensureAlways(!bSecurityOff && LoadingBeams[0]->IsVisible());
+            Host->ServerUse();
+            ensureAlways(bSecurityOff && !LoadingBeams[0]->IsVisible() && !Safes::AtPanel(*this,*Op));
+            ensureAlways(!DyeAt && Finds[OffBooks::Index].Type==OffBooks::Clean);
+            Host->ServerUse();
+            Shot(TEXT("PanelOffline"),0,-6);
+            Until=Now+.8;
+            Step=3;
+        }
+        else
+        {
+            ensureAlways(bSecurityOff && SecurityLevel==3 && ClosedRoutes==3 && !LoadingBeams[0]->IsVisible());
+            UE_LOG(LogTemp,Display,TEXT("NS04 panel verified alarm, lockdown, sensor cut, dye and repeat use"));
+            Step=90;
+        }
+        return;
+    }
     if (Outcome && Step!=7)
     {
         UE_LOG(LogTemp,Error,TEXT("NS01 unexpected outcome=%d trip=%d step=%d way=%d"),Outcome,Trip,Step,Way);
@@ -556,6 +606,29 @@ void ADock04State::CheckNightShift()
     if (Step==1)
     {
         if (Now<1.0) return;
+        if (!Trip && CheckCut)
+        {
+            // Isolate the optional pickup before walking the normal alarm route.
+            constexpr uint8 Item=FirstFind+OffBooks::Index;
+            auto& Cut=Finds[OffBooks::Index];
+            if (!Way)
+            {
+                ensureAlways(Cut.Type==OffBooks::Live);
+                ensureAlways(Op->TeleportTo({-40,1620,496},FRotator(0,90,0)));
+                Shot(TEXT("Manager"),90,-23);
+                Host->ServerRummage(Item);
+                Way=1;
+                Until=Now+1.75;
+                return;
+            }
+            if (Now<Until) return;
+            Host->ServerPack(Item,false,11);
+            ensureAlways(!Cut.Holder && Cut.Type==OffBooks::Live);
+            Host->ServerPack(Item,false);
+            ensureAlways(Cut.Holder==Op && Cut.Type==OffBooks::Clean && PackLoad(*this,*Op)==4);
+            ensureAlways(Op->TeleportTo(Dock04::NightSpawn(0),FRotator(0,180,0)));
+            UE_LOG(LogTemp,Display,TEXT("NS04 manager pickup verified"));
+        }
         for (int I=0;I<4;++I)
             ensureAlways(GetWorld()->LineTraceTestByChannel(Dock04::NightSpawn(I)+FVector(0,0,60),NightShift::Payroll,ECC_Visibility));
         ensureAlways(!Shipment->IsVisible() && !ClosedRoutes);
@@ -659,6 +732,14 @@ void ADock04State::CheckNightShift()
         }
         else if (Way==0) Shot(TEXT("StaffExit"),96);
         else if (Trip && Way==30) Op->UnCrouch();
+        // The hatch run can reach the van about 1.5s before the pack fires.
+        // Observe both sides of that deadline instead of assuming travel time.
+        if (!Trip && !CheckCut && Step==6 && Way==Path.Num()-1 && DyeAt>Now)
+        {
+            ensureAlways(Finds[OffBooks::Index].Type==OffBooks::Live);
+            Until=DyeAt+.12;
+            return;
+        }
         if (++Way<Path.Num()) return;
         Way=0;
         UE_LOG(LogTemp,Display,TEXT("NS01 walked trip=%d step=%d time=%.2f"),Trip,Step,Now);
@@ -678,7 +759,10 @@ void ADock04State::CheckNightShift()
             }
             else UE_LOG(LogTemp,Display,TEXT("NS02 loud verified lockdown drill"));
             Host->ServerUse();
-            ensureAlways(CargoValue()==18000 && !Carrier);
+            const auto& Cut=Finds[OffBooks::Index];
+            ensureAlways(Cut.Type==((Trip || CheckCut)?OffBooks::Clean:OffBooks::Stained));
+            ensureAlways(!DyeAt && CargoValue()==18000+(Trip?0:Bonus) && !Carrier);
+            UE_LOG(LogTemp,Display,TEXT("NS04 manager return type=%d stowed=%d"),Cut.Type,Cut.Stowed);
             Host->ServerDepart();
             ensureAlways(bLeaving);
             Step=7;
@@ -751,7 +835,7 @@ void ADock04State::CheckNightShift()
         {
             const int64 Old=Member->Balance;
             Member->SettleRaid(*this);
-            ensureAlways(Member->Payout==18000/Count && Member->Balance==Old && !Member->bBankError);
+            ensureAlways(Member->Payout==(18000+(Trip?0:Bonus))/Count && Member->Balance==Old && !Member->bBankError);
         }
         UE_LOG(LogTemp,Display,TEXT("NS01 paid trip=%d crew=%d total=%d"),Trip,Count,CargoValue());
         ++Trip;

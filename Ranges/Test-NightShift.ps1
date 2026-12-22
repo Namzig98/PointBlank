@@ -1,4 +1,5 @@
-param([switch]$Crew,[switch]$High,[switch]$Failures,[switch]$Contact,[switch]$Stairs,[switch]$Roster,[switch]$Awareness,[switch]$Pressure,[switch]$FullRoster,[switch]$FixedCrew=$true,[ValidateRange(1,4)][int]$Players=1,[int]$Port=18130)
+param([switch]$Panel,[switch]$Cut,[switch]$Crew,[switch]$High,[switch]$Failures,[switch]$Contact,[switch]$Stairs,[switch]$Roster,[switch]$Awareness,[switch]$Pressure,[switch]$FullRoster,[switch]$FixedCrew=$true,[ValidateRange(1,4)][int]$Players=1,[int]$Port=18130)
+if ($Panel -and ($Crew -or $Players -ne 1 -or $Stairs -or $Contact -or $Roster -or $Awareness -or $Failures -or $Pressure -or $FullRoster -or $Cut -or $High)) { throw "Run -Panel separately" }
 if ($Failures -and ($FullRoster -or $Contact -or $Stairs -or $Pressure -or $Awareness -or $Roster)) { throw "Run -Failures separately" }
 if ($FullRoster -and ($Crew -or $Players -ne 1 -or $Stairs -or $Awareness -or $Pressure -or $Contact -or $Roster)) { throw "Run -FullRoster separately" }
 if ($Pressure -and ($Crew -or $Players -ne 1 -or $Roster -or $Awareness)) { throw "Run -Pressure separately" }
@@ -21,6 +22,8 @@ $base="/Engine/Maps/Entry?game=/Script/PointBlankRange.Dock04Mode?Garage"
 
 function Start-NightParticipant([int]$slot,[string]$url) {
     $flags="-game -unattended -nosound -NoLiveCoding -NoRayTracing -DisablePlugins=AndroidFileServer -ModelContextProtocolPort=$($Port+10+$slot) -NoSteam -forcelogflush -Dock04Check -NightCheck -SecurityCheck -Dock04Guards -DockProfile=${tag}_$slot -log=${tag}_${pass}_$slot.log -nullrhi -port=$Port -ExecCmds=`"t.MaxFPS 30`""
+    if ($Panel) { $flags+=" -NightPanel" }
+    if ($Cut) { $flags+=' -NightCut' }
     if ($High) { $flags+=" -NightHigh" }
     if ($Failures) { $flags+=" -NightFailures" }
     if ($Stairs) { $flags+=" -NightStairs -NightCrew=$Players -Dock04Guards" }
@@ -76,6 +79,11 @@ foreach ($pass in 0,1) {
             Wait-NightEvent "IpNetDriver listening on port $Port"
             foreach ($i in 1..($Players-1)) { $procs+=Start-NightParticipant $i "127.0.0.1:$Port" }
         } else { $procs+=Start-NightParticipant 0 $base }
+        if ($Panel) {
+            Wait-NightEvent "NS04 panel verified"
+            Select-String -Path $log -Pattern 'NS04 panel verified'
+            break
+        }
         if ($Stairs) {
             if ($Pressure) { Wait-NightEvent "NS02 pressure verified" }
             elseif ($Awareness) { Wait-NightEvent "NS01 awareness verified" }

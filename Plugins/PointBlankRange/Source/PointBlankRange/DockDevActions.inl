@@ -58,9 +58,9 @@ void ADock04State::DevAction(ADock04Controller& PC,int32 Action)
         {
             for (TActorIterator<ADockGuard> It(GetWorld());It;++It) It->Destroy();
             SecurityLevel=ClosedRoutes=0;
-            DeliveryUntil=EscalateAt=SecurityPoll=CameraPoll=0;
+            DyeAt=DeliveryUntil=EscalateAt=SecurityPoll=CameraPoll=0;
             SecurityPoint=FVector::ZeroVector;
-            bSecurityOff=bBackupSent=bServiceOpen=false;
+            bExitOrdered=bSecurityOff=bBackupSent=bServiceOpen=false;
             Smoke.Reset();
             ApplyProgress();
             NightShift::Deploy(*GetWorld(),1);

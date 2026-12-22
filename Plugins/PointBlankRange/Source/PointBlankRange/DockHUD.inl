@@ -238,7 +238,17 @@ void ADock04HUD::DrawHUD()
         }
         else if (Safes::AtPanel(*State,*Op))
         {
-            Banner(State->IsNightShift()?TEXT("[E]   Cut beams, cameras and safe contact"):TEXT("[E]   Cut cameras and alarm"),Mint,H*.68f);
+            const TCHAR* PanelText=!State->IsNightShift()?TEXT("[E]   Cut cameras and alarm"):
+                State->SecurityLevel<2?TEXT("[E]   Cut sensors and dye pack"):
+                State->DyeAt>Now?TEXT("[E]   Cut sensors and dye pack   /   Alarm stays active"):
+                TEXT("[E]   Cut sensors   /   Alarm stays active");
+            Banner(PanelText,Mint,H*.68f);
+            Prompt=true;
+        }
+        else if (State->IsNightShift() && State->bSecurityOff &&
+            InReach(*Op,{EJob::Power,FruitCo::SecurityPanel,{}}))
+        {
+            Banner(State->SecurityLevel>=2?TEXT("Sensors offline   /   Alarm stays active"):TEXT("Sensors offline"),Mint,H*.68f);
             Prompt=true;
         }
         else if (SafeIndex>=0 && Safes::Running(*State,SafeIndex)) Prompt=true;

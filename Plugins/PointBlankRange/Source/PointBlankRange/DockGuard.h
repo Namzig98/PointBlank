@@ -48,6 +48,7 @@ private:
     bool bSaw=false;
     // Server orders. The point guard breaks off to engage a visible attacker.
     bool bAnsweredDrill=false;
+    bool bCoverExit=false;
     FVector PageGoal=FVector::ZeroVector;
     float DrillOrderUntil=0;
     FVector DrillGoal=FVector::ZeroVector;
