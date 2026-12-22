@@ -21,6 +21,7 @@ void ADock04Controller::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
     DOREPLIFETIME(ADock04Controller,bReady);
     DOREPLIFETIME(ADock04Controller,bBankError);
     DOREPLIFETIME(ADock04Controller,Health);
+    DOREPLIFETIME_CONDITION(ADock04Controller,Exposure,COND_OwnerOnly);
     DOREPLIFETIME(ADock04Controller,PlateHitsLeft);
     DOREPLIFETIME(ADock04Controller,HealEnd);
 

@@ -102,6 +102,7 @@ void Check(ADock04State& S)
     }
     if(Stage==3)
     {
+        if (PC->GuardLine.IsEmpty() && Now<At+1.f) return;
         FScreenshotRequest::RequestScreenshot(TEXT("LabDuel.png"),true,false);
         At=Now+2;
     }
@@ -111,6 +112,8 @@ void Check(ADock04State& S)
         {
             UE_LOG(LogTemp,Display,TEXT("Combat duel reports=%d"),G->Reports);
             ensureAlways(G->Reports>0);
+            UE_LOG(LogTemp,Display,TEXT("NS11 duel line=%s"),*PC->GuardLine);
+            ensureAlways(!PC->GuardLine.IsEmpty());
         }
         KeyPress(EKeys::F3);
         KeyPress(EKeys::Insert);

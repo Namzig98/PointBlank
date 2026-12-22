@@ -8,6 +8,80 @@
 
 Integration owns the [player and mission boundaries](Technical-Standards.md#player-and-mission-boundaries). Level design owns the Night Shift layout separately. Keep the current playable layout available through review of the Blender pass.
 
+## NS-11 · Accepted for the slice
+
+Anthony playtested Night Shift with learned cover and search and accepted guard behavior for now. Animation owns a later pass on more responsive, believable guard reactions. Multiplayer verification remains open for QA.
+
+## NS-11D · Learned search comparison
+
+Integration with 09 Systems, 01 Gameplay and 12 QA. Anthony reviews whether changing angles after contact feels more believable with learned search. Launch [Guard Lab](Guard-Lab.md) with `GuardLab.cmd -Tactics -Seed 3045`, stand using C until recognized and duck again. F6 resets the scene in the opposite mode. Try F3 with multiple guards. Integration has enabled NS11D1 alongside NS11B2 for the Night Shift field trial. Anthony reviews whether breaking sight and changing lanes feels believable in the warehouse.
+
+Field trial on local 2a8c25e with pending NS-11 changes passed Win64 Development Editor and architecture checks. Night Shift awareness 004f10d8281a validated both bundled models, replayed scripted watch and recorded applied reposition and investigate choices. Guard Lab c971b8ff169c retained the F6 comparison and six controlled action probes. Multiplayer remains unverified.
+
+Win64 Development Editor and architecture passed. Two independent 6,000-episode training runs produced identical weights. On 1,024 held-out synthetic episodes the model used all six actions. Mean exposure score fell from 0.824 to 0.308 while reacquisition fell from 56.5% to 47.9% against the simulated script. This tradeoff needs play review. In 036bce90064c the scripted guard posted and the DQN investigated the same contact, without tracking the hidden move. Reviewed both captures. Six Python scores matched Unreal and separate controlled observations exercised all six actions. This does not validate co-op or establish a preferred policy.
+
+## NS-11C · Watch the last sighting from cover
+
+Gameplay and integration. Anthony reviews whether to peek again or change angles after contact. Try Guard Lab F1, break sight after an exchange and use F7 for new dispositions. The inspector distinguishes posting up from holding an angle. The choice is shared by both cover policies.
+
+Win64 Development Editor and architecture passed. Night Shift awareness 5ef778eede21 replayed high and low rolls in the same lane, verified two seconds stationary with weapon raised 112 cm from shelter, facing dot 1.00, no target or new shots, then interrupted the watch with a changed bearing. Guard Lab sight ebdbe9647145 independently selected a 3.93 s watch after contact. Duration and frequency remain subject to play review. Co-op unverified.
+
+## NS-11C · Ground fire and cumulative limb damage
+
+Gameplay and integration. Anthony reviews whether to stay exposed after dropping a guard. In F9 an armed guard with usable grip should pause a crawl for inaccurate single shots only with fresh sight and a clear muzzle. Both arms below grip threshold or accumulated limb damage end the fight.
+
+Win64 Development Editor, architecture, sight and Night Shift awareness 99298a679246 passed. Solo injury fixture 033b3971bc64 logged right and left hand ground shots with 16 and 19 degree spread, 168.4 cm of subsequent crawl, collapse on loss of both arms and death on the eighth heavy hit to one knee. Reviewed GuardGroundFire.png. These are synthetic contacts through the damage handler. Online poses and live accuracy balance remain for review.
+
+## NS-11C · Injured withdrawal
+
+Gameplay and integration. Can a surviving guard escape the lane after losing leg support? Anthony reviews F9 in [Guard Lab](Guard-Lab.md). Target one knee and then both. A disabled leg should trail during withdrawal. With both legs disabled, usable arms should pull the guard behind nearby protection.
+
+Win64 Development Editor and architecture passed. Solo hit fixture 523b3c13abd4 measured 168.2 cm on one leg and 168.1 cm by arm strokes into separate sheltered goals. Inspected GuardDrag and GuardCrawl. Paired duel 62c58ed285b2 and Night Shift awareness 043b663f56f0 passed. Online presentation, stairs and crowded paths remain unverified.
+
+## NS-11C.1–3 · Close approach and investigation
+
+Integration, 10 UI, 01 Gameplay and 09 Systems. Anthony reviews whether to approach from behind quietly or cross a guard's peripheral vision. Start in [Guard Lab](Guard-Lab.md) F9, compare walking and crouching, then try F3. Expect an audible approach to prompt a turn, a visible player to draw a response and a blocked player to stay unidentified. F6 compares cover choices only.
+
+Win64 Development Editor, architecture and diff checks passed on the local 2a8c25e integration with prior NS-11 work. Baseline d51b040ebbc4 ignored the side approach and stayed facing away from a footstep during an investigation at 1.5 m. DQN 51ab0d386a1c and scripted c798363faf7e passed those cases, silent rear, crate, rail and suppression checks. Paired duel d4282d0f8afb verified inspector input, policy parity and actual walk input. Viewed GuardApproach and GuardTurn captures. Night Shift awareness 3dcc7966b66e passed. Co-op, human acceptance and longer search behavior in a full heist remain open.
+
+## NS-11B · Night Shift field trial
+
+Integration enabled the Guard Lab NS11B2 model for guard cover and peek decisions in Night Shift. Anthony owns the solo review. Break sight at Loading and change angles. Check whether guards hold, seek cover and reappear believably without tracking through walls. Use `-GuardBaseline` for the scripted comparison.
+
+Win64 Development Editor built. Night Shift `-Contact` logged seven guards, first fire and a verified model decision at post 1. `-Awareness` passed both floors, including cover travel, rest and peek. Co-op and packaged play remain unverified.
+
+## NS-11B · Guard sight through cover
+
+Gameplay and QA. Can a crouched operator trust the cover in front of them while another guard checks the flank? Guard detection now requires an open path from the animated head to the first-person eye, with a three-centimetre margin and a reverse trace. Direct fire rechecks the path. Hearing, last-position suppression and the DQN stay separate.
+
+Win64 Development and architecture passed. Guard Lab 280669710900 verified low crate concealment, detection from a second angle without sharing visual locks and reacquisition on standing. Of 121 sampled rail positions, 61 passed the new test and 41 previously accepted views were screened. Stairs 10f78aed5f8e passed both flights. Awareness cd448987daf9 checked both turns toward gunshots with no immediate lock through the rail, followed by recognition through open gaps. Anthony reviews live cover in the warehouse. Decorative art without a collision proxy and online replication remain outside these checks.
+
+## NS-11B · Short-term memory and stealth
+
+Gameplay and integration. Decide whether to retreat before recognition or risk holding an angle. Night Shift and Guard Lab share the crouched [visibility indicator](Night-Shift-Guards.md) and limited suppression. The new 11-input model uses recent visual contact, pressure and glimpse history for cover choices, initially in the solo lab. Anthony reviews doorway crossings and switching angles after contact. QA still needs to check multiple simultaneous operators and owner-only meter delivery online.
+
+Win64 Development Editor and architecture passed. Crouch fixtures 8478f0dab241 (DQN) and f3c7329abef5 (scripted) investigated without firing on the first glimpse. In the first run sustained exposure reached confirmation after 2.27 s. After the player moved to the alley the guards fired one and two follow-up shots respectively at the original point. Checked five HUD captures. Awareness 78291b531623, paired duel and inference parity 5e1b2889d2bc and Combat Lab b857e254 passed. With 900 synthetic training episodes and 256 evaluation seeds, immediate reversals averaged 1.59 versus 1.92 for the previous network, high-risk exposure 3.65 versus 3.60. This compares two training runs and cannot isolate memory as the cause.
+
+## NS-11B · Guard Lab
+
+Gameplay, training, QA and integration on 2a8c25e plus uncommitted NS-11. Can a player read the opportunity to switch doors while a guard is in cover? Compare [Guard Lab](Guard-Lab.md) at the same seed, with identical approach and equipment. The lab remains solo. Night Shift now uses a fixed snapshot. Anthony owns blind review. QA should record which looks more human, excessive exposure, reversals and cases where a guard never checks the lane again.
+
+**Experimental results** · Win64 Development Editor, dependency checks, simulator checks and normal awareness df983a3ea4a6 passed. Offline training used 900 synthetic episodes and 256 separate evaluation seeds. After correcting the proxy's indefinite hiding, the DQN scored higher on 250 paired timelines. Immediate reversals fell from 4.63 to 1.92 per 24 steps, but high-risk exposure rose from 3.13 to 3.60 steps. These are proxy metrics only.
+
+**Unreal checks** · Fixed-step Loading, stationary operator, scripted first. Python and C++ agreed within 0.00005 on the probe. Seed 2694 (47e2e5aee397) had 6 versus 7 choices and 3 versus 4 cover arrivals. Seed 7674 (7727166c9b38) had 6 choices per mode. The scripted guard reached cover twice. The learned guard stayed exposed and killed the stationary operator at 14.5 seconds. Scene resets, comparison, seed controls and paired captures checked. Player preference, live movement and long-run generalization remain open.
+
+## NS-11 · Guard personalities and reactions
+
+Gameplay, level design, QA and integration on 2a8c25e. Read an opponent before deciding to expose yourself, hold or change doors. Compare Loading contact before and after, then check how a witness responds to a fallen colleague. Preserve NS-06 routes, fixed staffing, NS-09 gunplay and NS-10 survival. Anthony reviews the first encounter and replay. QA tracks the VS-01 baseline separately.
+
+**Playtest revision · cover and attention** — Gameplay and integration. Anthony reported that the previous build still felt unconvincing. In raid 541674b5ad, post 9 went from search to combat in 0.144 s. Post 1 chose a new shelter on a search transition. Preserve the current retreat through momentary sight changes so the player can use the pause to change doors. Compare the same Loading approach with pressure and a quiet reposition. Anthony reviews believability. [Guard guide](Night-Shift-Guards.md) · [QA baseline](Playtest-History.md). Try Loading twice. Can you read who will duck or keep shooting without seeing a personality label? Does dropping a nearby coworker make a second guard hesitate without giving away a hidden player? Captions stand in for speech. Anthony owns feel review and QA owns the uninterrupted solo and crew VS-01 sessions.
+
+Win64 Development Editor and architecture passed. Contact 8fd91316b792 had seven guards, no spawn shots and first fire at 17.11 seconds near (-3740, -150), compared with 15.18 seconds before. This is a pair of observations with different patrol draws. Lab 1890a922 showed a nearby contact subtitle. Four local processes 2c6465278985 passed stair traversal, guest fire, 13 initial guards and safe dispatch of two. Solo Garage 9124a9f0c899, Tutorial f69af18017af, two settlements and $9,000 restart 5669d8f845d0, wipe and missed departure at $0 a579d1ce6ba2 passed. After restoring the original non-warehouse flank roll and extending the fixture, rebuilt and passed awareness 55497b702425 including four dispositions, pressure, casualty recovery, panel facing and a protective response to a shout. Repeat the full session with people before judging pacing.
+
+**Scripted evidence** — Win64 Development, architecture and awareness e7e827305ea4 passed. A controlled defender completed a 70.7 cm retreat through three forced sight-state changes, selected a 0.65 s pause and planned a 1.12 m step from shelter toward a firing lane without a target lock. The fixture advanced the wait explicitly. Doorway and both upper checks passed. Human comparison and crossing targets in co-op are open. A learned decision policy is a proposal only.
+
+**NS-11 follow-up · Shots from below** — Gameplay and integration. An upstairs defender facing away should interrupt patrol, turn toward incoming rounds and confirm sight before shooting. In the scripted west and east railing checks, shots missed by 52.9 and 54.6 cm. Before (2038a9e0b631), facing dot products after one simulated second were −0.84 and −0.42 with neither player sighting confirmed. After (5bc5a083dd10), both rounded to 1.00 and confirmed sight on subsequent scans. These checks use level traces and controlled turn and sensing steps. Anthony's live review remains open.
+
 ## NS-10 · Surviving a firefight
 
 Gameplay, UI, QA and integration from be476a1. Stay in the fight or disengage for a two-second treatment? Compare repeated close passes, four protected hits, exposed hits and recovery in the same lane. No bleeding, aim penalty or free self-revive. Preserve NS-09 gunplay and NS-06 art. Anthony approved this pass on the NS-06 warehouse.

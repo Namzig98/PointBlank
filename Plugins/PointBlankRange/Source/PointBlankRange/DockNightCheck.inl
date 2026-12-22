@@ -336,7 +336,7 @@ void ADock04State::CheckNightShift()
                     It->SetActorEnableCollision(false);
                 }
             }
-            if (!ensureAlways(Team[0] && Team[1] && Team[2] && Team[4])) return;
+            if (!ensureAlways(Team[0] && Team[1] && Team[2] && Team[3] && Team[4])) return;
             auto& Victim=*Team[0];
             auto& Scout=*Team[1];
             const FVector Door(-2080,500,140);
@@ -369,6 +369,24 @@ void ADock04State::CheckNightShift()
             }
             if (ReviewIndex<0)
             {
+                TSet<FString> Types;
+                for (int I=0;I<4;++I)
+                {
+                    auto Sample=Team[I]->Temperament;
+                    Types.Add(Sample.Name());
+                    const int CalmBurst=Sample.Burst();
+                    const float CalmThreshold=Sample.ShelterThreshold();
+                    for (int J=0;J<120;++J) Sample.Tick(1.f/60,1.f);
+                    ensureAlways(Sample.Shaken() && Sample.Burst()<CalmBurst && Sample.FlankChance()==0 &&
+                        Sample.ShelterThreshold()<CalmThreshold);
+                    Sample.Tick(10.f,0.f);
+                    ensureAlways(!Sample.Shaken() && Sample.Burst()==CalmBurst);
+                }
+                ensureAlways(Types.Num()==4);
+                // This stride fixture needs a willing investigator and a second watcher.
+                // The roster above and normal contacts use the actual randomized draw.
+                for (int I=0;I<4;++I)
+                    if (Team[I]->Temperament.Protective()) { Scout.Temperament=Team[I]->Temperament; break; }
                 for (auto* Member:{Team[1],Team[2]})
                 {
                     Member->Route.Reset();
@@ -458,9 +476,163 @@ void ADock04State::CheckNightShift()
                 Witness.BodyScan=0;
                 Witness.Sense();
                 ensureAlways(Witness.KnownBodies.Contains(&Victim) && Witness.Vigilance>23 && !Witness.bSaw);
+                ensureAlways(Witness.Temperament.Shaken() && !Witness.WantsFlank());
+                const float ShakenNerve=Witness.Temperament.Nerve;
                 Witness.Vigilance=0;
                 Witness.InspectFallen();
-                ensureAlways(Witness.Vigilance==0);
+                ensureAlways(Witness.Vigilance==0 && Witness.Temperament.Nerve==ShakenNerve);
+                Witness.Temperament.Tick(10.f,0);
+                ensureAlways(!Witness.Temperament.Shaken() && Witness.Temperament.Nerve>ShakenNerve);
+                // Close the fixture with a dark panel and a call for help in Security.
+                // Only a facing guard should notice. Neither cue grants a target.
+                const auto PriorSecurity=SecurityLevel;
+                bSecurityOff=true;
+                Witness.Transition(EDockAlert::Patrol);
+                Witness.SetActorLocationAndRotation({-1880,960,2},FRotator::ZeroRotator);
+                Witness.CheckPanel();
+                ensureAlways(!Witness.bNoticedPanel);
+                Witness.SetActorRotation(FRotator(0,180,0));
+                Witness.CheckPanel();
+                ensureAlways(Witness.bNoticedPanel && Witness.Alert==EDockAlert::Suspicious &&
+                    !Witness.bSaw && SecurityLevel==PriorSecurity);
+                for (TActorIterator<ADockGuard> Guard(GetWorld());Guard;++Guard) Guard->Deaf=1;
+                auto& Helper=*Team[3];
+                Helper.SetActorLocation({-2110,960,2});
+                Helper.Temperament=Scout.Temperament;
+                Helper.Temperament.Tick(15,0);
+                Helper.Vigilance=0;
+                Helper.ContactAge=100;
+                Witness.AskForHelp();
+                ensureAlways(Helper.Vigilance==0);
+                Helper.Deaf=0;
+                Witness.AskForHelp();
+                ensureAlways(Helper.Vigilance>23 && !Helper.bSaw && Helper.Alert==EDockAlert::Investigate);
+                UE_LOG(LogTemp,Display,TEXT("NS11 four personalities, witnessed loss, recovery, panel and help verified"));
+                // Fire past a guard's back through the open upper railing. Use the
+                // actual level collision, hearing, turn rate and recognition checks.
+                for (int Side=0;Side<2;++Side)
+                {
+                    const FVector Ledge=Side?FVector(525,1075,402):FVector(-750,1080,402);
+                    const FVector Below(Side?310.:-490.,515,96);
+                    ensureAlways(Op->TeleportTo(Below,FRotator::ZeroRotator));
+                    const FVector From=Op->GetPawnViewLocation();
+                    const FVector HeadAt=Ledge+FVector(0,0,154);
+                    const FVector Towards=(From-HeadAt).GetSafeNormal2D();
+                    auto& Upper=*Team[3];
+                    Upper.Transition(EDockAlert::Patrol);
+                    Upper.SetActorLocationAndRotation(Ledge,Towards.Rotation());
+                    Upper.Goal=Ledge;
+                    Upper.ContactAge=Upper.LastVisual=100;
+                    Upper.Memory=Upper.Hide=0;
+                    Upper.bSaw=false;
+                    Upper.Threat.Reset();
+                    Upper.Recognize(nullptr,From,false);
+                    FHitResult Pass;
+                    const FVector Past=HeadAt+FVector(Side?55.:-55.,0,45);
+                    GetWorld()->LineTraceSingleByChannel(Pass,From,From+(Past-From)*1.5,ECC_Visibility,
+                        FCollisionQueryParams(NAME_None,false,Op));
+                    const double Miss=FVector::Distance(HeadAt,FMath::ClosestPointOnSegment(HeadAt,From,Pass.bBlockingHit?Pass.ImpactPoint:Pass.TraceEnd));
+                    Upper.Hear(Pass,1,false);
+                    const FVector Heard=Upper.Focus;
+                    Upper.React(FDockStimulus::Shot({-2000,100,145},1,false));
+                    ensureAlways(Miss<100 && Upper.IncomingLook>0 && Heard.Equals(Upper.Focus));
+                    ensureAlways(!Upper.bSaw && !Upper.Threat.IsValid() && Upper.Reports==0);
+                    for (int Frame=0;Frame<30;++Frame) Upper.Advance(1.f/30);
+                    const double Facing=(-Upper.GetActorForwardVector()).Dot(Towards);
+                    for (int Sample=0;Sample<12;++Sample) Upper.Sense();
+                    UE_LOG(LogTemp,Display,TEXT("NS11 rear floor=%d miss=%.1f bearing=%s facing=%.2f acquired=%d"),Side,Miss,*Heard.ToString(),Facing,Upper.bSaw);
+                    // The 515 cm approach can put the camera directly behind
+                    // the rail even though a round cleared it. Turning is mandatory.
+                    ensureAlways(Facing>.94);
+                    if (!Upper.bSaw)
+                    {
+                        ensureAlways(!Upper.SeesEyes(Upper.SightOrigin(),*Op) && !Upper.Threat.IsValid() && Upper.Reports==0);
+                        // Align the camera with the centre of the physical gap
+                        // between the horizontal bars at z=453 and z=506.
+                        const FVector Eye=Upper.SightOrigin();
+                        const FVector Gap(Side?490.:-690.,1000,479);
+                        const FVector ClearSpot=Eye+(Gap-Eye)*((Eye.Z-Op->EyePosition().Z)/(Eye.Z-Gap.Z));
+                        ensureAlways(Op->TeleportTo({ClearSpot.X,ClearSpot.Y,96},FRotator::ZeroRotator));
+                        UE_LOG(LogTemp,Display,TEXT("NS11 rail gap eye=%s camera=%s open=%d"),
+                            *Eye.ToString(),*Op->EyePosition().ToString(),Upper.SeesEyes(Eye,*Op));
+                        for (int Sample=0;Sample<12;++Sample) Upper.Sense();
+                    }
+                    ensureAlways(Upper.bSaw && Upper.Threat.Get()==Op);
+                    UE_LOG(LogTemp,Display,TEXT("NS11 clear rail contact side=%d sight=%d"),Side,Upper.bSaw);
+                }
+                // Replay the lane from the Loading fight. Losing and regaining
+                // sight must not cancel a committed move to the same cover.
+                auto& Defender=*Team[3];
+                const FVector StartCover(-1775,-1075,2);
+                Defender.SetActorLocation(StartCover);
+                Defender.A=Defender.B=StartCover;
+                Defender.Focus=FVector(-2049,599,112);
+                Defender.Transition(EDockAlert::Combat);
+                Defender.bSaw=false;
+                Defender.Threat.Reset();
+                Defender.Hold=Defender.Hide=0;
+                Defender.LastVisual=.85f;
+                if (!ensureAlways(Defender.TakeCover())) return;
+                const FVector Shelter=Defender.Route.Last();
+                Defender.Transition(EDockAlert::Search);
+                Defender.Transition(EDockAlert::Combat);
+                Defender.Transition(EDockAlert::Search);
+                ensureAlways(Defender.SeekingCover() && Defender.Route.Last().Equals(Shelter));
+                for (int Frame=0;Frame<150 && Defender.FollowPath(1.f/30);++Frame)
+                    Defender.Advance(1.f/30);
+                ensureAlways(Defender.bAtCover && Defender.CoverWait>.35f &&
+                    Defender.GetActorLocation().Equals(Shelter,5.) && Defender.ResumeFromCover() && Defender.Route.IsEmpty());
+                const float Rest=Defender.CoverWait;
+                Defender.CoverWait=Defender.Hide=0;
+                Defender.ShotPressure=0;
+                Defender.Temperament.Tick(15,0);
+                ensureAlways(Defender.ResumeFromCover() && Defender.Travel==EDockMove::Fire &&
+                    Defender.Route.Num()==1 && FVector::Dist2D(Shelter,Defender.Goal)<=250 && !Defender.Threat.IsValid());
+                UE_LOG(LogTemp,Display,TEXT("NS11 cover verified travel=%.1f rest=%.2f peek=%.1f"),
+                    FVector::Dist2D(StartCover,Shelter),Rest,FVector::Dist2D(Shelter,Defender.Goal));
+                // Same remembered contact, opposite decisions. Freeze new sensory
+                // samples while replaying the route, then inject a fresh bearing.
+                Defender.Transition(EDockAlert::Combat);
+                Defender.Transition(EDockAlert::Search);
+                Defender.SetActorLocation(StartCover);
+                Defender.LastOpponent=Op;
+                Defender.LastVisualPoint=Defender.Focus;
+                Defender.LastVisual=1.f;
+                Defender.Memory=15.f;
+                Defender.SinceImpact=1.f;
+                Defender.IncomingLook=Defender.Blind=Defender.Hide=0;
+                Defender.Scan=20.f;
+                // Exercise both controlled scripted rolls before testing the raid model.
+                const bool LearnedSearch=Defender.bRaidSearch;
+                Defender.bRaidSearch=false;
+                Defender.ChooseSearchPost(.99f);
+                ensureAlways(Defender.PostSeconds==0 && !Defender.SeekingCover());
+                Defender.ChooseSearchPost(0.f);
+                if (!ensureAlways(Defender.SeekingCover() && Defender.PostSeconds>0)) return;
+                const int32 BeforePost=Defender.Reports;
+                const float Duration=Defender.PostSeconds;
+                for (int Frame=0;Frame<240 && Defender.PostSeconds>=Duration;++Frame)
+                    Defender.Engage(1.f/30);
+                const FVector AtEdge=Defender.GetActorLocation();
+                for (int Frame=0;Frame<60;++Frame) Defender.Engage(1.f/30);
+                const double Alignment=(-Defender.GetActorForwardVector()).Dot((Defender.LastVisualPoint-AtEdge).GetSafeNormal2D());
+                ensureAlways(Defender.PostSeconds>0 && Defender.bAiming && Alignment>.98 &&
+                    Defender.Route.IsEmpty() && Defender.GetActorLocation().Equals(AtEdge,1.) &&
+                    FVector::Dist2D(AtEdge,Shelter)<250 && Defender.Reports==BeforePost &&
+                    !Defender.Threat.IsValid() && Defender.Focus.Equals(Defender.LastVisualPoint,1.));
+                Defender.Focus=AtEdge+FVector(600,0,110);
+                ensureAlways(!Defender.WatchSearchPost(.03f) && Defender.PostSeconds==0);
+                UE_LOG(LogTemp,Display,TEXT("NS11C angle verified hold=2 facing=%.2f edge=%.1f interrupted=1"),
+                    Alignment,FVector::Dist2D(AtEdge,Shelter));
+                Defender.bRaidSearch=LearnedSearch;
+                if (!FParse::Param(FCommandLine::Get(),TEXT("GuardBaseline")))
+                {
+                    ensureAlways(LearnedSearch);
+                    Defender.Focus=Defender.LastVisualPoint;
+                    Defender.LastVisual=1.f;
+                    Defender.ChooseSearchPost(.99f);
+                    ensureAlways(Defender.bReconsiderSearch);
+                }
                 UE_LOG(LogTemp,Display,TEXT("NS01 awareness verified walk sprint casualty doorway delayed-entry"));
             }
             ++ReviewIndex;

@@ -1,5 +1,6 @@
 #include "Dock04.h"
 #include "CombatLab.h"
+#include "GuardLab.h"
 #include "DockDevTuning.h"
 #include "Engine/Engine.h"
 #include "Camera/CameraActor.h"
@@ -718,6 +719,30 @@ void ADock04State::ImpactCue_Implementation(FVector_NetQuantize10 Point,FVector_
 void ADock04State::Tick(float Dt)
 {
     AGameStateBase::Tick(Dt);
+    // Publish only this operator's strongest current sighting. Never send
+    // detector identities, headings or remembered positions to the HUD.
+    if (HasAuthority() && IsNightShift())
+    {
+        for (auto P=GetWorld()->GetPlayerControllerIterator();P;++P)
+        {
+            auto* PC=Cast<ADock04Controller>(P->Get());
+            auto* Pawn=PC?Cast<ACoopOperator>(PC->GetPawn()):nullptr;
+            if (!PC) continue;
+            uint8 Seen=0, Hidden=0;
+            if (Pawn && Pawn->bIsCrouched && !Pawn->Life && !Outcome && !bDevFreeze)
+                for (TActorIterator<ADockGuard> G(GetWorld());G;++G)
+                {
+                    if (G->bDown || G->Blind>0 || !G->IsActorTickEnabled()) continue;
+                    const auto* Sight=G->Sightings.Find(Pawn);
+                    if (Sight && Sight->InView)
+                        Seen=FMath::Max(Seen,uint8(FMath::Clamp(FMath::RoundToInt(100*Sight->Progress),1,Sight->Progress>=1?100:99)));
+                    else if (G->Suppressing() && G->LastOpponent.Get()==Pawn) Hidden=102;
+                    else if (!Hidden && ((G->Checking.Get()==Pawn && G->CheckUntil>0) ||
+                        (G->LastOpponent.Get()==Pawn && G->LastVisual<5.f && G->Alerted()))) Hidden=101;
+                }
+            PC->Exposure=Seen?Seen:Hidden;
+        }
+    }
     // Remote owners and the local lab use the same authoritative treatment clock.
     if (HasAuthority() && IsExpedition())
         for (auto It=GetWorld()->GetPlayerControllerIterator();It;++It)
@@ -730,6 +755,18 @@ void ADock04State::Tick(float Dt)
         if (FParse::Param(FCommandLine::Get(),TEXT("CombatLab")))
         {
             CombatLab::Tick(*this);
+            if (GuardLab::Active(GetWorld()) && FParse::Param(FCommandLine::Get(),TEXT("GuardSightCheck")))
+            {
+#include "GuardSightCheck.inl"
+            }
+            if (GuardLab::Active(GetWorld()) && FParse::Param(FCommandLine::Get(),TEXT("GuardLegCheck")))
+            {
+#include "GuardLegCheck.inl"
+            }
+            if (GuardLab::Active(GetWorld()) && FParse::Param(FCommandLine::Get(),TEXT("GuardTacticsCheck")))
+            {
+#include "GuardTacticsCheck.inl"
+            }
             Impacts.Tick(Dt);
             if (CombatLab::CheckMode()) CombatLab::Check(*this);
             return;

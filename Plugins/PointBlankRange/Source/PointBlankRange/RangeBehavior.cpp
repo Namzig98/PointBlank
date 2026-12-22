@@ -143,7 +143,9 @@ FString ARangeDummy::Respond(const FHitResult& Hit,int32 Id,bool Armor,bool Forc
     const FVector Velocity=Running?MeshFrame.InverseTransformVectorNoScale(Travel):FVector(LateralSpeed,RunSpeed,0);
     const bool Loaded=Leg && PlantedSide==(Left?1:-1);
     const float Remaining=Left?Function.LeftLeg:Function.RightLeg;
-    const bool Trip=Running && Leg && (Remaining<.5f || (Loaded && Remaining<Function.StepBelow && Travel.Size2D()>180.));
+    // Guards catch a nonlethal leg hit on the knee. A range trip hands
+    // off permanently to Chaos and cannot transition into an injured gait.
+    const bool Trip=!bExternalOrders && Running && Leg && (Remaining<.5f || (Loaded && Remaining<Function.StepBelow && Travel.Size2D()>180.));
     const double Side=(Arm || Leg)?(Left?1.:-1.):(Local.X>=0?1.:-1.);
     if(Motion.Time<0) Motion.Sway=FImpactSway();
     if(bExternalOrders && SinceImpact>.34f && !Motion.Drop) Motion.Sway.CatchStep=FVector::ZeroVector;

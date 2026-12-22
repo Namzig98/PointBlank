@@ -2,6 +2,8 @@ using UnrealBuildTool;
 public class PointBlankRange : ModuleRules {
  public PointBlankRange(ReadOnlyTargetRules target):base(target){
  PublicIncludePaths.Add(System.IO.Path.GetFullPath(System.IO.Path.Combine(ModuleDirectory,"../../../GroundedCombat/Source/GroundedCombat")));
+ RuntimeDependencies.Add("$(PluginDir)/Resources/Dock04/GuardNS11D1.txt", StagedFileType.UFS);
+ RuntimeDependencies.Add("$(PluginDir)/Resources/Dock04/GuardNS11B2.txt", StagedFileType.UFS);
  RuntimeDependencies.Add("$(PluginDir)/Resources/Dock04/*.png", StagedFileType.UFS);
  PrivateDependencyModuleNames.Add("AIModule");
  PrivateDependencyModuleNames.Add("AudioMixer");

@@ -3,9 +3,17 @@
 #include "PointBlankRange.h"
 #include "DockNavigation.h"
 #include "DockStimulus.h"
+#include "DockTemperament.h"
 #include "DockGuard.generated.h"
 
 class ACoopOperator;
+struct FGuardRecall
+{
+    FVector Point;
+    FString Label;
+    float Time;
+    float Confidence;
+};
 
 UENUM()
 enum class EDockAlert : uint8 { Patrol, Suspicious, Investigate, Combat, Search, Return };
@@ -38,6 +46,11 @@ public:
     UPROPERTY() TArray<TObjectPtr<UAnimSequence>> NightCycles;
     int32 CoverMoves=0;
     FVector A,B;
+    friend class ADock04HUD;
+    uint8 VisibleParts=0;
+    FString SenseReason, SoundReason;
+    TArray<FGuardRecall> Recall;
+    void RememberCue(FVector Point,const TCHAR* Label,float Confidence);
 private:
     UPROPERTY(Replicated) FVector_NetQuantize Focus;
     UPROPERTY(Replicated) FVector_NetQuantize10 Pace;
@@ -49,6 +62,22 @@ private:
     // Server-only pressure decays between passes, including during cooldown.
     float ShotPressure=0, RetreatDelay=0;
     void UnderFire(float Amount);
+    bool SeekingCover() const;
+    bool TakeCover();
+    virtual bool ChooseCover() override;
+    bool WithdrawInjured(float Dt);
+    bool bDragging=false, bShelteredGoal=false;
+    float GroundWindow=0, GroundRest=0, LimbTrauma=0;
+    bool bCheckImpact=false;
+    UPROPERTY(Replicated) int32 InjuryHand=-1;
+    int32 RetreatAttempts=0;
+    FVector InjuryBearing=FVector::ZeroVector;
+    UPROPERTY(Replicated) FVector_NetQuantize100 InjuryPose;
+    UPROPERTY(Replicated) FVector_NetQuantize100 InjuryStroke;
+    bool ResumeFromCover();
+    float CoverWait=0;
+    bool bAtCover=false;
+    float NextContactLine=0;
     int32 Salvo=0;
     bool bSaw=false;
     // Server orders. The point guard breaks off to engage a visible attacker.
@@ -65,12 +94,33 @@ private:
     FVector AimPoint=FVector::ZeroVector;
     TWeakObjectPtr<ACoopOperator> LastOpponent,LastShotTarget;
     uint8 Checks=0;
+    struct FSighting
+    {
+        float Progress=0, Missing=0;
+        bool InView=false;
+    };
+    TMap<TWeakObjectPtr<ACoopOperator>,FSighting> Sightings;
+    float Observe(ACoopOperator* Candidate,FVector Point,bool Partial);
     bool Recognize(ACoopOperator* Candidate,FVector Point,bool Partial);
-    float Vigilance=0;
+    TWeakObjectPtr<ACoopOperator> Checking;
+    float CheckUntil=0;
+    int FollowShots=0;
+    bool Suppressing() const;
+    float Vigilance=0, IncomingLook=0;
     float BodyScan=0;
     TSet<TWeakObjectPtr<ADockGuard>> KnownBodies;
     void InspectFallen();
     void CheckAngle();
+    void ChooseSearchPost(float Roll);
+    bool WatchSearchPost(float Dt);
+    float PostSeconds=0;
+    bool bRaidSearch=false;
+    bool ApplySearchPolicy(int Scripted,bool Stale);
+    bool bReconsiderSearch=false;
+    float SearchRetreatRest=0;
+    FVector PostPoint=FVector::ZeroVector;
+    FVector LastStride=FVector::ZeroVector;
+    void RevisitEvidence();
     bool Crowded(const ACoopOperator* Victim) const;
     void Sense();
     void Transition(EDockAlert Next);
@@ -82,7 +132,23 @@ private:
     bool FollowPath(float Dt);
     bool WantsFlank() const;
     FRandomStream Temper;
-    float Boldness=0;
+#if !UE_BUILD_SHIPPING
+    FRandomStream TrialSpread;
+#endif
+    bool bRaidPolicy=false;
+    double WitnessedAt=-100;
+    float RecentSight=0, RecentPressure=0, RecentGlimpse=0;
+    bool ChooseCoverAction(bool Covered,bool Original);
+    bool MuzzleBlocked() const;
+    FGuardTemperament Temperament;
+    int32 StationVisits=0;
+    bool bNoticedPanel=false;
+    void CheckPanel();
+    float CallDelay=-1, CallRest=0;
+    FVector ReportedPoint=FVector::ZeroVector;
+    void CallOut(const TCHAR* Line);
+    void BreakNerve();
+    void AskForHelp();
     int32 Plans=0;
     EDockMove Travel=EDockMove::Patrol;
     FVector Destination=FVector::ZeroVector, Obstacle=FVector::ZeroVector;
@@ -104,5 +170,7 @@ private:
     UFUNCTION(NetMulticast,Unreliable)
     void ShowImpact(FVector_NetQuantizeNormal LocalRay,FVector_NetQuantize LocalPoint,
         FName Bone,uint8 Zone,float Side,float Strength);
+    FVector SightOrigin() const;
+    bool SeesEyes(FVector From,const ACoopOperator& Player) const;
     bool Clear(FVector Origin,FVector End,const AActor* Ignore=nullptr) const;
 };

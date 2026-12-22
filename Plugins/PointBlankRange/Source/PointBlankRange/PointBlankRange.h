@@ -157,7 +157,7 @@ public:
     void AdvanceGround(float Delta);
 
     FVector CrawlGoal=FVector::ZeroVector;
-    bool ChooseCover();
+    virtual bool ChooseCover();
     bool EvaluateCover(FVector Spot, bool& CanFire, FVector& Edge, float& Quality) const;
     bool RouteTo(FVector Goal,FVector& Bend) const;
     bool PathClear(FVector Start,FVector End) const;
@@ -205,7 +205,9 @@ public:
     FVector EscapeFrom=FVector::ZeroVector;
     bool DeadLeg() const
     {
-        return !Stance.Grounded && Stance.Knee && FMath::Min(Function.LeftLeg,Function.RightLeg)<=.001f
+        const float Weak=FMath::Min(Function.LeftLeg,Function.RightLeg);
+        return !Stance.Grounded && Stance.Knee &&
+            (Weak<=.001f || (bExternalOrders && (Weak<Function.RiseMinimum || (Stance.Failed && !Stance.Rising()))))
             && FMath::Max(Function.LeftLeg,Function.RightLeg)>=.32f;
     }
     void RunAway(float Dt);

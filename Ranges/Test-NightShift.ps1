@@ -57,12 +57,12 @@ if ($Contact) {
     $tag=$tag.Replace("Test_Night_","NS01_")
     $pass=0
     $log="$root/Saved/Logs/${tag}_0_0.log"
-    $flags="-game -unattended -nosound -NoLiveCoding -NoRayTracing -DisablePlugins=AndroidFileServer -ModelContextProtocolPort=$($Port+10) -NoSteam -forcelogflush -NightPreview -NightContact -DockProfile=$tag -log=${tag}_0_0.log -windowed -ResX=1280 -ResY=800 -RenderOffscreen -port=$Port -ExecCmds=`"t.MaxFPS 30`""
+    $flags="-game -unattended -nosound -NoLiveCoding -NoRayTracing -DisablePlugins=AndroidFileServer -ModelContextProtocolPort=$($Port+10) -NoSteam -forcelogflush -NightPreview -NightContact -Dock04Guards -DockProfile=$tag -log=${tag}_0_0.log -windowed -ResX=1280 -ResY=800 -RenderOffscreen -port=$Port -ExecCmds=`"t.MaxFPS 30`""
     try {
         $procs+=Start-Process $exe -WindowStyle Hidden -PassThru -ArgumentList "`"$root\PointBlank.uproject`" $base $flags"
         Wait-NightEvent "NS01 contact fire"
-        Start-Sleep -Seconds 2
-        Select-String -Path $log -Pattern 'NS01 contact'
+        Wait-NightEvent "NS11B raid choice"
+        Select-String -Path $log -Pattern 'NS01 contact|NS11B raid'
     } finally {
         foreach ($proc in $procs) {
             if (!$proc.HasExited) { Stop-Process -InputObject $proc -ErrorAction SilentlyContinue }

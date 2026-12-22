@@ -62,6 +62,15 @@ void ARangeDummy::AdvanceGround(float Delta)
     B.StrokeWeight=FMath::FInterpConstantTo(B.StrokeWeight,B.Pulling?1.f:0.f,Delta,5.f);
     B.Pulling=false;
     if(Motion.Drop) return;
+    if(bExternalOrders)
+    {
+        B.Peek=FMath::FInterpConstantTo(B.Peek,B.Clear?1.f:0.f,Delta,3.f);
+        if(B.Clear || B.Peek>0)
+        {
+            B.GroundYawRate=B.PullSpeed=0;
+            return;
+        }
+    }
     const FVector Here=GetActorLocation();
     const FVector Target=HasBend?BendPoint:CrawlGoal;
     const double Remaining=FVector::Dist2D(Target,Here);
@@ -141,7 +150,7 @@ void ARangeDummy::AdvanceGround(float Delta)
     }
     const FVector Low=Here-GetActorForwardVector()*62+FVector(0,0,13);
     B.Protected=GetWorld()->LineTraceTestByChannel(Low,AimPoint,ECC_Visibility,FCollisionQueryParams(NAME_None,false,this));
-    const bool Expose=WantExposure(Delta,B.Peek);
+    const bool Expose=!bExternalOrders && WantExposure(Delta,B.Peek);
     B.Peek=FMath::FInterpConstantTo(B.Peek,Expose?1.f:0.f,Delta,2.65f);
 }
 

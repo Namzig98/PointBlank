@@ -12,10 +12,16 @@ class ADock04Controller : public APlayerController
 {
     GENERATED_BODY()
 public:
+    // Nearby speech is flavor only. No marker or speaker position goes to the HUD.
+    UFUNCTION(Client,Unreliable) void ClientGuardLine(const FString& Line);
+    FString GuardLine;
+    double GuardLineUntil=0, NextGuardLine=0;
     virtual void OnPossess(APawn* Pawn) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
     UPROPERTY(ReplicatedUsing=HealthChanged) int32 Health=100;
     UFUNCTION() void HealthChanged(int32 Previous);
+    // Owner only. 1..99 recognition, 100 confirmed, 101 checking, 102 suppressing.
+    UPROPERTY(Replicated) uint8 Exposure=0;
     UPROPERTY(Replicated) int32 PlateHitsLeft=4;
     UPROPERTY(Replicated) double HealEnd=0;
     int32 HealStartShots=0;
@@ -283,6 +289,8 @@ UCLASS()
 class ADockNightShiftState : public ADockExpeditionState
 {
     GENERATED_BODY()
+public:
+    TOptional<int32> GuardSeed; // Chosen once on the server, including later responders.
 };
 UCLASS()
 class ADockTrainingState : public ADockExpeditionState

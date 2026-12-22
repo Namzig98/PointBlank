@@ -1,5 +1,11 @@
 # Vertical slice task board
 
+## VS-01 · Scripted baseline before NS-11
+
+QA on 2a8c25e ran the solo Loading approach (7bddaadaf5cb) at a 30 FPS cap. Seven guards, two upper patrols, no spawn shots. The first shot came 15.18 seconds after the spawn sample at approximately (-4160, 143). The two Tutorial trips (c803a5cc26bd) covered drill and purchased pick, paying $1,500 then $0. Restart retained $900 and two receipts.
+
+Repeat the same path and log the time **and location** of first fire. A moving guard can change both. These disposable scripted runs do not measure first-time pacing. QA still needs [uninterrupted human sessions](Roadmap.md#session-review) solo and with a crew of four. Record where players hesitate, what prompts a change of entry or retreat, and what they would change after settlement.
+
 ## NS-06 Receiving and Security
 
 ### NS-06 integration with NS-07 through NS-09

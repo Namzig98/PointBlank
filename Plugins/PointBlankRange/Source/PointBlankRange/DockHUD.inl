@@ -404,6 +404,26 @@ void ADock04HUD::DrawHUD()
     Redline->Label(HealthX,Base+55,FString::Printf(TEXT("[I]   STASH   %d / %d"),PackLoad(*State,*Op),PackCapacity(*Op)),CombatCream,16);
     Redline->Label(HealthX+FMath::Max(200.f,Step*10),Base+53,Money(StashValue(*State,*Op)),CombatAmber,18,false,true);
     }
+    if (State->IsNightShift() && View==Op && !Packing && Op->bIsCrouched && !State->Outcome)
+    {
+        const uint8 Level=PC->Exposure;
+        const bool Visible=Level>0 && Level<=100;
+        const FLinearColor InkColor=Level==100 || Level==102 ? CombatVermilion : Level?CombatAmber:Mint;
+        const TCHAR* Status=Level==102?TEXT("SUPPRESSING"):Level==101?TEXT("SEARCHING"):
+            Level==100?TEXT("SPOTTED"):Visible?TEXT("IN VIEW"):TEXT("HIDDEN");
+        const float Y=High*.685f;
+        RWash(W*.5f,(Y+12)*Scale,220*Scale,65*Scale,FLinearColor(0,0,0,.72f));
+        Redline->Label(Wide*.5f,Y,Status,InkColor,16,true,false,true);
+        for (int I=0;I<10;++I)
+            ScreenRect(Visible && Level>I*10?InkColor:CombatCream.CopyWithNewOpacity(.28f),
+                W*.5f+(I*12-59)*Scale,(Y+23)*Scale,10*Scale,3*Scale);
+    }
+    if (View==Op && !Packing && PC->GuardLineUntil>GetWorld()->GetTimeSeconds())
+    {
+        const float Y=H*.80f;
+        RWash(W*.5f,Y+11*Scale,420*Scale,70*Scale,FLinearColor(0,0,0,.84f));
+        Redline->Label(Wide*.5f,Y/Scale,PC->GuardLine,CombatCream,20,true,false,true);
+    }
     const TCHAR* CombatWeaponName=View->bReloading?TEXT("RELOADING"):View->WeaponSlot==0?TEXT("PISTOL"):
         View->WeaponSlot==1?TEXT("5.56   /   CARBINE"):TEXT("7.62   /   RIFLE");
     Redline->Label(RightEdge,Base-7,CombatWeaponName,CombatAmber,18,false,true,false,false,55);
