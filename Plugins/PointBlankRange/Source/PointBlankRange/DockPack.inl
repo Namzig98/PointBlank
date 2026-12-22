@@ -3,7 +3,7 @@
 namespace
 {
 constexpr int Columns=4,BasePackRows=3;
-int PackRows(const ACoopOperator& Player) { return BasePackRows+((Player.Issued & 128)?1:0); }
+int PackRows(const ACoopOperator& Player) { return BasePackRows+((Player.GearMask() & 128)?1:0); }
 int PackCapacity(const ACoopOperator& Player) { return Columns*PackRows(Player); }
 // Keep the quest tiles and cell pitch fixed. Use the space above the
 // divider and carried value for the extra row.

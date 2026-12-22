@@ -42,6 +42,9 @@ public:
     UFUNCTION() void ReceiveFrame();
 };
 
+class ACoopOperator;
+enum class EOperatorAccess : uint8 { Active, WalkOnly, Inactive };
+
 UCLASS()
 class ACoopRangeState : public AGameStateBase
 {
@@ -53,6 +56,11 @@ public:
     UPROPERTY(Replicated) int32 Hits = 0;
     ACoopRangeState();
     virtual void Tick(float Dt) override;
+    // Gameplay permissions are evaluated on both peers. UI capture is local only.
+    virtual EOperatorAccess OperatorAccess(const ACoopOperator&) const { return EOperatorAccess::Active; }
+    virtual bool CapturesOperatorInput(const APlayerController&) const { return false; }
+    virtual bool PlayReport(const AActor&,uint8,int32,bool) { return false; }
+    virtual bool AllowsBenchmark() const { return true; }
     virtual double ShotDistance() const { return RangeWeapons::TraceLength; }
     virtual bool Strike(const FHitResult& Hit, int32 Shooter, uint8 Slot = 0);
     void Report() const;
@@ -126,8 +134,15 @@ public:
     UPROPERTY(Replicated) int32 ConfirmedHits = 0;
     float HitTime = 0;
     void IssueGear(int32 Gear);
-    UPROPERTY(Replicated) int32 Reserve[3]={};
-    UPROPERTY(Replicated) int32 Issued=0;
+    FVector EyePosition() const;
+    int32 GearMask() const { return Issued; }
+    int32 ReserveRounds() const { return Reserve[WeaponSlot]; }
+    void SupplyEmptyReserve(int32 Rounds);
+#if !UE_BUILD_SHIPPING
+    void DebugRestock(int32 Gear);
+    void DebugGrantWeapon(uint8 Slot);
+    void DebugFireOnce() { if (HasAuthority()) { ServerTrigger(true); ServerTrigger(false); } }
+#endif
     void SelectWeapon(uint8 Slot) { ServerEquip(Slot); }
     int32 LoadedRounds(uint8 Slot) const { return Slot<UE_ARRAY_COUNT(Magazines)?Magazines[Slot]:0; }
     int32 Ammo() const { return Magazines[WeaponSlot]; }
@@ -146,7 +161,8 @@ private:
     bool bTriggerHeld = false;
     bool bLocalHeld = false;
     int32 PredictedShot = 0;
-    friend class ADock04State;
+    UPROPERTY(Replicated) int32 Reserve[3]={};
+    UPROPERTY(Replicated) int32 Issued=0;
     void SetTrigger(bool Held);
     UFUNCTION(Server, Reliable) void ServerTrigger(bool Held);
     UPROPERTY() TObjectPtr<class UChildActorComponent> Presentation;
@@ -156,7 +172,6 @@ private:
     float Low = 0;
     float PeakSpeed = 0;
     float Lane = 0;
-    FVector EyePosition() const;
     UPROPERTY() TObjectPtr<class UAudioComponent> ShotAudio;
     int32 SeenHits = 0;
     bool bViewReload = false;

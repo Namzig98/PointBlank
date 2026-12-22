@@ -18,6 +18,12 @@ class UDockBank : public USaveGame
 {
     GENERATED_BODY()
 public:
+    static UDockBank* OpenLocal(FString& Slot);
+    static UDockBank* OpenOrCreate(const FString& Slot);
+    static UDockBank* LoadExisting(const FString& Slot);
+    bool SaveTo(const FString& Slot);
+    bool EnsureSaved(const FString& Slot);
+
     UPROPERTY() bool bTrained=false;
     UPROPERTY() FGuid OperatorId;
     UPROPERTY() int32 Stock=3;

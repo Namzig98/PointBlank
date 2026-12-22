@@ -1,41 +1,6 @@
 #include "Dock04.h"
-#include "CoopMovement.h"
-#include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
-#include "TimerManager.h"
-
-bool ACoopOperator::CanOperate() const
-{
-    const auto* Dock=GetWorld()->GetGameState<ADock04State>();
-    return !Life && (!Dock || (!Dock->IsGarage() && !Dock->Outcome && (!Dock->IsExpedition() || Issued)));
-}
-
-void ACoopOperator::ApplyLife()
-{
-    auto* Move=CastChecked<UCoopMovement>(GetCharacterMovement());
-    if (Life)
-    {
-        bTriggerHeld=bLocalHeld=bAimView=bReloading=false;
-        Move->bAim=Move->bJog=false;
-        PredictedShot=0;
-        GetWorldTimerManager().ClearTimer(ReloadTimer);
-        Move->StopMovementImmediately();
-        // Finish falling after a hit on a ledge. Tick locks movement on landing.
-        if (!Move->IsFalling() || Life==2) Move->DisableMovement();
-        if (Life==2)
-        {
-            GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-            if (Rig) Rig->SetActorHiddenInGame(true);
-        }
-    }
-    else
-    {
-        Move->SetMovementMode(MOVE_Walking);
-        if (auto* PC=Cast<APlayerController>(GetController()); PC && PC->IsLocalController())
-            PC->SetViewTarget(this);
-    }
-}
 
 bool ADock04Controller::TryRevive()
 {

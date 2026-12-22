@@ -8,6 +8,14 @@ Use Unreal Engine 5.9 and the [Windows setup](../README.md). Keep GroundedCombat
 - Review one scoped change at a time. Resolve source conflicts with owners. For conflicting binary saves choose an owner to reapply the change from the agreed base. Never silently discard one version.
 - The coordinator checks expected files, task evidence and regressions before integration. Promote tested work to main and synchronize development after direct documentation updates. No force pushes.
 
+## Player and mission boundaries
+
+- Shared operator code owns movement, camera, life presentation, weapons, magazines and reload timers. Ask the active game state for access, local input capture and environmental audio. Check combat access again on the server. Never cache a mission or controller across travel.
+- Mission code owns objectives, encounters, level geometry, security and the conditions for granting supplies. Use the operator API. Keep mission types and map coordinates out of shared player code.
+- `DockMissionRules` translates session state into operator permissions, contract terms and developer preview overrides. `DockProgression.cpp` checks deployment, purchases, consumables and settlement. `DockBank` handles profile storage. Preserve existing slot names and receipts. The saved `bTrained` flag represents the Tutorial only. A second first-clear reward will need its own persisted identity.
+- For a replacement Night Shift layout, keep spawn, traversal, security and objective locations on the mission side. A layout change should require no player or bank edits.
+- Run `Ranges/Test-Architecture.ps1` for a fast source dependency check. It also runs before the slice suite. It checks known names and calls, so review new dependencies manually too.
+
 ## Mission regression
 
 Use [the slice tests](Garage.md#checks) for Garage, Tutorial and Night Shift. Run the relevant focused test during iteration and the solo and crew suites when changing travel, replication or settlement. Keep dispatch identical between tests and ordinary play. The independent range checks below cover shared combat code.

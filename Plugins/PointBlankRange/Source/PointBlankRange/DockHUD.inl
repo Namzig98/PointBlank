@@ -326,7 +326,7 @@ void ADock04HUD::DrawHUD()
         View->WeaponSlot==1?TEXT("5.56   /   CARBINE"):TEXT("7.62   /   RIFLE");
     Redline->Label(RightEdge,Base-7,CombatWeaponName,CombatAmber,18,false,true,false,false,55);
     Redline->Label(RightEdge-60,Base+17,FString::FromInt(View->Ammo()),View->Ammo()?CombatCream:Red,49,false,true,false,true);
-    Redline->Label(RightEdge,Base+43,FString::Printf(TEXT("/  %d"),View->Issued?View->Reserve[View->WeaponSlot]:View->Spec().Capacity),CombatCream,23,false,true);
+    Redline->Label(RightEdge,Base+43,FString::Printf(TEXT("/  %d"),View->GearMask()?View->ReserveRounds():View->Spec().Capacity),CombatCream,23,false,true);
     // Aim feedback uses physical pixels, independent of the four scalable corner groups.
     if (View->HitTime>0)
         for (int X : {-1,1}) for (int Y : {-1,1})

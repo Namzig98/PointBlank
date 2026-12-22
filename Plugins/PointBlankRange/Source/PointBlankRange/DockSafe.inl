@@ -141,28 +141,9 @@ bool Interact(ADock04State& State,ADock04Controller& PC,ACoopOperator& Op,bool D
         State.RaiseSecurity(Point,false);
         return true;
     }
-    // Live deployments already removed issued items from the saved stash.
-    // Training borrows the loadout, so persist only the successful opener's pick.
-    if (State.IsTraining())
-    {
-        auto* Bank=Cast<UDockBank>(UGameplayStatics::LoadGameFromSlot(PC.AccountSlot,0));
-        if (!Bank || !(Bank->Stock&Bank->Kit&HQ::PickKit))
-        {
-            PC.ClientPackNotice(TEXT("Cannot verify pick. Use the drill."));
-            return true;
-        }
-        Bank->Stock&=~HQ::PickKit;
-        Bank->Kit&=~HQ::PickKit;
-        if (!UGameplayStatics::SaveGameToSlot(Bank,PC.AccountSlot,0))
-        {
-            PC.ClientPackNotice(TEXT("Save failed. Pick retained. Try again."));
-            return true;
-        }
-    }
+    if (!PC.ConsumePick()) return true;
     // The case contact is wired separately from the mechanical lock.
     if (State.IsNightShift() && !State.bSecurityOff) State.RaiseSecurity(Point,true);
-    PC.Kit&=~HQ::PickKit;
-    PC.Stock&=~HQ::PickKit;
     State.OpenSafes|=uint16(1u<<Index);
     if (State.IsNightShift()) State.ApplyProgress();
     State.ForceNetUpdate();

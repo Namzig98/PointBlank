@@ -273,8 +273,7 @@ void ADock04State::CheckNightShift()
                 Scout.Memory=0;
                 const FVector Head=Victim.Body->GetSocketLocation(TEXT("head"));
                 Host->SetControlRotation((Head-Op->EyePosition()).Rotation());
-                Op->ServerTrigger(true);
-                Op->ServerTrigger(false);
+                Op->DebugFireOnce();
                 ensureAlways(Victim.bDown);
                 // Take cover behind the solid end of the divider. A defender
                 // checking the doorway can see the original firing position.

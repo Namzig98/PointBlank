@@ -1,5 +1,4 @@
 #include "CoopRange.h"
-#include "Dock04.h"
 #include "Components/ChildActorComponent.h"
 #include "Components/AudioComponent.h"
 #include "Sound/SoundBase.h"
@@ -257,6 +256,66 @@ void ACoopOperator::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
     if (Rig && !Rig->Inspection.Active)
         Rig->View->SetWorldLocationAndRotation(OutResult.Location, OutResult.Rotation);
 }
+
+bool ACoopOperator::CanOperate() const
+{
+    const auto* State=GetWorld()->GetGameState<ACoopRangeState>();
+    return !Life && (!State || State->OperatorAccess(*this)==EOperatorAccess::Active);
+}
+
+void ACoopOperator::ApplyLife()
+{
+    auto* Move=CastChecked<UCoopMovement>(GetCharacterMovement());
+    if (Life)
+    {
+        bTriggerHeld=bLocalHeld=bAimView=bReloading=false;
+        Move->bAim=Move->bJog=false;
+        PredictedShot=0;
+        GetWorldTimerManager().ClearTimer(ReloadTimer);
+        Move->StopMovementImmediately();
+        // Finish falling after a hit on a ledge. Tick locks movement on landing.
+        if (!Move->IsFalling() || Life==2) Move->DisableMovement();
+        if (Life==2)
+        {
+            GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            if (Rig) Rig->SetActorHiddenInGame(true);
+        }
+    }
+    else
+    {
+        Move->SetMovementMode(MOVE_Walking);
+        if (auto* PC=Cast<APlayerController>(GetController()); PC && PC->IsLocalController())
+            PC->SetViewTarget(this);
+    }
+}
+
+void ACoopOperator::SupplyEmptyReserve(int32 Rounds)
+{
+    if (!HasAuthority() || !Issued || ReserveRounds() || Rounds<=0) return;
+    Reserve[WeaponSlot]=Rounds;
+    ForceNetUpdate();
+}
+
+#if !UE_BUILD_SHIPPING
+void ACoopOperator::DebugRestock(int32 Gear)
+{
+    if (!HasAuthority()) return;
+    const uint8 PreviousSlot=WeaponSlot;
+    GetWorldTimerManager().ClearTimer(ReloadTimer);
+    bReloading=false;
+    IssueGear(Gear);
+    SelectWeapon(PreviousSlot);
+}
+
+void ACoopOperator::DebugGrantWeapon(uint8 Slot)
+{
+    if (!HasAuthority() || Slot>=UE_ARRAY_COUNT(Magazines) || (Issued&(1<<Slot))) return;
+    Issued|=1<<Slot;
+    Magazines[Slot]=RangeWeapons::Slots[Slot].Capacity;
+    Reserve[Slot]=Magazines[Slot]*5;
+    ForceNetUpdate();
+}
+#endif
 
 void ACoopOperator::IssueGear(int32 Gear)
 {
@@ -520,14 +579,14 @@ void ACoopOperator::Tick(float Dt)
     if (!PC || !PC->IsLocalController()) return;
     auto* State = GetWorld()->GetGameState<ACoopRangeState>();
     if (!State) return;
-    if (auto* DockPC=Cast<ADock04Controller>(PC); DockPC && (DockPC->HQPanel || DockPC->bPacking || DockPC->bSuppressShot))
+    if (State->CapturesOperatorInput(*PC))
     {
         auto* Movement=CastChecked<UCoopMovement>(GetCharacterMovement());
         Movement->bJog=Movement->bAim=false;
         SetTrigger(false);
         return;
     }
-    if (State->IsA<ADockGarageState>())
+    if (State->OperatorAccess(*this)==EOperatorAccess::WalkOnly)
     {
         float X,Y;
         PC->GetInputMouseDelta(X,Y);
@@ -731,7 +790,7 @@ void ACoopOperator::Tick(float Dt)
 
 void ACoopOperator::ServerBurst_Implementation(int32 Index)
 {
-    if (auto* State = GetWorld()->GetGameState<ACoopRangeState>(); State && !State->IsA<ADock04State>())
+    if (auto* State = GetWorld()->GetGameState<ACoopRangeState>(); State && State->AllowsBenchmark())
         State->Burst(this, Index);
 }
 
@@ -770,8 +829,8 @@ void ACoopOperator::PlayShot(int32 Number, uint8 Slot)
     Rig->SinceShot = 0;
     Rig->AddDischarge(Slot,Number);
     if (!bCheck)
-        if (auto* Dock=GetWorld()->GetGameState<ADock04State>())
-            if (Dock->PlayReport(*this,Slot,Number,IsLocallyControlled())) return;
+        if (auto* State=GetWorld()->GetGameState<ACoopRangeState>())
+            if (State->PlayReport(*this,Slot,Number,IsLocallyControlled())) return;
     if (!bCheck && ShotAudio->GetSound())
     {
         ShotAudio->SetPitchMultiplier(RangeWeapons::Slots[Slot].SoundPitch);

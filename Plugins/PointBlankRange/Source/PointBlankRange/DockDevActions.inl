@@ -137,24 +137,18 @@ void ADock04State::DevAction(ADock04Controller& PC,int32 Action)
     }
     if (Action==11)
     {
-        const uint8 PreviousSlot=Op->WeaponSlot;
-        GetWorld()->GetTimerManager().ClearTimer(Op->ReloadTimer);
-        Op->bReloading=false;
         PC.Health=100;
         PC.Kit|=7|HQ::PickKit;
-        Op->IssueGear(PC.Kit|8);
-        Op->SelectWeapon(PreviousSlot);
+        Op->DebugRestock(PC.Kit|8);
         Tell(TEXT("Restocked / health, weapons, ammo and pick"));
         return;
     }
     const uint8 DesiredSlot=uint8(Action-12);
     const int32 WeaponBit=1<<DesiredSlot;
-    if (!(Op->Issued&WeaponBit))
+    if (!(Op->GearMask()&WeaponBit))
     {
         PC.Kit|=WeaponBit;
-        Op->Issued|=WeaponBit;
-        Op->Magazines[DesiredSlot]=RangeWeapons::Slots[DesiredSlot].Capacity;
-        Op->Reserve[DesiredSlot]=Op->Magazines[DesiredSlot]*5;
+        Op->DebugGrantWeapon(DesiredSlot);
     }
     Op->SelectWeapon(DesiredSlot);
     Tell(DesiredSlot==0?TEXT("Pistol"):DesiredSlot==1?TEXT("5.56 carbine"):TEXT("7.62 rifle"));

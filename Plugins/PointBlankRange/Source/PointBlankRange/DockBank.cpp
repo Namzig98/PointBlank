@@ -1,14 +1,7 @@
 #include "DockBank.h"
-#include "Dock04.h"
-#include "Engine/World.h"
-#include "DockMarket.h"
-#include "EngineUtils.h"
-#include "Engine/GameInstance.h"
 #include "Kismet/GameplayStatics.h"
 
-namespace
-{
-UDockBank* ReadBank(FString& Slot)
+UDockBank* UDockBank::OpenLocal(FString& Slot)
 {
     FString Profile;
     FParse::Value(FCommandLine::Get(),TEXT("DockProfile="),Profile);
@@ -17,10 +10,26 @@ UDockBank* ReadBank(FString& Slot)
     for (TCHAR C : Profile)
         if (!FChar::IsAlnum(C) && C!='_') return nullptr;
     Slot=TEXT("PB_Dock04_")+(Profile.IsEmpty()?FString(TEXT("Local")):Profile);
-    return UGameplayStatics::DoesSaveGameExist(Slot,0)
-        ? Cast<UDockBank>(UGameplayStatics::LoadGameFromSlot(Slot,0))
-        : NewObject<UDockBank>();
-}
+    return OpenOrCreate(Slot);
 }
 
-#include "DockProgression.inl"
+UDockBank* UDockBank::OpenOrCreate(const FString& Slot)
+{
+    // Never replace an unreadable existing account with an empty stash.
+    return UGameplayStatics::DoesSaveGameExist(Slot,0) ? LoadExisting(Slot) : NewObject<UDockBank>();
+}
+
+UDockBank* UDockBank::LoadExisting(const FString& Slot)
+{
+    return Cast<UDockBank>(UGameplayStatics::LoadGameFromSlot(Slot,0));
+}
+
+bool UDockBank::SaveTo(const FString& Slot)
+{
+    return UGameplayStatics::SaveGameToSlot(this,Slot,0);
+}
+
+bool UDockBank::EnsureSaved(const FString& Slot)
+{
+    return UGameplayStatics::DoesSaveGameExist(Slot,0) || SaveTo(Slot);
+}

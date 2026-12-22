@@ -138,8 +138,7 @@ void ADock04State::CheckSlice()
                 Host->SetControlRotation((Head-Op->EyePosition()).Rotation());
                 if (!Trip && Count==1 && !Op->Shots)
                     FScreenshotRequest::RequestScreenshot(TEXT("TrainingGuard.png"),true,false);
-                Op->ServerTrigger(true);
-                Op->ServerTrigger(false);
+                Op->DebugFireOnce();
                 if (Op->Shots>5 && !It->bDown)
                 {
                     const auto Offset=(Op->GetActorLocation()-It->GetActorLocation()).GetSafeNormal2D()*180;
@@ -222,8 +221,7 @@ void ADock04State::CheckSlice()
                 if (!It->Clear(Head,Op->EyePosition(),Op)) continue;
                 Host->SetControlRotation((Head-Op->EyePosition()).Rotation());
                 if (Count==1) FScreenshotRequest::RequestScreenshot(TEXT("TrainingAttack.png"),true,false);
-                Op->ServerTrigger(true);
-                Op->ServerTrigger(false);
+                Op->DebugFireOnce();
                 break;
             }
             if (ClosedRoutes && Count==1 && DrillEnds[0]-GetServerWorldTimeSeconds()>8)

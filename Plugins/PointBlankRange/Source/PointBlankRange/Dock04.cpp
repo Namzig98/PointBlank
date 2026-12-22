@@ -678,9 +678,5 @@ void ADock04State::Tick(float Dt)
     if (!IsTraining()) return;
     TickTraining();
     for (TActorIterator<ACoopOperator> It(GetWorld());It;++It)
-        if (It->Issued && !It->Reserve[It->WeaponSlot])
-        {
-            It->Reserve[It->WeaponSlot]=30;
-            It->ForceNetUpdate();
-        }
+        It->SupplyEmptyReserve(30);
 }

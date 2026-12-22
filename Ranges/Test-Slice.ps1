@@ -1,5 +1,6 @@
 param([switch]$Crew,[switch]$Tutorial,[int]$Port=17920)
 $ErrorActionPreference='Stop'
+& "$PSScriptRoot/Test-Architecture.ps1"
 $root=Split-Path $PSScriptRoot
 $ue=$env:UE_ROOT
 if (!$ue) { $ue="$env:ProgramFiles\Epic Games\UE_5.9" }

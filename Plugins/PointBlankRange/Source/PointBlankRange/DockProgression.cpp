@@ -1,3 +1,11 @@
+#include "Dock04.h"
+#include "DockBank.h"
+#include "DockMarket.h"
+#include "DockMissionRules.h"
+#include "Engine/World.h"
+#include "Engine/GameInstance.h"
+#include "EngineUtils.h"
+
 // Trusted LAN identity. Only the host's save owns guest cash and equipment.
 void ADock04Controller::RegisterOperator()
 {
@@ -5,12 +13,12 @@ void ADock04Controller::RegisterOperator()
     SetGaragePanel(0);
     if (HasAuthority()) { ServerRegister(FGuid()); return; }
     FString Local;
-    auto* Bank=ReadBank(Local);
+    auto* Bank=UDockBank::OpenLocal(Local);
     if (!Bank) { ClientNotice(TEXT("Cannot load operator ID")); return; }
     if (!Bank->OperatorId.IsValid())
     {
         Bank->OperatorId=FGuid::NewGuid();
-        if (!UGameplayStatics::SaveGameToSlot(Bank,Local,0))
+        if (!Bank->SaveTo(Local))
         { ClientNotice(TEXT("Cannot save operator ID")); return; }
     }
     ServerRegister(Bank->OperatorId);
@@ -22,7 +30,7 @@ void ADock04Controller::ServerRegister_Implementation(FGuid Id)
     auto* Op=Cast<ACoopOperator>(GetPawn());
     if (!State || !Op || !AccountSlot.IsEmpty() || (!State->IsGarage() && !State->IsExpedition())) return;
     FString Slot;
-    auto* Bank=ReadBank(Slot);
+    auto* Bank=UDockBank::OpenLocal(Slot);
     if (!Bank) { ClientNotice(TEXT("Cannot read bank")); return; }
     if (!IsLocalController())
     {
@@ -30,14 +38,12 @@ void ADock04Controller::ServerRegister_Implementation(FGuid Id)
         Slot+=TEXT("_Guest_")+Id.ToString();
         for (TActorIterator<ADock04Controller> It(GetWorld());It;++It)
             if (It->AccountSlot==Slot) { ClientNotice(TEXT("Operator already connected")); return; }
-        Bank=UGameplayStatics::DoesSaveGameExist(Slot,0)?
-            Cast<UDockBank>(UGameplayStatics::LoadGameFromSlot(Slot,0)):NewObject<UDockBank>();
+        Bank=UDockBank::OpenOrCreate(Slot);
         if (!Bank) { ClientNotice(TEXT("Cannot read guest bank")); return; }
     }
 #if !UE_BUILD_SHIPPING
-    State->bDevSandbox=State->IsNightShift() && IsLocalController() && GetNetMode()==NM_Standalone &&
-        Slot.StartsWith(TEXT("PB_Dock04_NS01_Dev_")) && FParse::Param(FCommandLine::Get(),TEXT("NightPreview")) &&
-        FParse::Param(FCommandLine::Get(),TEXT("NightDev"));
+    const auto Preview=DockPreviewRules(*State,Slot,IsLocalController());
+    State->bDevSandbox=Preview.bDisposable;
     if (State->bDevSandbox) Bank=NewObject<UDockBank>();
 #endif
     Stock=(Bank->Stock&HQ::PersonalMask)|1;
@@ -52,29 +58,28 @@ void ADock04Controller::ServerRegister_Implementation(FGuid Id)
             ClientReturnToMainMenuWithTextReason(FText::FromString(TEXT("Join the crew in the garage")));
             return;
         }
-        if (State->IsTraining())
+        const auto Terms=DockContractTerms(*State);
+        if (Terms.LoanerGear)
         {
-            // A first-time operator has no save yet. Training skips the normal
+            // A first-time operator has no save yet. Loaner gear skips the normal
             // equipment debit, so establish the receipt journal before launch.
-            if (!UGameplayStatics::DoesSaveGameExist(Slot,0) && !UGameplayStatics::SaveGameToSlot(Bank,Slot,0))
-            { bBankError=true; ClientPackNotice(TEXT("Training save failed")); return; }
+            if (!Bank->EnsureSaved(Slot))
+            { bBankError=true; ClientPackNotice(TEXT("Deployment save failed")); return; }
             Manifest.Remove(Slot);
-            Kit=3|(Kit&HQ::PickKit);
-            Op->IssueGear(Kit|8);
+            Kit=Terms.LoanerGear|(Kit&Terms.AllowedExtras);
+            Op->IssueGear(Kit);
+            Kit&=~8;
             AccountSlot=Slot;
             ForceNetUpdate();
             return;
         }
         Bank->Stock=(Stock&~Kit&HQ::PersonalMask)|1;
         Bank->Kit=1;
-        if (!State->bDevSandbox && !UGameplayStatics::SaveGameToSlot(Bank,Slot,0))
+        if (!State->bDevSandbox && !Bank->SaveTo(Slot))
         { bBankError=true; ClientPackNotice(TEXT("Deployment save failed")); return; }
         Manifest.Remove(Slot);
 #if !UE_BUILD_SHIPPING
-        // The disposable standalone preview lets a tester choose either tool.
-        // Garage deployments still require an issued, purchased pick.
-        if (State->IsNightShift() && GetNetMode()==NM_Standalone && Slot.StartsWith(TEXT("PB_Dock04_NS01_")) &&
-            FParse::Param(FCommandLine::Get(),TEXT("NightPreview"))) Kit|=HQ::PickKit;
+        Kit|=Preview.ExtraGear;
 #endif
         Op->IssueGear(Kit);
         Kit&=~8; // Spare ammunition has been issued.
@@ -96,8 +101,7 @@ void ADock04Controller::ServerStation_Implementation(int32 Station,int32 Row)
         const int I=Station==1?Row:Row+3;
         if (!I) return;
         const int Bit=HQ::ItemBit(I);
-        auto* Bank=Cast<UDockBank>(UGameplayStatics::LoadGameFromSlot(AccountSlot,0));
-        if (!Bank && !UGameplayStatics::DoesSaveGameExist(AccountSlot,0)) Bank=NewObject<UDockBank>();
+        auto* Bank=UDockBank::OpenOrCreate(AccountSlot);
         if (!Bank) { ClientNotice(TEXT("Bank unavailable")); return; }
         const int Cost=(Stock&Bit)?0:HQ::Items[I].Price;
         if (Cost>Bank->Cash) { ClientNotice(TEXT("Insufficient funds")); return; }
@@ -105,7 +109,7 @@ void ADock04Controller::ServerStation_Implementation(int32 Station,int32 Row)
         Bank->Stock=(Stock|Bit)&HQ::PersonalMask;
         Bank->Kit=Kit^Bit;
         if (I<=2 && (Bank->Kit&Bit)) Bank->Kit&=~(6^Bit);
-        if (!UGameplayStatics::SaveGameToSlot(Bank,AccountSlot,0))
+        if (!Bank->SaveTo(AccountSlot))
         { ClientNotice(TEXT("Save failed. Purchase cancelled.")); return; }
         Stock|=Bit;
         Balance=Bank->Cash;
@@ -159,25 +163,52 @@ void ADock04Controller::ServerHeal_Implementation()
     ForceNetUpdate();
 }
 
+bool ADock04Controller::ConsumePick()
+{
+    const auto* State=GetWorld()->GetGameState<ADock04State>();
+    if (!HasAuthority() || !State || !(Kit&HQ::PickKit)) return false;
+    // Only personally owned extras on loaner runs still need a stash debit.
+    if (DockContractTerms(*State).AllowedExtras&HQ::PickKit)
+    {
+        auto* Bank=UDockBank::LoadExisting(AccountSlot);
+        if (!Bank || !(Bank->Stock&Bank->Kit&HQ::PickKit))
+        {
+            ClientPackNotice(TEXT("Cannot verify pick. Use the drill."));
+            return false;
+        }
+        Bank->Stock&=~HQ::PickKit;
+        Bank->Kit&=~HQ::PickKit;
+        if (!Bank->SaveTo(AccountSlot))
+        {
+            ClientPackNotice(TEXT("Save failed. Pick retained. Try again."));
+            return false;
+        }
+    }
+    Kit&=~HQ::PickKit;
+    Stock&=~HQ::PickKit;
+    return true;
+}
+
 void ADock04Controller::SettleRaid(ADock04State& State)
 {
     if (State.bDevSandbox) return;
     if (AccountSlot.IsEmpty() || !State.RaidId.IsValid()) return;
-    auto* Bank=Cast<UDockBank>(UGameplayStatics::LoadGameFromSlot(AccountSlot,0));
+    auto* Bank=UDockBank::LoadExisting(AccountSlot);
     if (!Bank) { bBankError=true; return; }
     if (Bank->Receipts.Contains(State.RaidId)) return;
-    if (State.IsTraining())
+    const auto Terms=DockContractTerms(State);
+    if (Terms.FirstClearAward)
     {
-        Payout=ExitResult==1 && !Bank->bTrained?ADock04State::TrainingAward:0;
+        Payout=ExitResult==1 && !Bank->bTrained?Terms.FirstClearAward:0;
         if (Payout) Bank->bTrained=true;
     }
-    else if (ExitResult==1)
+    if (!Terms.LoanerGear && ExitResult==1)
     {
         Bank->Kit=Kit&HQ::PersonalMask;
         Bank->Stock|=Bank->Kit&HQ::PersonalMask;
     }
     Bank->Cash+=Payout;
     Bank->Receipts.Add(State.RaidId);
-    bBankError=!UGameplayStatics::SaveGameToSlot(Bank,AccountSlot,0);
+    bBankError=!Bank->SaveTo(AccountSlot);
     if (!bBankError) Balance=Bank->Cash;
 }

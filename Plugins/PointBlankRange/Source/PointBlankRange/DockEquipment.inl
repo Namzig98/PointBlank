@@ -13,7 +13,7 @@ auto EquipSlot=[&](int Id,int X,int Y,int DX,int DY,const TCHAR* Tab,const TCHAR
     Box(X,Y,DX,DY,Tile);
     if (Hot || Active) Box(X,Y,DX,DY,Gold.CopyWithNewOpacity(Hot?.2f:.09f));
     Frame(X,Y,DX,DY,Hot?White:Active?Gold:Line);
-    if (Id<3 && Op->Issued && !(Op->Issued&(1<<Id)))
+    if (Id<3 && Op->GearMask() && !(Op->GearMask()&(1<<Id)))
     {
         Layer(EArt::Hatch,X,Y,DX,DY);
         Print(X+7,Y+4,TEXT("Empty"),Muted,15);

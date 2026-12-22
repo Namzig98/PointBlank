@@ -32,6 +32,7 @@ public:
     bool GarageInput(const FInputKeyEventArgs& Params);
     int HQStation() const;
     void RegisterOperator();
+    bool ConsumePick();
     void SettleRaid(class ADock04State& State);
     void CheckGarage(class ADock04State& State);
     UFUNCTION(Server,Reliable) void ServerRegister(FGuid Id);
@@ -158,10 +159,13 @@ public:
     bool IsGarage() const;
     bool IsExpedition() const;
     void RefreshCrew(AController* Leaving=nullptr);
+    virtual EOperatorAccess OperatorAccess(const ACoopOperator& Op) const override;
+    virtual bool CapturesOperatorInput(const APlayerController& Controller) const override;
+    virtual bool AllowsBenchmark() const override { return false; }
     virtual double ShotDistance() const override { return 6500.; }
     virtual bool Strike(const FHitResult& Hit,int32 Shooter,uint8 Slot) override;
     TSharedPtr<struct FDockNavigation> Navigation;
-    bool PlayReport(const AActor& Shooter,uint8 Slot,int32 Sequence,bool Local);
+    virtual bool PlayReport(const AActor& Shooter,uint8 Slot,int32 Sequence,bool Local) override;
     bool ResolveShot(const FHitResult& Hit,uint8 Slot,bool Suppressed);
     void EmitStimulus(const FDockStimulus& Event);
     bool Obscured(FVector From,FVector To) const;
