@@ -1,0 +1,19 @@
+struct Wear
+{
+    float hash(float2 p) {
+        float3 q=frac(p.xyx*float3(.1031,.1030,.0973));
+        q+=dot(q,q.yzx+33.33);
+        return frac((q.x+q.y)*q.z);
+    }
+    float noise(float2 p) {
+        float2 i=floor(p),t=frac(p);
+        t=t*t*(3.-2.*t);
+        return lerp(lerp(hash(i),hash(i+float2(1,0)),t.x),lerp(hash(i+float2(0,1)),hash(i+1),t.x),t.y);
+    }
+};
+Wear F;
+float3 a=abs(Nrm);
+float2 p=a.z>.65?PosWS.xy:float2(a.x>a.y?PosWS.y:PosWS.x,PosWS.z);
+float wear=.58*F.noise(p*.06)+.3*F.noise(p*.53)+.12*F.noise(p*1.9);
+float3 coated=lerp(Pigment*(.81+.36*wear),float3(.19,.128,.078),.64*smoothstep(.76,.89,wear));
+return lerp(coated,float3(.88,.955,1.),smoothstep(.90,.98,Pigment.b));

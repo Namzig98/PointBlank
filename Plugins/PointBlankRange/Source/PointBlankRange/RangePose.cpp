@@ -484,6 +484,7 @@ struct FRangeProxy final : FAnimInstanceProxy
     float Carry=0,FrameTime=0;
     TArray<FQuat> LastRotation;
     UAnimSequence* Armed=nullptr;
+    bool bGangmanGrip=false;
     UAnimSequence* SideStep=nullptr;
     double Clock=0;
     virtual void PreUpdate(UAnimInstance* Instance,float Delta) override
@@ -501,6 +502,9 @@ struct FRangeProxy final : FAnimInstanceProxy
             Ready=FMath::SmoothStep(0.f,1.f,Dummy->Ready);
             Fight=Dummy->bExternalOrders && !Snapshot.Drop && Dummy->Transfer<0 ? Ready : 0.;
             Armed=Dummy->PistolPose;
+            bGangmanGrip=Dummy->Body->ComponentHasTag(TEXT("Gangman")) &&
+                !Dummy->DroppedGun && Dummy->Transfer<0 && Dummy->Function.Hand<0 &&
+                Dummy->Function.ArmStrain()==0;
             Exchange=Dummy->Transfer;
             LimpL=FMath::FInterpTo(LimpL,Dummy->WeakLeft?1.:0.,double(Delta),6.);
             LimpR=FMath::FInterpTo(LimpR,Dummy->WeakRight?1.:0.,double(Delta),6.);
@@ -757,17 +761,28 @@ struct FRangeProxy final : FAnimInstanceProxy
         // the procedural one-hand solve for injury, kneeling and prone fire.
         const float Guard=Armed && Function.Hand<0 && !Snapshot.Drop && !Balance.Knee && !Balance.Grounded ?
             Ready*(1.-LimpL)*FMath::SmoothStep(Function.MinimumGrip,1.f,Function.LeftArm):0.f;
-        if(Guard>0 && Armed->GetPlayLength()>0)
+        // Keep the authored trigger and thumb pose as the arm lowers on patrol.
+        // Injury, transfer and bracing still use the one-hand solver below.
+        const bool LowGrip=bGangmanGrip && Armed && !Snapshot.Drop && !Balance.Grounded &&
+            !Balance.Knee && Armed->GetPlayLength()>0;
+        FQuat GripRotation=FQuat::Identity;
+        if(LowGrip || (Guard>0 && Armed->GetPlayLength()>0))
         {
             FCompactPose Base;
             Base.CopyBonesFrom(Out.Pose);
             FAnimationPoseData Data(Out);
             Armed->GetAnimationPose(Data,FAnimExtractContext(FMath::Fmod(Clock,double(Armed->GetPlayLength()))));
             const Index Spine=FBodyPose{Base}.Bone("spine_01");
+            const Index Hand=FBodyPose{Base}.Bone("hand_r");
+            if(LowGrip && Hand.IsValid())
+                GripRotation=FQuat(FVector::ForwardVector,FMath::DegreesToRadians(-32.*(1.-Ready)))*
+                    FBodyPose{Out.Pose}.World(Hand).GetRotation();
             for(auto I:Out.Pose.ForEachBoneIndex())
             {
                 auto Parent=I;
-                while(Parent.IsValid() && Parent!=Spine) Parent=Base.GetParentBoneIndex(Parent);
+                while(Parent.IsValid() && Parent!=Spine && !(LowGrip && Parent==Hand))
+                    Parent=Base.GetParentBoneIndex(Parent);
+                if(LowGrip && Hand.IsValid() && Parent==Hand && I!=Hand) continue;
                 FTransform Blend;
                 Blend.Blend(Base[I],Out.Pose[I],Parent.IsValid()?Guard:0.f);
                 Out.Pose[I]=Blend;
@@ -951,11 +966,19 @@ struct FRangeProxy final : FAnimInstanceProxy
         if(Guard>0)
         {
             const double Unsteady=Guard*Function.ArmStrain();
+            // Bring the smaller bare support palm against the firing hand.
+            if(LowGrip)
+            {
+                const Index Support=Rig.Bone("hand_l");
+                if(Support.IsValid())
+                    Rig.Reach(Support,Rig.At(Support)+FVector(-2.3,0.,.6),
+                        FVector(.75,-.32,-1.),Guard,false,true);
+            }
             Rig.Bend("spine_03",FVector::ForwardVector,Guard*Kick*3.5+Unsteady*(Kick*4.+FMath::Cos(Clock*3.3)*3.));
             Rig.Bend("spine_03",FVector::UpVector,Unsteady*FMath::Sin(Clock*4.1)*4.);
             Rig.Bend("neck_01",FVector::ForwardVector,-Guard*Kick*2.4);
         }
-        if(Carry>.002f && Function.Hand && !Snapshot.Drop)
+        if((LowGrip || Carry>.002f) && Function.Hand && !Snapshot.Drop)
         {
             const double Side=Function.Hand;
             const Index Wrist=Rig.Bone(Side>0?"hand_l":"hand_r");
@@ -963,8 +986,11 @@ struct FRangeProxy final : FAnimInstanceProxy
             if(Wrist.IsValid() && Shoulder.IsValid())
             {
                 const FVector Low=Rig.At(Shoulder)+FVector(-Side*6.,31.+4.*SpeedBlend,-24.+FMath::Sin(Clock*3.)*1.6);
-                Rig.Reach(Wrist,Low,FVector(.55*Side,-.4,-1),Carry*(1-Ready),false,true);
-                Rig.Bend(Side>0?"hand_l":"hand_r",FVector::ForwardVector,-33*Carry*(1-Ready));
+                Rig.Reach(Wrist,Low,FVector(.55*Side,-.4,-1),(LowGrip?1.f:Carry)*(1-Ready),false,true);
+                if(LowGrip)
+                    Rig.Orient(Wrist,FQuat::Slerp(Rig.World(Wrist).GetRotation(),GripRotation,1.-Ready));
+                else
+                    Rig.Bend(Side>0?"hand_l":"hand_r",FVector::ForwardVector,-33*Carry*(1-Ready));
             }
         }
         if(Ready>0 && Function.Hand && !Snapshot.Drop && Guard<.999f)

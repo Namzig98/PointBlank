@@ -58,7 +58,12 @@ void ARangeDummy::PlaceGun()
     const double Mix=Transfer<0?1.:FMath::SmoothStep(.64,.94,double(Transfer));
     const FVector Center=Mix>=1.?Palm(Function.Hand):FMath::Lerp(Palm(GivingHand),Palm(Function.Hand),Mix);
     const FQuat Direction=PistolAim.Quaternion();
-    const FVector Position=Center+Direction.RotateVector(FVector(1.,0.,3.));
+    // Gangman's metacarpals sit behind the grip. Mirror the palm offset
+    // through the transfer so the pistol stays between the receiving fingers.
+    const double HandSide=Mix>=1.?double(Function.Hand):FMath::Lerp(double(GivingHand),double(Function.Hand),Mix);
+    const FVector Offset=Body->ComponentHasTag(TEXT("Gangman"))?
+        FVector(0.,HandSide*2.,-1.5):FVector(1.,0.,3.);
+    const FVector Position=Center+Direction.RotateVector(Offset);
     const FQuat Rotation=Direction*FRotator(0,-90,0).Quaternion();
     Sidearm->SetWorldLocationAndRotation(Position,Rotation);
     Muzzle->SetWorldLocation(Position+PistolAim.Vector()*17.);

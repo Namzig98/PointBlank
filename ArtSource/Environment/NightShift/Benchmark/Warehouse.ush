@@ -1,0 +1,56 @@
+// All distances in world centimetres. Plane choice stays consistent across adjoining modules.
+struct Fabrication
+{
+    float hash21(float2 p)
+    {
+        float3 q=frac(p.xyx*float3(.1031,.1030,.0973));
+        q+=dot(q,q.yzx+33.33);
+        return frac((q.x+q.y)*q.z);
+    }
+    float grain(float2 p)
+    {
+        float2 i=floor(p),f=frac(p);
+        f=f*f*(3-2*f);
+        return lerp(lerp(hash21(i),hash21(i+float2(1,0)),f.x),
+                    lerp(hash21(i+float2(0,1)),hash21(i+1),f.x),f.y);
+    }
+};
+Fabrication F;
+float3 a=abs(Nrm);
+float2 p=a.z>.65?PosWS.xy:float2(a.x>a.y?PosWS.y:PosWS.x,PosWS.z);
+float2 uv=p*.019;
+float mottling=F.grain(uv)*.58+F.grain(uv*4.81)*.27+F.grain(uv*24.1)*.15-.5;
+float3 dye=Pigment.rgb;
+float wear=.25;
+if (Mode>.5 && Mode<2.5)
+{
+    // Poured slabs and staggered courses of painted block.
+    float2 grid=Mode<1.5?float2(250,250):float2(64,32);
+    float2 tile=p/grid;
+    if (Mode>1.5) tile.x+=.5*frac(floor(tile.y)*.5)*2;
+    float2 edge=(.5-abs(frac(tile)-.5))*grid;
+    float h=min(edge.x,edge.y);
+    float w=max(.3,fwidth(h)*.65);
+    float joint=1-smoothstep(.34-w,.34+w,h);
+    float lip=1-smoothstep(.6,1.35+w,h);
+    dye*=1-.49*joint+.10*lip+.12*(F.hash21(floor(tile))-.5);
+    wear=.52;
+    if (Mode>1.5)
+    {
+        dye*=lerp(.48,1.,smoothstep(0.,58.,PosWS.z+22*mottling));
+        if (PosWS.z>315 && PosWS.z<333) dye*=float3(.24,.45,.5);
+    }
+    else
+    {
+        float track=abs(abs(p.y+200)-74);
+        dye*=1-.17*(1-smoothstep(5.,14.,track))*smoothstep(-.26,.23,mottling);
+    }
+}
+else if (Mode>2.5 && Mode<3.5)
+{
+    float rib=abs(frac(p.x/33.)-.5);
+    dye*=.87+.13*smoothstep(.04,.115,rib);
+    dye*=1-.28*(1-smoothstep(.022,.052,rib));
+}
+else if (Mode>3.5) dye*=.88+.22*F.grain(p*float2(.02,.74));
+return max(.001,dye*(1+wear*mottling));

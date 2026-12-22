@@ -20,6 +20,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 #include "Sound/SoundBase.h"
+#include "Gangman.h"
 
 namespace
 {
@@ -85,6 +86,8 @@ void ADockGuard::BeginPlay()
             Jacket->SetVectorParameterValue(TEXT("LogoTint"),FLinearColor(.85f,.16f,.02f));
         }
     bWarehouse=GetWorld()->GetGameState<ADockNightShiftState>()!=nullptr;
+    if (GetWorld()->GetNetMode()!=NM_DedicatedServer)
+        Gangman::Dress(*Body);
     if (bWarehouse)
     {
         for (const TCHAR* Gait:{TEXT("Walk"),TEXT("Jog")})
@@ -1042,6 +1045,11 @@ void ADockGuard::Tick(float Dt)
             UGameplayStatics::PlaySoundAtLocation(this,Report,GetActorLocation(),.24f,.94f);
     }
     Muzzle->SetIntensity(ShotAge<.06f?3200:0);
+#if !UE_BUILD_SHIPPING
+    if (bWarehouse && Post==0 && GetNetMode()==NM_Standalone &&
+        FParse::Param(FCommandLine::Get(),TEXT("GangmanCheck")))
+        Gangman::Review(*this);
+#endif
 }
 
 bool ADock04State::Strike(const FHitResult& Hit,int32 Shooter,uint8 Slot)

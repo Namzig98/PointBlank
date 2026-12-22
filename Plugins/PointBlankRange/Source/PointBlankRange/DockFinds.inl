@@ -225,6 +225,18 @@ void BuildLockboxes(FDockBuilder& Map,ADock04State& State)
         }
         const uint32 Stripe=State.IsNightShift()?Freight::Trim[I]:Amber;
         Map.Box(P+FVector(0,0,37),{98,66,74},Deep);
+        if (ReceivingArt::Active(Map) && ReceivingArt::Piece(Map,TEXT("TransitCase"),P))
+        {
+            for (double Side:{-1.,1.})
+            {
+                Map.Box(P+FVector(0,Side*36,59),{58,3,5},Stripe,0,false);
+                Map.Box(P+FVector(Side*50,0,60),{3,66,5},Stripe,0,false);
+                Map.Sign(P+FVector(0,Side*36,42),Side*90,Freight::Room(I),8,Chalk);
+                Map.Sign(P+FVector(0,Side*36,28),Side*90,*FString::Printf(TEXT("%02d"),I+1),10,Chalk);
+            }
+            Map.Box(P+FVector(0,15,76),{51,8,2},Stripe,0,false);
+            continue;
+        }
         Map.Box(P+FVector(0,0,69),{102,70,10},Iron,0,false);
         Map.Box(P+FVector(0,0,60),{100,68,5},Stripe,0,false);
         for (double D : {-1.,1.})

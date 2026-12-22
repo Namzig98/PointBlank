@@ -42,6 +42,18 @@ Win64 editor build and Garage solo (3632677bf13b) and four-process crew (bdf8d27
 
 Systems owns the [personal loadout](Garage.md#personal-loadout) and server transaction rules. Level design owns replacement geometry and the [station anchors](Garage.md#replacement-garage-handoff). Both current layouts stay playable while the maps are in development.
 
+## NS-06 Receiving and Security art
+
+Integration combined art 33985fa with development be476a1. [Merged checks](Playtest-History.md#ns-06-integration-with-ns-07-through-ns-09) passed after one four-player retry. QA owns follow-up on the intermittent Garage disconnect during concurrent tests. Anthony owns visual acceptance.
+
+Art installed the [overhead kit](../ArtSource/Environment/NightShift/Overhead/README.md). Anthony reviews the approach to Security and the balance between the overhead lights and the entrance sign. Integration owns profiling and the packaged build. See [camera checks](Playtest-History.md#fruit-co-overhead).
+
+Art installed the [floor finish](Playtest-History.md#fruit-co-floors) in Night Shift. Anthony reviews the painted path to Security, desk tile and drain against the stock floor. Integration owns packaged and performance checks.
+
+Anthony approved the [Fruit Co wall scale](../ArtSource/Environment/NightShift/FruitCoWall/README.md). Art installed 16 full panels plus painted returns across 25 warehouse partition runs. [Camera review and renderer issue](Playtest-History.md#fruit-co-warehouse-partitions) are recorded. Anthony reviews the finishes. Integration owns the combined build and stability checks.
+
+Art owns the [modular kit](../ArtSource/Environment/NightShift/Benchmark/README.md), Gangman finish and [52 model sheets](Art/NS06/Tripo/Library.html) on codex/ns06-art, integrated locally against 1ed216d. Can the crew recognize Security from the loading lane and distinguish searchable cases from fruit stock? The pass preserves freight logic, labels, collision and travel. Anthony reviews the approach and locker captures before wider rollout. Integration owns the next combined build. See [test notes](Playtest-History.md#ns-06-receiving-and-security).
+
 ## NS-05 · Priority freight
 
 Base `3d9c9b7`. NS05-A Gameplay owns loot pools, NS05-B Systems owns payout and kit accounting, NS05-C UI owns the Redline report. Integration owns the Dispatch pass, patrol starts and checks. NS-06 environment art remains separate.
@@ -59,6 +71,8 @@ Watch an uncoached run. Does the crew notice the false bottoms or the office clu
 **NS04 review evidence** · Win64 Development editor, RTX 4080, 30 fps test target. The automated pressure check sent two responders to payroll and observed guard 2 covering Dispatch after the safe opened (`87e4e5907aa1`). The hatch run observed the unclaimed bundle stain after the alarm (`eebaee82f6cc`). Four local processes at normal speed passed `-Crew -Cut -FixedCrew:$false` including the $22,200 payout, 13-guard quiet return with no shots and the bank restart (`0a6dfe8b6b95`). Accelerated networking lost a guest during travel in an earlier attempt. The pickup fixture teleports to the office and the loud route isolates settlement without patrols. These tests do not measure first-run difficulty, route discovery, audio balance or human session length.
 
 ## NS-03 Fruit Co. integration
+
+**Character and prop art** · [Gangman](../ArtSource/Characters/Gangman/README.md) replaces the visible Dock guard. The original body drives collision and animation. Use `-StockGuards` for comparison. The Night Shift solo review recorded patrol, pistol fire, player damage and a head hit that downed post 0. The Style B pass restores angular facial planes and 4K maps with three mesh detail levels. The follow-up sharpens the eyes, hairline, collar points and cloth folds. Anthony reviews guard recognition at the Lockers doorway, facial clarity in daylight and pistol contact. See [matched captures and checks](Playtest-History.md#ns-03-gangman-clothing-and-face). Animation owns any grip revisions. This pass leaves route tuning with level design.
 
 [Dock 04 Fruit Co.](Payroll-Night-Shift.md) is the Night Shift playtest. Layout source and conversion live under `ArtSource/Environment/NightShift`. Level design owns layout revisions. Integration owns gameplay markers, traversal, collision and regression routes. Earlier greybox room names and timings below are historical.
 
