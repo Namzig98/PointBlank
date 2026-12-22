@@ -20,13 +20,27 @@ void ADock04Controller::CheckFlyby(FVector Origin,FVector End)
     ClientIncoming(FRotator::CompressAxisToByte((Pass-Ear).Rotation().Yaw),false,true,Pass);
 }
 
+float ADock04Controller::NearMissBlink(double Now) const
+{
+    // Follow-up passes start from the current shade instead of flashing clear.
+    const float Age=float(Now-LastFlyby);
+    if (Age<0 || Age>=.64f) return 0;
+    const float Close=FMath::SmoothStep(0.f,.064f,Age);
+    const float Open=1.f-FMath::SmoothStep(.085f,.42f,Age);
+    const float Tail=1.f-FMath::SmoothStep(.16f,.64f,Age);
+    return FMath::Lerp(BlinkFrom,BlinkPeak,Close)*(.75f*Open+.25f*Tail);
+}
+
 void ADock04Controller::ClientIncoming_Implementation(uint8 Bearing,bool bPlate,bool bPass,FVector_NetQuantize Point)
 {
     UWorld& World=*GetWorld();
     auto* State=World.GetGameState<ADock04State>();
     if (!IsLocalController() || !State || State->Outcome || !State->IsExpedition()) return;
+    FirePressure=FMath::Min(1.f,FirePressure+(bPass?.38f:.62f));
     if (bPass)
     {
+        BlinkFrom=NearMissBlink(World.GetTimeSeconds());
+        BlinkPeak=.69f+.28f*FirePressure;
         LastFlyby=World.GetTimeSeconds();
         FlybyYaw=FRotator::DecompressAxisFromByte(Bearing);
         DockSound::NearMiss(World,Point);
@@ -37,6 +51,8 @@ void ADock04Controller::ClientIncoming_Implementation(uint8 Bearing,bool bPlate,
         StrikeYaw=FRotator::DecompressAxisFromByte(Bearing);
         bPlateHit=bPlate;
         DockSound::Hurt(World,bPlate);
+        if (auto* Op=Cast<ACoopOperator>(GetPawn()))
+            Op->ReactToStrike(bPlate?.58f:1.f, FMath::Sin(FMath::DegreesToRadians(StrikeYaw-float(GetControlRotation().Yaw))));
     }
 }
 
@@ -44,7 +60,11 @@ void ADock04Controller::TickDistress(const ACoopOperator& Op)
 {
     UWorld& World=*GetWorld();
     const double Now=World.GetTimeSeconds();
-    if (Op.Life==2 || (!Op.Life && Health>35))
+    if (Op.Life) FirePressure=0;
+    else if (Now-FMath::Max(LastFlyby,LastStrike)>.32)
+        FirePressure=FMath::Max(0.f,FirePressure-World.GetDeltaSeconds()*.62f);
+    const bool UnderFire=FirePressure>.52f;
+    if (Op.Life==2 || (!Op.Life && Health>35 && !UnderFire))
     {
         NextPulse=0;
         LastPulse=-100;
@@ -55,6 +75,8 @@ void ADock04Controller::TickDistress(const ACoopOperator& Op)
         NextBreath=Now+(Op.Life?2.35:1.74);
         DockSound::Breath(World);
     }
+    // Incoming volleys draw a breath. Reserve the heartbeat for critical HP.
+    if (!Op.Life && Health>35) return;
     if (Now<NextPulse) return;
     LastPulse=Now;
     NextPulse=Now+(Op.Life?.93:FMath::Lerp(.55,.81,FMath::Clamp(Health/35.,0.,1.)));
@@ -71,7 +93,7 @@ bool ADock04Controller::TryRevive()
     double Best=FMath::Square(220.);
     for (TActorIterator<ACoopOperator> It(GetWorld()); It; ++It)
     {
-        if (It->Life!=1 || It->BleedEnd<=State->GetServerWorldTimeSeconds() ||
+        if (It->Life!=1 || It->RescueEnd<=State->GetServerWorldTimeSeconds() ||
             !Cast<ADock04Controller>(It->GetController())) continue;
         const double Distance=FVector::DistSquared(Helper->GetActorLocation(),It->GetActorLocation());
         if (Distance>Best) continue;
@@ -85,7 +107,7 @@ bool ADock04Controller::TryRevive()
     if (!Patient) return false;
     auto* OwnerPC=CastChecked<ADock04Controller>(Patient->GetController());
     Patient->Life=0;
-    Patient->BleedEnd=0;
+    Patient->RescueEnd=0;
     Patient->ApplyLife();
     Patient->ForceNetUpdate();
     OwnerPC->Health=48;
@@ -100,11 +122,11 @@ void ADock04State::TickSurvival(float Dt)
     const double Now=GetServerWorldTimeSeconds();
     for (TActorIterator<ACoopOperator> It(GetWorld()); It; ++It)
     {
-        if (It->Life!=1 || It->BleedEnd>Now) continue;
+        if (It->Life!=1 || It->RescueEnd>Now) continue;
         It->Life=2;
-        It->BleedEnd=0;
+        It->RescueEnd=0;
         It->ApplyLife();
         It->ForceNetUpdate();
-        UE_LOG(LogTemp,Display,TEXT("Dock bled out %s"),*GetNameSafe(*It));
+        UE_LOG(LogTemp,Display,TEXT("Dock rescue window expired %s"),*GetNameSafe(*It));
     }
 }

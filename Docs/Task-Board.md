@@ -8,6 +8,14 @@
 
 Integration owns the [player and mission boundaries](Technical-Standards.md#player-and-mission-boundaries). Level design owns the Night Shift layout separately. Keep the current playable layout available through review of the Blender pass.
 
+## NS-10 · Surviving a firefight
+
+Gameplay, UI, QA and integration from be476a1. Stay in the fight or disengage for a two-second treatment? Compare repeated close passes, four protected hits, exposed hits and recovery in the same lane. No bleeding, aim penalty or free self-revive. Preserve NS-09 gunplay and NS-06 art. Anthony approved this pass on the NS-06 warehouse.
+
+**NS-10 scripted review** · Win64 Development. Lab 43109cbe75e8460aad01e7907af14f34 verified pressure recovery, 100 → 68 HP across four plates, then 56 HP, kit retention on fire or hit, and H completion through a close pass. Reviewed NS10_Break and NS10_Kit at 1280 × 800. Solo gunplay f02efda98298 passed at 60 simulated FPS. Four local processes cf61af1d7781 verified rescue at 48 HP, guest treatment to 98, expired rescue rejection, wipe, missed departure and restart. Use real time for the network failure fixture so the guest has time to respond. Architecture passed. Remote latency and the uninterrupted VS-01 review remain open.
+
+**Near-miss review on NS-06** · Integrated development 7b212aa with local NS-10. The owning player sees a dark peripheral blink on a close pass. It builds through a volley and clears within 0.64 seconds of the last pass. Win64 Development, architecture, Lab a23e9facb0354736bf0c9b1280bd3893 and 60 FPS gunplay 50fa052c7373 passed. Compared Pass, Volley and Clear captures at 1280 × 800 with the reticle and HUD readable. Anthony accepted the survival and suppression changes in the all-weapons Night Shift preview with a vest and trauma kit.
+
 ## DEV-02 · [Combat Lab](Night-Shift-Dev.md#combat-lab)
 
 Integration, on the NS-09 working tree based on ebc3432. Choose a weapon setting by replaying the same encounter and comparing stock with live tuning. Win64 Development check 31a29dcd0c4d404b946fad648592716f verified a target clear, three shots from the duel guard, seven warehouse guards, reset from down, saving, external reload, rejection of bad input and no account save. Reviewed all three scenes at 1280×800 and repeated the check (331182a583204105a6cf381826afb061). The mission sandbox passed after adding closer visible guard spawn candidates (b12b09ad7e344f1b9caba6d11f958520). Two-peer Weapons and architecture passed. Production values were unchanged during the initial lab review.

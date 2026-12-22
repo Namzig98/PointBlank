@@ -1085,9 +1085,11 @@ void ADock04Controller::GuardHit(FVector Origin)
     auto* State=GetWorld()->GetGameState<ADock04State>();
     if (!HasAuthority() || !Op || Op->Life || !State || State->Outcome || Safe(Op->GetActorLocation(),State->IsNightShift())) return;
     LastDamage=GetWorld()->GetTimeSeconds();
-    const bool bPlate=!State->IsTraining() && (Kit&16);
+    CancelHeal();
+    const bool bPlate=!State->IsTraining() && (Kit&16) && PlateHitsLeft>0;
+    if (bPlate) --PlateHitsLeft;
     ClientIncoming(FRotator::CompressAxisToByte((Origin-Op->EyePosition()).Rotation().Yaw),bPlate,false,FVector::ZeroVector);
-    Health=FMath::Max(0,Health-(State->IsTraining()?6:(Kit&16)?8:12));
+    Health=FMath::Max(0,Health-(State->IsTraining()?6:bPlate?8:12));
     UE_LOG(LogTemp,Display,TEXT("Dock guard damage remaining=%d"),Health);
     if (Health<=0 && (Kit&64))
     {
@@ -1099,7 +1101,7 @@ void ADock04Controller::GuardHit(FVector Origin)
     {
         State->DropShipment(Op);
         Op->Life=1;
-        Op->BleedEnd=State->GetServerWorldTimeSeconds()+25.f;
+        Op->RescueEnd=State->GetServerWorldTimeSeconds()+25.f;
         Op->ApplyLife();
         Op->ForceNetUpdate();
         UE_LOG(LogTemp,Display,TEXT("Dock downed %s"),*GetNameSafe(Op));

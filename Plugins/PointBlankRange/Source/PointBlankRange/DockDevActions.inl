@@ -138,6 +138,8 @@ void ADock04State::DevAction(ADock04Controller& PC,int32 Action)
     }
     if (Action==11)
     {
+        PC.CancelHeal();
+        PC.PlateHitsLeft=4;
         PC.Health=100;
         PC.Kit|=7|HQ::PickKit;
         Op->DebugRestock(PC.Kit|8);

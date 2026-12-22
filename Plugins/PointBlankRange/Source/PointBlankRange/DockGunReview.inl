@@ -91,15 +91,47 @@ static void NightGunReview(UWorld& World)
         case 10:
             if (T<4.55) return;
             PC->CheckFlyby(Ear-Along,Ear-Along*.5);
-            ensureAlways(PC->LastFlyby<0);
+            PC->CheckFlyby(Ear-Along+Right*160,Ear+Along+Right*160);
+            ensureAlways(PC->LastFlyby<0 && PC->NearMissBlink(Now)==0);
             PC->CheckFlyby(Ear-Along+Right*77,Ear+Along+Right*77);
             ensureAlways(PC->LastFlyby==Now && PC->Health==100);
             break;
         case 11:
             if (T<4.62) return;
+            ensureAlways(PC->NearMissBlink(Now)>.72f);
             Capture(TEXT("Pass"));
             break;
         case 12:
+            if (!Audio)
+            {
+                static int Volley=0;
+                if (Volley<2)
+                {
+                    if (Now-PC->LastFlyby<.2) return;
+                    const float BeforePass=PC->NearMissBlink(Now);
+                    PC->CheckFlyby(Ear-Along+Right*77,Ear+Along+Right*77);
+                    ensureAlways(PC->LastFlyby==Now && FMath::IsNearlyEqual(BeforePass,PC->NearMissBlink(Now)));
+                    ++Volley;
+                    return;
+                }
+                if (Volley==2)
+                {
+                    if (Now-PC->LastFlyby<.07) return;
+                    ensureAlways(PC->NearMissBlink(Now)>.9f && PC->Health==100);
+                    Capture(TEXT("Volley"));
+                    ++Volley;
+                    return;
+                }
+                if (Volley==3)
+                {
+                    if (Now-PC->LastFlyby<.7) return;
+                    ensureAlways(PC->NearMissBlink(Now)==0 && PC->Health==100);
+                    Capture(TEXT("Clear"));
+                    Start+=T-4.78;
+                    ++Volley;
+                    return;
+                }
+            }
             if (T<4.93) return;
             ensureAlways(Op->TeleportTo({-4840,1710,-28},FRotator::ZeroRotator));
             PC->SetControlRotation(FRotator(-4,-90,0));

@@ -1,5 +1,11 @@
 # Night Shift sandbox
 
+## Survival review
+
+In the Combat Lab choose **F2** for live fire. **F4** toggles a fresh vest. **End** refills the vest, one trauma kit and health. Compare the first four protected hits with the fifth. Press **H** once behind cover. Firing or getting hit interrupts treatment without spending the kit. Close passes add pressure and a breath that settle in cover. No aim penalty or passive damage.
+
+For a solo mission use `-NightSurvivalReview` with the isolated Night Shift preview. It adds a vest and one trauma kit to that deployment. Crew rescue still requires a nearby teammate with clear sight pressing **E** within 25 seconds.
+
 ## Combat Lab
 
 Launch [CombatLab.cmd](../CombatLab.cmd) for a continuous solo practice session with the live Night Shift player, weapons, guards and impacts. No extraction timer, mission progression or payout. Training gear and damage stay in this process. Number keys 1, 2 and 3 switch weapons. The lab keeps reserve ammo available and preserves magazine reloads.

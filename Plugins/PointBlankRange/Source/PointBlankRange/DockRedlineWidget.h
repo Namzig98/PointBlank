@@ -10,6 +10,7 @@ class UDockRedlineWidget : public UUserWidget
 public:
     void BeginLayout(float Scale,bool Combat);
     void FinishLayout();
+    void Suppression(float Width,float Height,float Amount);
     void Image(UTexture2D* Texture,float X,float Y,float Width,float Height,FLinearColor Tint=FLinearColor::White,
         float Angle=0,FVector2D Mirror=FVector2D(1,1));
     void Label(float X,float Y,const FString& Text,FLinearColor Tint,float Size,bool Italic=false,bool Right=false,
@@ -20,6 +21,7 @@ protected:
     virtual void NativeOnInitialized() override;
 private:
     UPROPERTY(Transient) TObjectPtr<class UCanvasPanel> Board;
+    UPROPERTY(Transient) TObjectPtr<UTexture2D> PeripheralMask;
     UPROPERTY(Transient) TArray<TObjectPtr<class UImage>> Images;
     UPROPERTY(Transient) TArray<TObjectPtr<class UTextBlock>> Lines;
     UPROPERTY(Transient) TArray<TObjectPtr<class UBackgroundBlur>> Panels;

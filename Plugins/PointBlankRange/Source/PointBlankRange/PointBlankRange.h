@@ -320,6 +320,8 @@ public:
         float Age=1, Side=0, Power=1;
     };
     FDischarge Pulses[3];
+    double StrikeTime=-1;
+    float StrikeStrength=0, StrikeSide=0;
     struct FEjectedCase
     {
         FVector Speed=FVector::ZeroVector;

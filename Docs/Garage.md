@@ -50,7 +50,7 @@ The moving marker shows when the first alarm sounded. **Net after kit costs** su
 
 ## First-pass economy
 
-The host keeps existing local cash. A new operator starts with a pistol and a carbine. The pistol is always available. Each other item has one ownership slot. Each equipped weapon gets one full magazine and two magazines in reserve. Spare ammo adds three more per weapon on deployment. **H** spends a trauma kit when injured. A purchased emergency injector automatically intercepts one lethal hit. The field pack adds a fourth row to the backpack.
+The host keeps existing local cash. A new operator starts with a pistol and a carbine. The pistol is always available. Each other item has one ownership slot. Each equipped weapon gets one full magazine and two magazines in reserve. Spare ammo adds three more per weapon on deployment. Body armor reduces each of the first four guard hits from 12 to 8 damage. A recovered vest is ready again next raid. Press **H** once to use a trauma kit for up to 50 HP. Firing or taking a hit interrupts the two-second treatment and keeps the kit. Near misses do not interrupt it. A purchased emergency injector automatically intercepts one lethal hit. The field pack adds a fourth row to the backpack.
 
 Gear leaves the saved stash when issued for Night Shift. Tutorial uses loaner gear and spends a purchased pick only on a successful opening. A successful survivor brings back unspent gear. A wipe, missed departure, death or disconnect after issue forfeits carried gear. Existing crew payout rules still apply. Loot converts to cash through van settlement. The stash stores equipment ownership, without individual loot objects or duplicate weapons.
 

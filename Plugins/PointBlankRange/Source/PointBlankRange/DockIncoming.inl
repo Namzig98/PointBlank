@@ -18,10 +18,15 @@ if (Op->Life!=2 && View==Op)
     // Preserve the world bearing when the player turns. A short broken arc
     // points toward a hit. A passing round only brushes the near screen edge.
     auto Bearing=[&](float Yaw){ return FMath::DegreesToRadians(Yaw-float(PC->GetControlRotation().Yaw)); };
-    if (PassAge<.24f && HurtAge>.18f)
+    if (!Op->Life && PC->FirePressure>0 && PassAge>.64f && HurtAge<PassAge)
+    {
+        const auto PressureTint=CombatAmber.CopyWithNewOpacity(.14f*PC->FirePressure);
+        for (float X : {0.f,W}) RWash(X,H*.48f,W*.42f,H*1.55f,PressureTint);
+    }
+    if (!Op->Life && PassAge<.24f && HurtAge>.18f)
     {
         const float Theta=Bearing(PC->FlybyYaw);
-        const float Alpha=.36f*FMath::Square(1-PassAge/.24f);
+        const float Alpha=.18f*FMath::Square(1-PassAge/.24f);
         RWash(W*(.5f+.49f*FMath::Sin(Theta)),H*(.5f-.49f*FMath::Cos(Theta)),
             W*.47f,H*.83f,FLinearColor(.86f,.71f,.49f,Alpha));
     }

@@ -56,6 +56,24 @@ void ADock04State::CheckNightShift()
     if (Count<1 || Count>4) return;
     if (!HasAuthority())
     {
+        if (IsNightShift() && FParse::Param(FCommandLine::Get(),TEXT("NightFailures")))
+        {
+            static bool SawDown=false, SawRescue=false, SawTreatment=false, SawRecovery=false;
+            const auto* Patient=CastChecked<ACoopOperator>(Host->GetPawn());
+            if (Patient->Life==1 && Host->Health==0 && Patient->RescueEnd>0) SawDown=true;
+            if (SawDown && !SawRescue && Patient->Life==0 && Host->Health==48)
+            {
+                SawRescue=true;
+                UE_LOG(LogTemp,Display,TEXT("NS10 guest received rescue"));
+                Host->ServerHeal();
+            }
+            if (SawRescue && Host->HealEnd>0 && (Host->Kit&32)) SawTreatment=true;
+            if (SawTreatment && !SawRecovery && !Host->HealEnd && !(Host->Kit&32) && Host->Health==98)
+            {
+                SawRecovery=true;
+                UE_LOG(LogTemp,Display,TEXT("NS10 guest verified treatment"));
+            }
+        }
         if (IsNightShift() && Outcome==1 && Host->ExitResult==1 && CrewPaid>0)
         {
             static int ReportedRuns=0;
@@ -191,6 +209,46 @@ void ADock04State::CheckNightShift()
         // Exercise real authority settlement with a disposable crew. Force
         // only the objective and clock to avoid repeating the route driver.
         if (Now<1 || !RaidId.IsValid()) return;
+        if (!Trip && Count==4)
+        {
+            // Test a real guest before the scripted wipe and settlement.
+            auto* Guest=Crew[1];
+            auto* Patient=CastChecked<ACoopOperator>(Guest->GetPawn());
+            if (Way==0)
+            {
+                bDevFreeze=true;
+                ensureAlways(Patient->TeleportTo({-4840,1710,-28},FRotator::ZeroRotator));
+                ensureAlways(Op->TeleportTo({-4840,1575,-28},FRotator::ZeroRotator));
+                Guest->Kit|=32;
+                Guest->Health=12;
+                Guest->GuardHit(Patient->EyePosition()+FVector(400,0,0));
+                Guest->ServerUse();
+                ensureAlways(Patient->Life==1 && Guest->Health==0 && Patient->RescueEnd>Now+24);
+                Way=1;
+                Until=Now+.65;
+                return;
+            }
+            if (Now<Until) return;
+            if (Way==1)
+            {
+                Host->ServerUse();
+                ensureAlways(!Patient->Life && Guest->Health==48 && !Patient->RescueEnd);
+                Way=2;
+                Until=Now+3.5;
+                return;
+            }
+            ensureAlways(Guest->Health==98 && !(Guest->Kit&32) && !Guest->HealEnd);
+            Guest->Kit&=~32;
+            // Force just the deadline to test rejection without a 25-second wait.
+            Patient->Life=1;
+            Guest->Health=0;
+            Patient->RescueEnd=Now-.1;
+            ensureAlways(!Host->TryRevive());
+            TickSurvival(0);
+            ensureAlways(Patient->Life==2);
+            UE_LOG(LogTemp,Display,TEXT("NS10 rescue by teammate verified"));
+            bDevFreeze=false;
+        }
         for (int I=0;I<Count;++I)
         {
             auto* Member=Crew[I];

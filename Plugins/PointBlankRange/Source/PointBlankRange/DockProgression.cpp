@@ -21,6 +21,8 @@ void ADock04Controller::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
     DOREPLIFETIME(ADock04Controller,bReady);
     DOREPLIFETIME(ADock04Controller,bBankError);
     DOREPLIFETIME(ADock04Controller,Health);
+    DOREPLIFETIME(ADock04Controller,PlateHitsLeft);
+    DOREPLIFETIME(ADock04Controller,HealEnd);
 
     DOREPLIFETIME(ADock04Controller,ExitResult);
     DOREPLIFETIME(ADock04Controller,Payout);
@@ -90,6 +92,8 @@ void ADock04Controller::ServerRegister_Implementation(FGuid Id)
             ClientReturnToMainMenuWithTextReason(FText::FromString(TEXT("Join the crew in the garage")));
             return;
         }
+        // A recovered vest is serviceable again on the next deployment.
+        PlateHitsLeft=4;
         const auto Terms=DockContractTerms(*State);
         if (Terms.LoanerGear)
         {
@@ -211,7 +215,35 @@ void ADock04Controller::ServerHeal_Implementation()
 {
     const auto* State=GetWorld()->GetGameState<ADock04State>();
     const auto* Op=Cast<ACoopOperator>(GetPawn());
-    if (!State || !State->IsExpedition() || State->Outcome || !Op || Op->Life || !(Kit&32) || Health>=100) return;
+    if (!State || !State->IsExpedition() || State->Outcome || !Op || Op->Life ||
+        !(Kit&32) || Health<=0 || Health>=100 || HealEnd>0 ||
+        (State->Deadline>0 && State->GetServerWorldTimeSeconds()>=State->Deadline)) return;
+    HealStartShots=Op->Shots;
+    HealEnd=State->GetServerWorldTimeSeconds()+2.;
+    ForceNetUpdate();
+}
+
+void ADock04Controller::CancelHeal()
+{
+    if (!HasAuthority() || HealEnd<=0) return;
+    HealEnd=0;
+    ForceNetUpdate();
+}
+
+void ADock04Controller::TickHeal(const ADock04State& State)
+{
+    if (!HasAuthority() || HealEnd<=0) return;
+    const auto* Op=Cast<ACoopOperator>(GetPawn());
+    // A real shot interrupts treatment. Dry clicks and near misses do not.
+    if (State.Outcome || (State.Deadline>0 && State.GetServerWorldTimeSeconds()>=State.Deadline) ||
+        !Op || Op->Life || Op->Shots!=HealStartShots ||
+        !(Kit&32) || Health<=0 || Health>=100)
+    {
+        CancelHeal();
+        return;
+    }
+    if (State.GetServerWorldTimeSeconds()<HealEnd) return;
+    HealEnd=0;
     Kit&=~32;
     Health=FMath::Min(100,Health+50);
     ClientPackNotice(TEXT("Trauma kit used"));

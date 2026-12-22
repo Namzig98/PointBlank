@@ -33,7 +33,9 @@ function Start-NightParticipant([int]$slot,[string]$url) {
     if ($Roster) { $flags+=" -NightRoster" }
     if ($Failures -and !$Crew -and !$pass) { $flags=$flags.Replace("-nullrhi","-windowed -ResX=960 -ResY=540 -RenderOffscreen") }
     if (!$Failures -and !$Crew -and !$pass -and !$Pressure -and !$FullRoster) { $flags=$flags.Replace("-nullrhi","-windowed -ResX=1280 -ResY=800 -RenderOffscreen") }
-    if ((!$Crew -or $FixedCrew) -and !$Stairs) { $flags+=" -UseFixedTimeStep -FPS=30" }
+    # The crew rescue check waits for a remote H press. Headless fixed-step
+    # worlds can run through the full treatment before the client gets a frame.
+    if ((!$Crew -or ($FixedCrew -and !$Failures)) -and !$Stairs) { $flags+=" -UseFixedTimeStep -FPS=30" }
     if ($pass) { $flags+=" -SliceReload" }
     Start-Process $exe -WindowStyle Hidden -PassThru -ArgumentList "`"$root\PointBlank.uproject`" $url $flags"
 }
@@ -107,6 +109,10 @@ foreach ($pass in 0,1) {
         }
         Wait-NightEvent 'NS01 bank verified'
         if ($Failures -and !$pass) {
+            if ($Crew -and (!(Select-String -Path $log -Pattern 'NS10 rescue by teammate verified' -Quiet) -or
+                !(Select-String -Path "$root/Saved/Logs/${tag}_0_[123].log" -Pattern 'NS10 guest verified treatment' -Quiet))) {
+                throw "Missing replicated NS10 rescue for $tag"
+            }
             foreach ($outcome in 2,3) {
                 if (!(Select-String -Path $log -Pattern "Night failure verified outcome=$outcome crew=$Players" -Quiet)) {
                     throw "Missing failure settlement $outcome in $log"

@@ -283,6 +283,16 @@ void ARangeShooter::PoseWeapon(float Dt)
         const double Light=(Pistol?4600.:Carbine?6900.:8800.)*Pulses[0].Power;
         Flash->SetIntensity(Pulses[0].Slot==Caliber?Light*(1.-FMath::SmoothStep(.012,.062,FlashAge)):0.);
     }
+    // Brief shoulder compression. In ADS move along the bore only.
+    const double AgeOfHit=GetWorld()->GetTimeSeconds()-StrikeTime;
+    if (OperatorView && !Inspection.Active && AgeOfHit>=0 && AgeOfHit<.32)
+    {
+        const double Brace=StrikeStrength*FMath::SmoothStep(0.,.045,AgeOfHit)
+            *(1.-FMath::SmoothStep(.045,.32,AgeOfHit))*(1.-Lift)*(1.-Lower);
+        const double Free=Brace*(1.-Ads);
+        Position+=FVector(-1.45*Brace,-.56*StrikeSide*Free,-.82*Free);
+        Rot=FRotator(-1.1*Free,0.,-3.4*StrikeSide*Free).Quaternion()*Rot;
+    }
     Weapon->SetRelativeLocationAndRotation(Position,Rot);
     Weapon->GetAttachParent()->SetRelativeLocationAndRotation(FVector::ZeroVector,FQuat::Identity);
     // The pistol latch exposes the base before the fingers close. On

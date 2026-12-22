@@ -61,7 +61,7 @@ void Check(ADock04State& S)
     static int Stage=0;
     static double At=0;
     const double Now=W->GetTimeSeconds();
-    if(!Op || !Active(W) || Now<1 || Now<At || Stage>=7) return;
+    if(!Op || !Active(W) || Now<1 || Now<At || Stage>=14) return;
     auto KeyPress=[&](FKey K){ FInputKeyEventArgs E; E.Key=K; E.Event=IE_Pressed; PC->InputKey(E); };
     auto Guards=[&]() { int N=0; for(TActorIterator<ADockGuard> G(W);G;++G) ++N; return N; };
     if(Stage==0)
@@ -128,8 +128,73 @@ void Check(ADock04State& S)
         FScreenshotRequest::RequestScreenshot(TEXT("LabWarehouse.png"),true,false);
         At=Now+.25;
     }
+    const FVector Ear=Op->EyePosition();
+    const FVector Along(300,0,0);
+    auto Pass=[&](){ PC->CheckFlyby(Ear-Along+FVector(0,65,0),Ear+Along+FVector(0,65,0)); };
     if(Stage==6)
     {
+        KeyPress(EKeys::End);
+        PC->ServerHeal();
+        ensureAlways(!PC->HealEnd);
+        Pass();
+        ensureAlways(PC->FirePressure>0 && PC->Health==100);
+        At=Now+.22;
+    }
+    if(Stage==7)
+    {
+        Pass();
+        ensureAlways(PC->FirePressure>.6f && PC->Health==100);
+        PC->GuardHit(Ear+Along);
+        PC->ServerHeal();
+        ensureAlways(PC->Health==92 && PC->PlateHitsLeft==3 && PC->HealEnd>0);
+        At=Now+.42;
+    }
+    if(Stage==8)
+    {
+        PC->GuardHit(Ear+Along);
+        ensureAlways(!PC->HealEnd && (PC->Kit&32));
+        PC->GuardHit(Ear+Along);
+        PC->GuardHit(Ear+Along);
+        ensureAlways(PC->Health==68 && !PC->PlateHitsLeft && PC->bPlateHit);
+        FScreenshotRequest::RequestScreenshot(TEXT("NS10_Break.png"),true,false);
+        At=Now+.42;
+    }
+    if(Stage==9)
+    {
+        PC->GuardHit(Ear+Along);
+        ensureAlways(PC->Health==56 && !PC->bPlateHit);
+        PC->ServerHeal();
+        Op->DebugFireOnce();
+        At=Now+.45;
+    }
+    if(Stage==10)
+    {
+        ensureAlways(!PC->HealEnd && (PC->Kit&32) && PC->Health==56);
+        KeyPress(EKeys::H);
+        At=Now+1.;
+    }
+    if(Stage==11)
+    {
+        const double Finish=PC->HealEnd;
+        PC->InputKey(FInputKeyEventArgs(nullptr,FInputDeviceId::CreateFromInternalId(0),EKeys::H,
+            IE_Released,0.f,false,FPlatformTime::Cycles64()));
+        Pass();
+        ensureAlways(PC->LastFlyby==Now);
+        PC->ServerHeal();
+        ensureAlways(Finish>Now && PC->HealEnd==Finish && PC->Health==56);
+        FScreenshotRequest::RequestScreenshot(TEXT("NS10_Kit.png"),true,false);
+        At=Now+1.3;
+    }
+    if(Stage==12)
+    {
+        ensureAlways(!PC->HealEnd && !(PC->Kit&32) && PC->Health==100);
+        UE_LOG(LogTemp,Display,TEXT("NS10 healed hp=%d pressure=%.3f"),PC->Health,PC->FirePressure);
+        At=Now+1.;
+    }
+    if(Stage==13)
+    {
+        ensureAlways(PC->FirePressure==0 && PC->Health==100);
+        UE_LOG(LogTemp,Display,TEXT("NS10 pressure, four plates, interruption and capped heal verified"));
         PC->Health=1;
         PC->GuardHit(Op->EyePosition()+FVector(300,0,0));
         ensureAlways(Op->Life==1);

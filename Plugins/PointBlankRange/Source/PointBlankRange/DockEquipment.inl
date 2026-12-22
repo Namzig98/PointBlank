@@ -24,7 +24,9 @@ auto EquipSlot=[&](int Id,int X,int Y,int DX,int DY,const TCHAR* Tab,const TCHAR
         Layer(EArt::Hatch,X,Y,DX,DY);
         Art(EArt::Armor,X+29,Y+10,DX-58,DY-32,false);
         Box(X+1,Y+1,DX-2,DY-2,Dark.CopyWithNewOpacity(.42f));
-        Print(X+DX-6,Y+DY-21,(PC->Kit&16)?TEXT("Equipped"):TEXT("Empty"),Muted,15,false,true);
+        if (!(PC->Kit&16)) Print(X+DX-6,Y+DY-21,TEXT("Empty"),Muted,15,false,true);
+        else if (PC->PlateHitsLeft<=0) Print(X+DX-6,Y+DY-21,TEXT("Depleted"),Gold,15,false,true);
+        else Print(X+DX-6,Y+DY-21,FString::Printf(TEXT("%d / 4 hits left"),PC->PlateHitsLeft),White,15,false,true);
         return;
     }
     Print(X+7,Y+4,Label,White,15);

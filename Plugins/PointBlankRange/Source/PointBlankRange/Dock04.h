@@ -16,6 +16,11 @@ public:
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
     UPROPERTY(ReplicatedUsing=HealthChanged) int32 Health=100;
     UFUNCTION() void HealthChanged(int32 Previous);
+    UPROPERTY(Replicated) int32 PlateHitsLeft=4;
+    UPROPERTY(Replicated) double HealEnd=0;
+    int32 HealStartShots=0;
+    void CancelHeal();
+    void TickHeal(const class ADock04State& State);
     bool TryRevive();
     UPROPERTY(Replicated) int64 Balance=0;
     UPROPERTY(Replicated) int32 Stock=1;
@@ -56,6 +61,9 @@ public:
     double NextBreath=0, NextFlyby=0, NextPulse=0, LastPulse=-100, LastFlyby=-100, LastStrike=-100;
     float StrikeYaw=0, FlybyYaw=0;
     bool bPlateHit=false;
+    float BlinkFrom=0, BlinkPeak=0;
+    float NearMissBlink(double Now) const;
+    float FirePressure=0; // Local sensory response only. Never changes aim or health.
     UFUNCTION(Server,Reliable) void ServerDrill();
     UPROPERTY(Replicated) int32 DialBox=-1;
     UPROPERTY(Replicated) float DialStart=0;

@@ -88,6 +88,9 @@ void ADock04HUD::DrawHUD()
             Redline->Image(nullptr,X+4,Y+109,606*Remaining/Killhouse::ReadTime,3,Gold);
         }
     };
+    // Under the interface, including when looting. Keep the reticle readable.
+    if (View==Op && !Op->Life)
+        Redline->Suppression(W/LayoutScale,H/LayoutScale,PC->NearMissBlink(GetWorld()->GetTimeSeconds()));
     const int Seconds=FMath::Clamp(FMath::CeilToInt32(State->Deadline-Now),0,State->bLeaving?15:1200);
     const float Edge=Tune[FDockUI::Inset];
     const float CombatBase=H-(80+42*Edge)*CombatHudScale;
@@ -229,7 +232,7 @@ void ADock04HUD::DrawHUD()
         const FVector To=It->GetActorLocation()-Op->GetActorLocation();
         const float D=FRotator::NormalizeAxis(To.Rotation().Yaw-Op->GetControlRotation().Yaw);
         CombatObjectiveRow(FString::Printf(TEXT("%s   Crew down   %.0fm     %ds left"),FMath::Abs(D)<14?TEXT("^"):D<0?TEXT("<"):TEXT(">"),
-            To.Size2D()/100.,FMath::Clamp(FMath::CeilToInt32(It->BleedEnd-Now),0,25)),Red);
+            To.Size2D()/100.,FMath::Clamp(FMath::CeilToInt32(It->RescueEnd-Now),0,25)),Red);
         if (!Prompt && To.Size()<=220 && PC->LineOfSightTo(*It))
         {
             Banner(TEXT("[E]   Revive teammate"),Mint,.68f*H);
@@ -337,7 +340,7 @@ void ADock04HUD::DrawHUD()
     {
         if (GetNetMode()!=NM_Standalone)
         {
-            const float Left=FMath::Clamp(float(Op->BleedEnd-Now),0.f,25.f);
+            const float Left=FMath::Clamp(float(Op->RescueEnd-Now),0.f,25.f);
             Banner(FString::Printf(TEXT("DOWN    %ds     Waiting for rescue"),FMath::CeilToInt32(Left)),Red,H*.63f);
             ScreenRect(Ink,W*.39f,H*.68f,W*.22f,4*Scale);
             if (Left>0) ScreenRect(Red,W*.39f,H*.68f,W*.22f*(Left/25),4*Scale);
@@ -353,6 +356,40 @@ void ADock04HUD::DrawHUD()
     Redline->Label(HealthX,Base,FString::Printf(TEXT("%d HP"),PC->Health),PC->Health<=30?Red:CombatCream,22,false,false,false,false,45);
     const float Step=20*Tune[FDockUI::HealthWidth];
     const auto HealthColor=PC->Health<=36?Red:CombatVermilion;
+    const float VitalWidth=FMath::Max(200.f,Step*10);
+    if (PC->Kit&16)
+    {
+        const bool Broken=PC->PlateHitsLeft<=0;
+        const float VitalRight=HealthX+VitalWidth;
+        if (Broken)
+        {
+            const bool JustBroke=PC->bPlateHit && GetWorld()->GetTimeSeconds()-PC->LastStrike<.9;
+            Redline->Label(VitalRight,Base+4,TEXT("ARMOR OUT"),JustBroke?White:CombatAmber,17,false,true);
+        }
+        else
+        {
+            Redline->Label(VitalRight-60,Base+4,TEXT("ARMOR"),CombatCream,16,false,true);
+            for (int I=0;I<4;++I)
+            {
+                const float ArmorX=VitalRight-52+I*14;
+                Redline->Image(nullptr,ArmorX,Base+9,10,12,FLinearColor(.04f,.04f,.04f,.9f));
+                if (I<PC->PlateHitsLeft) Redline->Image(nullptr,ArmorX+1,Base+10,8,10,CombatAmber);
+            }
+        }
+    }
+    if ((PC->Kit&32) && PC->Health<100)
+    {
+        const bool Treating=PC->HealEnd>0;
+        const FString AidText=Treating?FString(TEXT("TREATING")):
+            FString::Printf(TEXT("[H]  HEAL   +%d HP"),FMath::Min(50,100-PC->Health));
+        Redline->Label(HealthX,Base-28,AidText,Mint,18);
+        if (Treating)
+        {
+            const float Fraction=FMath::Clamp(1.f-float(PC->HealEnd-Now)/2.f,0.f,1.f);
+            Redline->Image(nullptr,HealthX+96,Base-20,VitalWidth-96,6,FLinearColor(0,0,0,.8f));
+            if (Fraction>0) Redline->Image(nullptr,HealthX+96,Base-20,(VitalWidth-96)*Fraction,6,Mint);
+        }
+    }
     for (int I=0;I<10;++I)
     {
         const float Fill=FMath::Clamp(PC->Health*.1f-I,0.f,1.f);

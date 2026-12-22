@@ -39,6 +39,8 @@ FDockPreviewRules DockPreviewRules(const ADock04State& State,const FString& Slot
     // Optional solo gunplay review. Leave the regular starter kit and economy alone.
     if (Local && FParse::Param(FCommandLine::Get(),TEXT("NightAllWeapons")))
         Rules.ExtraGear|=7;
+    if (Local && FParse::Param(FCommandLine::Get(),TEXT("NightSurvivalReview")))
+        Rules.ExtraGear|=16|32; // Vest and one trauma kit, no injector.
     Rules.bDisposable=Local && Slot.StartsWith(TEXT("PB_Dock04_NS01_Dev_")) &&
         FParse::Param(FCommandLine::Get(),TEXT("NightDev"));
     return Rules;

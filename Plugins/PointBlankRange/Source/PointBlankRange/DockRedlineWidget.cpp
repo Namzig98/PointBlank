@@ -25,6 +25,31 @@ UTexture2D* UDockRedlineWidget::LoadArt(const FString& Path,int Width,int Height
     return FImageUtils::CreateTexture2DFromImage(Source);
 }
 
+// One soft oval per HUD. Stretch the upper/lower falloff more than the
+// sides as the eyelids reopen. The center stays transparent even at peak.
+void UDockRedlineWidget::Suppression(float Width,float Height,float Amount)
+{
+    if (Amount<=.001f) return;
+    if (!PeripheralMask)
+    {
+        constexpr int Size=256;
+        FImage Mask(Size,Size,ERawImageFormat::BGRA8,EGammaSpace::sRGB);
+        auto Pixels=Mask.AsBGRA8();
+        for (int Y=0;Y<Size;++Y)
+            for (int X=0;X<Size;++X)
+            {
+                const float U=(X+.5f)*2/Size-1, V=(Y+.5f)*2/Size-1;
+                const float Radius=FMath::Sqrt(.72f*U*U+V*V);
+                const float Alpha=FMath::SmoothStep(.24f,1.06f,Radius);
+                Pixels[Y*Size+X]=FColor(255,255,255,FMath::RoundToInt(255*Alpha));
+            }
+        PeripheralMask=FImageUtils::CreateTexture2DFromImage(Mask);
+    }
+    if (!PeripheralMask) return;
+    const float XPad=Width*.10f*(1-Amount), YPad=Height*.32f*(1-Amount);
+    Image(PeripheralMask,-XPad,-YPad,Width+2*XPad,Height+2*YPad,FLinearColor(0,0,0,.86f*Amount));
+}
+
 void UDockRedlineWidget::NativeOnInitialized()
 {
     Super::NativeOnInitialized();

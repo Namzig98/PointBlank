@@ -176,7 +176,7 @@ void ACoopOperator::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME_CONDITION(ACoopOperator, bAimView, COND_SimulatedOnly);
     DOREPLIFETIME(ACoopOperator, Life);
-    DOREPLIFETIME(ACoopOperator, BleedEnd);
+    DOREPLIFETIME(ACoopOperator, RescueEnd);
     DOREPLIFETIME(ACoopOperator, WeaponSlot);
     DOREPLIFETIME(ACoopOperator, Shots);
     DOREPLIFETIME(ACoopOperator, ConfirmedHits);

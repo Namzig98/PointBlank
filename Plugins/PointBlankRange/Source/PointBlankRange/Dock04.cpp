@@ -284,6 +284,7 @@ void ADock04Controller::PawnLeavingGame()
 
 void ADock04Controller::OnUnPossess()
 {
+    CancelHeal();
     if (HasAuthority())
         if (auto* State=GetWorld()->GetGameState<ADock04State>())
             State->DropShipment(Cast<ACoopOperator>(GetPawn()));
@@ -717,6 +718,11 @@ void ADock04State::ImpactCue_Implementation(FVector_NetQuantize10 Point,FVector_
 void ADock04State::Tick(float Dt)
 {
     AGameStateBase::Tick(Dt);
+    // Remote owners and the local lab use the same authoritative treatment clock.
+    if (HasAuthority() && IsExpedition())
+        for (auto It=GetWorld()->GetPlayerControllerIterator();It;++It)
+            if (auto* PC=Cast<ADock04Controller>(It->Get()); PC && PC->HealEnd>0)
+                PC->TickHeal(*this);
 #if !UE_BUILD_SHIPPING
     if (IsNightShift() && GetNetMode()==NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("ReceivingReview"))) ReviewReceiving(*this);
     if (DockDev::Enabled(*this))

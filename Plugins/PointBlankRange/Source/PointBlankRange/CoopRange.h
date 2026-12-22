@@ -120,9 +120,9 @@ public:
     ACoopOperator(const FObjectInitializer& Init);
     virtual void OnStartCrouch(float Adjust, float ScaledAdjust) override;
     virtual void OnEndCrouch(float Adjust, float ScaledAdjust) override;
-    // Authority retains possession through bleed-out, including while spectating.
-    UPROPERTY(ReplicatedUsing=ApplyLife) uint8 Life = 0; // 0 active, 1 bleeding, 2 dead
-    UPROPERTY(Replicated) float BleedEnd = 0;
+    // Authority retains possession through the rescue window, including while spectating.
+    UPROPERTY(ReplicatedUsing=ApplyLife) uint8 Life = 0; // 0 active, 1 awaiting rescue, 2 dead
+    UPROPERTY(Replicated) float RescueEnd = 0;
     UFUNCTION() void ApplyLife();
     UPROPERTY(Replicated) uint8 WeaponSlot = 0;
     virtual void BeginPlay() override;
@@ -148,6 +148,14 @@ public:
     int32 LoadedRounds(uint8 Slot) const { return Slot<UE_ARRAY_COUNT(Magazines)?Magazines[Slot]:0; }
     int32 Ammo() const { return Magazines[WeaponSlot]; }
     const RangeWeapons::FSpec& Spec() const { return RangeWeapons::Slots[WeaponSlot]; }
+    // Cosmetic impulse on the view rig only, independent of the shot trace.
+    void ReactToStrike(float Strength, float Side)
+    {
+        if (!Rig) return;
+        Rig->StrikeTime=GetWorld()->GetTimeSeconds();
+        Rig->StrikeStrength=Strength;
+        Rig->StrikeSide=Side;
+    }
     float Sight() const { return Rig ? Rig->Sight : 0; }
     float ReloadProgress() const { return Rig ? FMath::Clamp(Rig->ReloadAge / Spec().ReloadSeconds, 0.f, 1.f) : 0; }
 private:

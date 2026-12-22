@@ -72,7 +72,7 @@ The van's dimensional upgrade lets the crew voluntarily risk its haul for anothe
 
 ### Death and loot
 
-A raid spans the entire expedition. Teammates can revive a downed operator. Anyone who bleeds out loses all carried gear and personal loot and stays dead through subsequent splits. A wipe loses the unsecured haul. No dog tags or recovery paperwork.
+A raid spans the entire expedition. Teammates can revive a downed operator. There is no bleeding or ongoing injury damage. Anyone who misses the 25-second rescue window loses all carried gear and personal loot and stays dead through subsequent splits. A wipe loses the unsecured haul. No dog tags or recovery paperwork.
 
 Backpack contents are personal. Van cargo is shared equally before death penalties. If the crew extracts, dead players receive a reduced cut. Half of a normal share is a test value only. Keep previously banked progress safe.
 

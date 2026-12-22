@@ -87,7 +87,13 @@ void Load(bool Force=false)
 void Refill(ADock04Controller& PC,ACoopOperator& Op)
 {
     PC.Health=100;
-    PC.Kit=7|(Lab.Armor?16:0);
+    PC.CancelHeal();
+    PC.PlateHitsLeft=4;
+    PC.FirePressure=0;
+    PC.NextPulse=PC.NextBreath=PC.NextFlyby=0;
+    PC.LastPulse=-100;
+    Op.ReactToStrike(0,0);
+    PC.Kit=7|32|(Lab.Armor?16:0);
     Op.DebugRestock(PC.Kit|8);
     PC.LastStrike=PC.LastFlyby=PC.LastDamage=-100;
 }
@@ -103,7 +109,7 @@ void Reset(ADock04State& S,ADock04Controller& PC,ACoopOperator& Op,int Scene)
     S.AlarmSeconds=-1;
     S.EscalateAt=0;
     S.ApplyProgress();
-    if(Op.Life) { Op.Life=0; Op.BleedEnd=0; Op.ApplyLife(); }
+    if(Op.Life) { Op.Life=0; Op.RescueEnd=0; Op.ApplyLife(); }
     Op.GetCharacterMovement()->StopMovementImmediately();
     Op.UnCrouch();
     const FRotator Facing(-3,Scene==0?180:0,0);
@@ -140,7 +146,7 @@ bool Input(ADock04Controller& PC,ADock04State& S,const FInputKeyEventArgs& E)
         if(K==EKeys::F6) Stock=!Stock;
         if(K==EKeys::Insert) S.bDevFreeze=!S.bDevFreeze;
         if(K==EKeys::End && !Op->Life) Refill(PC,*Op);
-        if(K==EKeys::F4) { Lab.Armor=!Lab.Armor; PC.Kit^=16; }
+        if(K==EKeys::F4) { Lab.Armor=!Lab.Armor; PC.Kit^=16; PC.PlateHitsLeft=4; }
         return true;
     }
     if(!S.bDevPanel) return false;
