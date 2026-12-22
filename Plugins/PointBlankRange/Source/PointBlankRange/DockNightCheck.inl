@@ -117,7 +117,7 @@ void ADock04State::CheckNightShift()
                 if (Failures)
                     ensureAlways(Bank && Bank->Receipts.Num()==2 && !Member->Balance && Member->Stock==1 && Member->Kit==1);
                 else
-                    ensureAlways(Bank && Bank->Receipts.Num()==2 && Member->Balance==(36000+Bonus)/Count-(Member==Host?600:0) && !(Member->Kit&HQ::PickKit));
+                    ensureAlways(Bank && Bank->Receipts.Num()==2 && Member->Balance==9000+Bonus/Count-(Member==Host?600:0) && !(Member->Kit&HQ::PickKit));
             }
             UE_LOG(LogTemp,Display,TEXT("NS01 bank verified players=%d cash=%lld"),Count,Host->Balance);
             return;
@@ -142,6 +142,23 @@ void ADock04State::CheckNightShift()
         return;
     }
     if (!IsNightShift()) return;
+    // Leave the settled frame on screen for replication and matched captures.
+    if (Step==88)
+    {
+        if (Now<Until) return;
+        if (Count==1 && Way!=99)
+        {
+            FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("NS05_%s_%d.png"),Failures?TEXT("Loss"):TEXT("Return"),Trip),true,false);
+            Way=99;
+            Until=Now+.4;
+            return;
+        }
+        ++Trip;
+        Step=Way=0;
+        GetWorld()->ServerTravel(FString(TEXT("/Engine/Maps/Entry?game=/Script/PointBlankRange.Dock04Mode?Garage"))+
+            (Count==4?TEXT("?listen"):TEXT("")),true);
+        return;
+    }
     if (Failures)
     {
         // Exercise real authority settlement with a disposable crew. Force
@@ -172,12 +189,11 @@ void ADock04State::CheckNightShift()
         {
             Member->SettleRaid(*this);
             ensureAlways(!Member->Payout && !Member->Balance && !Member->bBankError);
+            ensureAlways(Member->LostKit==(Trip?0:2));
         }
         UE_LOG(LogTemp,Display,TEXT("Night failure verified outcome=%d crew=%d"),Outcome,Count);
-        ++Trip;
-        Step=0;
-        GetWorld()->ServerTravel(FString(TEXT("/Engine/Maps/Entry?game=/Script/PointBlankRange.Dock04Mode?Garage"))+
-            (Count==4?TEXT("?listen"):TEXT("")),true);
+        Step=88;
+        Until=Now+.65;
         return;
     }
     if (Stairs)
@@ -614,6 +630,22 @@ void ADock04State::CheckNightShift()
             if (!Way)
             {
                 ensureAlways(Cut.Type==OffBooks::Live);
+                const int Priority=Freight::SpecialBox(*this);
+                ensureAlways(Priority!=INDEX_NONE && Priority!=OffBooks::Office);
+                ensureAlways(BoxUnlocked(*this,Priority)==(Priority==1 || Priority==3));
+                ensureAlways(Op->TeleportTo({-100,1280,96},FRotator(0,90,0)));
+                ensureAlways(Freight::AtBoard(*this,*Op));
+                Host->ServerUse();
+                ensureAlways((Progress&Freight::Clearance) && BoxUnlocked(*this,Priority) && !bSecurityOff);
+                ensureAlways(!BoxUnlocked(*this,NightShift::SafeBox));
+                Shot(TEXT("Manifest"),90,0);
+                Way=2;
+                Until=Now+.5;
+                return;
+            }
+            if (Now<Until) return;
+            if (Way==2)
+            {
                 ensureAlways(Op->TeleportTo({-40,1620,496},FRotator(0,90,0)));
                 Shot(TEXT("Manager"),90,-23);
                 Host->ServerRummage(Item);
@@ -700,11 +732,16 @@ void ADock04State::CheckNightShift()
                 if (!High)
                 {
                     ensureAlways(SecurityLevel==2);
-                    const FVector Back=Op->GetActorLocation();
-                    ensureAlways(Op->TeleportTo({-1870,950,96},FRotator::ZeroRotator));
-                    Host->ServerUse();
-                    ensureAlways(SecurityLevel==2 && !bSecurityOff);
-                    ensureAlways(Op->TeleportTo(Back,FRotator::ZeroRotator));
+                    // The panel remains usable after alarm. Leave it alone on
+                    // standard runs so they still exercise the dye deadline.
+                    if (CheckCut)
+                    {
+                        const FVector Back=Op->GetActorLocation();
+                        ensureAlways(Op->TeleportTo({-1870,950,96},FRotator::ZeroRotator));
+                        Host->ServerUse();
+                        ensureAlways(SecurityLevel==2 && bSecurityOff && !LoadingBeams[0]->IsVisible());
+                        ensureAlways(Op->TeleportTo(Back,FRotator::ZeroRotator));
+                    }
                 }
                 else ensureAlways(!SecurityLevel);
             }
@@ -761,7 +798,7 @@ void ADock04State::CheckNightShift()
             Host->ServerUse();
             const auto& Cut=Finds[OffBooks::Index];
             ensureAlways(Cut.Type==((Trip || CheckCut)?OffBooks::Clean:OffBooks::Stained));
-            ensureAlways(!DyeAt && CargoValue()==18000+(Trip?0:Bonus) && !Carrier);
+            ensureAlways(!DyeAt && CargoValue()==4500*Count+(Trip?0:Bonus) && !Carrier);
             UE_LOG(LogTemp,Display,TEXT("NS04 manager return type=%d stowed=%d"),Cut.Type,Cut.Stowed);
             Host->ServerDepart();
             ensureAlways(bLeaving);
@@ -830,18 +867,18 @@ void ADock04State::CheckNightShift()
     {
         Deadline=Now-.01;
         TickEscape();
-        ensureAlways(Outcome==1);
+        ensureAlways(Outcome==1 && ElapsedSeconds>0 && (Trip?AlarmSeconds<0:AlarmSeconds>=0));
+        ensureAlways(PayrollValue()==4500*Count);
+        ensureAlways(!Trip || (Host->SpentKit&HQ::PickKit));
         for (auto* Member:Crew)
         {
             const int64 Old=Member->Balance;
             Member->SettleRaid(*this);
-            ensureAlways(Member->Payout==(18000+(Trip?0:Bonus))/Count && Member->Balance==Old && !Member->bBankError);
+            ensureAlways(Member->Payout==4500+(Trip?0:Bonus/Count) && Member->Balance==Old && !Member->bBankError);
         }
         UE_LOG(LogTemp,Display,TEXT("NS01 paid trip=%d crew=%d total=%d"),Trip,Count,CargoValue());
-        ++Trip;
-        Step=0;
-        GetWorld()->ServerTravel(FString(TEXT("/Engine/Maps/Entry?game=/Script/PointBlankRange.Dock04Mode?Garage"))+
-            (Count==4?TEXT("?listen"):TEXT("")),true);
+        Step=88;
+        Until=Now+.65;
     }
 #endif
 }

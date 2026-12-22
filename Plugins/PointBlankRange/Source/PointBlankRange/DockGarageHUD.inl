@@ -150,10 +150,12 @@
             const int Job=Planning?HQ::JobId(Selected):State->Contract;
             const auto* Brief=Job?&HQ::Job(Job):nullptr;
             Redline->Label(InfoX,GM-108,Job==6?TEXT("NIGHT SHIFT"):Job==5?TEXT("TUTORIAL"):TEXT("DISPATCH"),Paper,32,false,false,false,true);
-            Redline->Label(InfoX,GM-56,Job==6?TEXT("NS-01   /   PAYROLL"):Job==5?TEXT("BASIC TRAINING"):Brief?Brief->Name:Mission,Gold,21);
+            Redline->Label(InfoX,GM-56,Job==6?TEXT("NIGHT CREW   /   PAYROLL"):Job==5?TEXT("BASIC TRAINING"):Brief?Brief->Name:Mission,Gold,21);
             Redline->Label(InfoX,GM+5,Brief?Brief->Brief:TEXT("Choose a job at the planning table."),Paper,19);
             Redline->Label(InfoX,GM+44,Brief?Brief->Access:TEXT("No active job"),Paper,19);
-            Redline->Label(InfoX,GM+86,Job==6?TEXT("Bring a pick or defend the drill for 22s."):Job==5?TEXT("Using a pick spends it, even in training."):TEXT("Start at dispatch. Equipped gear is at risk."),Muted,17);
+            if (Job==6 && !Planning)
+                Redline->Label(InfoX,GM+86,TEXT("Gear at risk   /   ")+Dollars(HQ::Value(PC->Kit)),Gold,18);
+            else Redline->Label(InfoX,GM+86,Job==6?TEXT("Check the Dispatch board for priority freight."):Job==5?TEXT("Using a pick spends it, even in training."):TEXT("Start at dispatch. Equipped gear is at risk."),Muted,17);
             if (Planning) Action=HostPlayer?TEXT("[ ENTER ]   SELECT CONTRACT"):TEXT("Only the host can choose a contract");
             else if (!State->Contract) Action=TEXT("Choose a contract at the planning table first");
             else if (!Selected) Action=PC->bReady?TEXT("[ ENTER ]   CANCEL READY"):TEXT("[ ENTER ]   READY UP");

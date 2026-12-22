@@ -49,7 +49,7 @@ void ADock04State::TickEscape()
     const float Now=float(GetServerWorldTimeSeconds());
     TArray<ADock04Controller*,TInlineAllocator<4>> Crew;
     int32 Aboard=0;
-    bool CanContinue=false;
+    int32 Alive=0;
     for (auto It=GetWorld()->GetPlayerControllerIterator(); It; ++It)
     {
         auto* PC=Cast<ADock04Controller>(It->Get());
@@ -58,7 +58,7 @@ void ADock04State::TickEscape()
         Crew.Add(PC);
         if (Op->Life==0)
         {
-            CanContinue=true;
+            ++Alive;
             if (AtVan(*Op)) ++Aboard;
         }
     }
@@ -66,6 +66,7 @@ void ADock04State::TickEscape()
     if (!RaidId.IsValid())
     {
         RaidId=FGuid::NewGuid();
+        RaidStartedAt=Now;
         Deadline=Now+(IsTraining()?300.f:JobSeconds);
         ForceNetUpdate();
     }
@@ -74,18 +75,26 @@ void ADock04State::TickEscape()
         Passengers=uint8(Aboard);
         ForceNetUpdate();
     }
-    if (CanContinue && Now<Deadline) return;
+    if (Alive && Now<Deadline) return;
+    Survived=Alive;
+    ElapsedSeconds=FMath::Max(0,FMath::FloorToInt(Now-RaidStartedAt));
 
     // Freeze the result before publishing any operator's share. The penalties
     // are forfeited, never redistributed to players who did make the van.
-    Outcome=!CanContinue ? 2 : Aboard>0 && (Progress & ShipmentLoaded) ? 1 : 3;
-    const int32 Share=Outcome==1 ? (IsTraining()?TrainingAward:CargoValue()/Crew.Num()) : 0;
+    Outcome=!Alive ? 2 : Aboard>0 && (Progress & ShipmentLoaded) ? 1 : 3;
+    // Departed operators forfeit their payroll. Optional loot keeps the
+    // original even split across the crew present at settlement.
+    const int32 Share=Outcome!=1?0:IsTraining()?TrainingAward:
+        PayrollPerOperator+(CargoValue()-PayrollValue())/Crew.Num();
     for (ADock04Controller* PC : Crew)
     {
         const auto* Op=CastChecked<ACoopOperator>(PC->GetPawn());
         const bool Boarded=Op->Life==0 && AtVan(*Op);
         PC->ExitResult=Outcome!=1 ? 4 : Op->Life==2 ? 3 : Boarded ? 1 : 2;
         PC->Payout=PC->ExitResult==1 ? Share : PC->ExitResult==3 ? Share/2 : 0;
+        PC->SpentKit=PC->IssuedPersonalKit&~PC->Kit;
+        PC->LostKit=(!IsTraining() && PC->ExitResult!=1)?(PC->IssuedPersonalKit&PC->Kit):0;
+        PC->LostLoot=AbandonedValue(*Op);
         if (IsExpedition()) PC->SettleRaid(*this);
         PC->ForceNetUpdate();
         UE_LOG(LogTemp,Display,TEXT("Dock exit player=%s result=%d payout=%d"),

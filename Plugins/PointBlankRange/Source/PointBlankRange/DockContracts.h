@@ -6,7 +6,7 @@ namespace HQ
 struct FContract { const TCHAR* Name; const TCHAR* Brief; const TCHAR* Access; const TCHAR* Options; };
 inline constexpr FContract Jobs[]={
     {TEXT("TUTORIAL"),TEXT("Tutorial   /   Clear rooms and steal marked bills."),TEXT("Loaner gear. First clear pays $1,500 each."),TEXT("?Killhouse")},
-    {TEXT("NIGHT SHIFT"),TEXT("Steal the warehouse payroll.   $18,000"),TEXT("Loading trips the alarm. Staff favours slim picks."),TEXT("?NightShift")}
+    {TEXT("NIGHT SHIFT"),TEXT("Payroll   $4,500 each + shared valuables"),TEXT("Loading trips the alarm. Staff favours slim picks."),TEXT("?NightShift")}
 };
 // Contract IDs are stable across travel. The public and test board are identical.
 inline constexpr int JobCount() { return UE_ARRAY_COUNT(Jobs); }

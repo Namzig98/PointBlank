@@ -58,6 +58,7 @@ void ADock04State::DevAction(ADock04Controller& PC,int32 Action)
         {
             for (TActorIterator<ADockGuard> It(GetWorld());It;++It) It->Destroy();
             SecurityLevel=ClosedRoutes=0;
+            AlarmSeconds=-1;
             DyeAt=DeliveryUntil=EscalateAt=SecurityPoll=CameraPoll=0;
             SecurityPoint=FVector::ZeroVector;
             bExitOrdered=bSecurityOff=bBackupSent=bServiceOpen=false;

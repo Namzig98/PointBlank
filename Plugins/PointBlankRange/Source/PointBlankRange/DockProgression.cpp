@@ -24,6 +24,9 @@ void ADock04Controller::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 
     DOREPLIFETIME(ADock04Controller,ExitResult);
     DOREPLIFETIME(ADock04Controller,Payout);
+    DOREPLIFETIME(ADock04Controller,LostKit);
+    DOREPLIFETIME(ADock04Controller,SpentKit);
+    DOREPLIFETIME(ADock04Controller,LostLoot);
 }
 
 // Trusted LAN identity. Only the host's save owns guest cash and equipment.
@@ -87,7 +90,8 @@ void ADock04Controller::ServerRegister_Implementation(FGuid Id)
             if (!Bank->EnsureSaved(Slot))
             { bBankError=true; ClientPackNotice(TEXT("Deployment save failed")); return; }
             Manifest.Remove(Slot);
-            Kit=Terms.LoanerGear|(Kit&Terms.AllowedExtras);
+            IssuedPersonalKit=Kit&Terms.AllowedExtras;
+            Kit=Terms.LoanerGear|IssuedPersonalKit;
             Op->IssueGear(Kit);
             Kit&=~8;
             AccountSlot=Slot;
@@ -99,6 +103,7 @@ void ADock04Controller::ServerRegister_Implementation(FGuid Id)
         if (!State->bDevSandbox && !Bank->SaveTo(Slot))
         { bBankError=true; ClientPackNotice(TEXT("Deployment save failed")); return; }
         Manifest.Remove(Slot);
+        IssuedPersonalKit=Kit&HQ::PersonalMask&~1;
 #if !UE_BUILD_SHIPPING
         Kit|=Preview.ExtraGear;
 #endif

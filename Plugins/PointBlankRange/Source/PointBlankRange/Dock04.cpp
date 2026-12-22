@@ -185,9 +185,10 @@ bool InReach(const ACoopOperator& Player, const FTask& Task)
 #include "TimerManager.h"
 namespace
 {
+namespace Freight { bool Sealed(const ADock04State&,int); }
 bool BoxUnlocked(const ADock04State& State,int Index)
 {
-    if (State.IsNightShift()) return Index!=NightShift::SafeBox || (State.OpenSafes&NightShift::Unlocked);
+    if (State.IsNightShift()) return Index==NightShift::SafeBox ? !!(State.OpenSafes&NightShift::Unlocked) : !Freight::Sealed(State,Index);
     if (!State.IsExpedition()) return true;
     if (Index!=0) return true;
     return (State.OpenSafes&(1u<<Index))!=0;
@@ -278,10 +279,28 @@ int32 ADock04State::LoadedCount() const
     return (Progress&Delivered)?1:0;
 }
 
+int32 ADock04State::PayrollValue() const
+{
+    return IsTraining()?TrainingAward:PayrollPerOperator*DeployedCrew;
+}
+
+int32 ADock04State::AbandonedValue(const ACoopOperator& Op) const
+{
+    if (!IsNightShift()) return 0;
+    int32 Value=0;
+    for (int I=0;I<Finds.Num();++I)
+    {
+        const auto& F=Finds[I];
+        if (!F.Stowed && (F.Holder==&Op || F.DroppedBy.Get()==&Op))
+            Value+=LootValue(*this,EJob(FirstFind+I));
+    }
+    return Value;
+}
+
 int32 ADock04State::CargoValue() const
 {
     if (IsTraining()) return (Progress&Delivered)?TrainingAward:0;
-    return StowedValue(*this)+((Progress&Delivered)?18000:0);
+    return StowedValue(*this)+((Progress&Delivered)?PayrollValue():0);
 }
 
 void ADock04State::DropShipment(ACoopOperator* Holder,bool bManual,int32 FindIndex)
@@ -289,7 +308,11 @@ void ADock04State::DropShipment(ACoopOperator* Holder,bool bManual,int32 FindInd
     if (!HasAuthority() || Outcome || !Holder) return;
     if (!bManual)
         for (int I=0; I<Finds.Num(); ++I)
-            if (Finds[I].Holder==Holder) DropShipment(Holder,true,I);
+            if (Finds[I].Holder==Holder)
+            {
+                Finds[I].DroppedBy=Holder;
+                DropShipment(Holder,true,I);
+            }
     FDockFind* Find=Finds.IsValidIndex(FindIndex)?&Finds[FindIndex]:nullptr;
     if (Find && Find->Holder!=Holder) return;
     const bool Main=!Find && Carrier==Holder && !(Progress & Delivered);
@@ -356,6 +379,13 @@ void ADock04Controller::UseNearby(uint8 Requested,uint8 Place)
         (State->Deadline>0 && State->GetServerWorldTimeSeconds()>=State->Deadline)) return;
     if ((!Requested && TryRevive()) || Operator->Life) return;
     if (!Requested && Safes::Interact(*State,*this,*Operator,false)) return;
+    if (!Requested && Freight::AtBoard(*State,*Operator) && !(State->Progress&Freight::Clearance))
+    {
+        State->Progress|=Freight::Clearance;
+        State->ForceNetUpdate();
+        UE_LOG(LogTemp,Display,TEXT("NS05 crew pass issued for %s"),Freight::Room(Freight::SpecialBox(*State)));
+        return;
+    }
     if (!Requested && State->AtVan(*Operator))
     {
         for (auto& F : State->Finds)
@@ -412,6 +442,10 @@ void ADock04State::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
     DOREPLIFETIME(ADock04State,Progress);
     DOREPLIFETIME(ADock04State,RaidId);
     DOREPLIFETIME(ADock04State,Deadline);
+    DOREPLIFETIME(ADock04State,ElapsedSeconds);
+    DOREPLIFETIME(ADock04State,AlarmSeconds);
+    DOREPLIFETIME(ADock04State,DeployedCrew);
+    DOREPLIFETIME(ADock04State,Survived);
     DOREPLIFETIME(ADock04State,bLeaving);
     DOREPLIFETIME(ADock04State,Passengers);
     DOREPLIFETIME(ADock04State,SecurityLevel);
@@ -525,6 +559,9 @@ void ADock04State::BeginPlay()
     }
     if (HasAuthority()) Navigation=MakeShared<FDockNavigation>();
     Contract=IsA<ADockNightShiftState>()?6:5;
+    // Freeze this before registration consumes the manifest during travel.
+    if (HasAuthority())
+        DeployedCrew=FMath::Clamp(GetGameInstance()->GetSubsystem<UDockManifest>()->Outbound.Num(),1,4);
     FDockBuilder Map(this);
     if (IsNightShift()) NightShift::Build(Map);
     else Killhouse::Build(Map);
@@ -606,10 +643,7 @@ void ADock04State::BeginPlay()
             if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")) && FParse::Param(FCommandLine::Get(),TEXT("NightCheck"))
                 && !FParse::Param(FCommandLine::Get(),TEXT("NightStairs"))) DeployPatrols=false;
 #endif
-            // Snapshot the departing roster before registration consumes the
-            // manifest. During travel PlayerArray may include only the host.
-            if (DeployPatrols)
-                NightShift::Deploy(*GetWorld(),FMath::Clamp(GetGameInstance()->GetSubsystem<UDockManifest>()->Outbound.Num(),1,4));
+            if (DeployPatrols) NightShift::Deploy(*GetWorld(),DeployedCrew);
             UE_LOG(LogTemp,Display,TEXT("NS01 warehouse ready authority=%d boxes=%d"),HasAuthority(),Map.Boxes);
         }
         else for (int I=0;I<Killhouse::DoorCount;++I)

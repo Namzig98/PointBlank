@@ -70,7 +70,9 @@ if (PC->bPacking && !Op->Life)
     {
         static constexpr EArt FindArt[]={EArt::Phone,EArt::Passport,EArt::Ledger,EArt::Watch,EArt::Drive,
             EArt::Ingot,EArt::Cash,EArt::Cigars,EArt::Sapphire,EArt::Chip,EArt::Ingot,EArt::Rifle,
-            EArt::Cash,EArt::Cash,EArt::Cash};
+            EArt::Cash,EArt::Cash,EArt::Cash,
+            EArt::Seal,EArt::Cash,EArt::Freight,EArt::Ledger,EArt::Chip,
+            EArt::Ingot,EArt::Jewels,EArt::Freight,EArt::Ledger,EArt::Drive};
         static_assert(UE_ARRAY_COUNT(FindArt)==UE_ARRAY_COUNT(Catalog));
         EArt Icon=EArt::Cash;
         if (IsFind(K))
@@ -122,6 +124,11 @@ if (PC->bPacking && !Op->Life)
             Box(X+10,Y+122,DX-20,4,Line);
             if (Active) Box(X+10,Y+122,(DX-20)*FMath::Clamp((LocalTimeSeconds-PC->SearchStart)/(IsFind(K)?1.4f:RummageSeconds),0.f,1.f),4,Gold);
             return;
+        }
+        if (IsFind(K) && Freight::IsSpecial(State->Finds[uint8(K)-FirstFind].Type))
+        {
+            Frame(X,Y,DX,DY,Gold);
+            Print(X+6,Y+DY-19,TEXT("RARE"),Gold,14,true);
         }
         LootArt(K,X,Y,DX,DY);
         Print(X+6,Y+3,LabelFor(K,DX),Required?Mint:White,DX<100?14:16);
@@ -194,8 +201,13 @@ if (PC->bPacking && !Op->Life)
     const int VX=BoxX,VR=InBox?VX+Columns*Pitch-3:NearbyX+366;
     const bool Over=Dropping && FPackView::Column(PC->PackCursor)==0;
     if (Over) Frame(NearbyX,130,InBox?355:391,LootHeight,Mint);
-    Layer(InBox?EArt::Lockbox:EArt::Vicinity,VX-10,153,210,48);
-    if (InBox) Print(VX+122,156,FString::Printf(TEXT("%02d"),Pack.BoxIndex+1),Cream,22,true);
+    if (InBox && State->IsNightShift() && Pack.BoxIndex>=0 && Pack.BoxIndex<NightShift::SafeBox)
+        Print(VX,156,FString::Printf(TEXT("%02d  %s"),Pack.BoxIndex+1,Freight::Sources[Pack.BoxIndex].Container),Cream,18,true);
+    else
+    {
+        Layer(InBox?EArt::Lockbox:EArt::Vicinity,VX-10,153,210,48);
+        if (InBox) Print(VX+122,156,FString::Printf(TEXT("%02d"),Pack.BoxIndex+1),Cream,22,true);
+    }
     const FString Source=Pack.Pages()>1?FString::Printf(TEXT("NEXT   %d/%d  >"),Page+1,Pack.Pages()):
         FString(InBox?TEXT("4 x 4"):TEXT("GROUND"));
     const bool Next=Pack.Pages()>1 && FPackView::Inside(PC->PackCursor,NearbyX+192,130,199,68);

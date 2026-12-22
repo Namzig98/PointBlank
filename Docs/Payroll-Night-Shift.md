@@ -18,6 +18,12 @@ The receiving support was shifted and two props shortened for door clearance. A 
 
 All approaches pay the same $18,000 before optional loot. The standalone NightShift.cmd test profile supplies one practice pick. Standard garage play requires purchase and deployment. No new persistent currency or unlocks. The room ideas below include proposals beyond the playable test.
 
+## NS-05 · Priority freight
+
+One of the five non-office containers has a $3,600 shipment each raid. Press **E** at the Dispatch board beside the dye warning to read the original destination and claim a crew pass. Reefer, Cold Store and Roof shipments need the pass or disconnected security. Locker and Dispatch shipments are open. The manager’s $4,200 bundle is independent. Searching reveals the rare item. Each bonus takes 2 × 2 cells. Together with the 3 × 2 payroll they exceed a basic bag, so split the haul, bring a field pack or unload early. The van still needs payroll.
+
+For this balance test, each deployed seat adds $4,500 to payroll. Each boarded operator earns $4,500 plus an even share of the stowed extras among the crew present at settlement. The existing death and missed-extraction penalties apply. The van screen in the Garage shows the value of equipment at risk. The report separates gross cargo from personal payout and shows the first alarm, survival, equipment used or lost and abandoned personal finds. Unsearched items are not counted as personal loss.
+
 ## NS-04 · Working shift
 
 The front packs taped parcels under produce and counts cash in the back. Calm guards pause facing work surfaces, entrances and the floor below. Their actual facing changes what they can see. Watch a full stop before choosing a crossing. A delivery call, suspicion or a drill can interrupt the routine.
@@ -46,7 +52,7 @@ The van backs into a blind alley. From the rear doors you can hear a forklift re
 | Security and lockers | Cut the panel and search coats for a watch or a phone. A radio lets you hear where guards are moving. | A door opens into the shared locker aisle while someone is rummaging. |
 | Supervisor's office | Look through wired glass into counting. A desk ledger and the second counting-room entrance reward the detour. | A runner may carry a loose cash bag through here toward the staff door. The required payroll stays in the safe. |
 | Workshop and packing | Open a tool case, take a compact gem or follow the conveyor to the cage. | Rattling machinery masks footsteps. A return door connects to the main floor behind the crew. |
-| Counting room | Take the $18,000 payroll. Spend a $600 single-use pick or defend the 22-second drill. | The crew must cover the office and cage after the central shutter drops. Guards use only open routes. |
+| Counting room | Take the payroll. Spend a $600 single-use pick or defend the 22-second drill. | The crew must cover the office and cage after the central shutter drops. Guards use only open routes. |
 | Bonded cage | Optional confiscated goods include a device that looks almost like a valuable. | It casts a second shadow. Handling it pulls the whole crew through. |
 
 Leave the office route available from the start. A player who plans ahead can clear the return path before starting the drill. Lockdown seals the loading door and the central counting entrance. Staff stays accessible from every room, even if someone was left in the alley. Keep both sides of each shutter clear of loot spawns.

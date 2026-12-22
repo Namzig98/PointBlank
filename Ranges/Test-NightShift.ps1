@@ -31,6 +31,7 @@ function Start-NightParticipant([int]$slot,[string]$url) {
     if ($Pressure) { $flags+=" -NightPressure -UseFixedTimeStep -FPS=30 -Dock04Guards" }
     if ($Awareness) { $flags+=" -NightAwareness -UseFixedTimeStep -FPS=30" }
     if ($Roster) { $flags+=" -NightRoster" }
+    if ($Failures -and !$Crew -and !$pass) { $flags=$flags.Replace("-nullrhi","-windowed -ResX=960 -ResY=540 -RenderOffscreen") }
     if (!$Failures -and !$Crew -and !$pass -and !$Pressure -and !$FullRoster) { $flags=$flags.Replace("-nullrhi","-windowed -ResX=1280 -ResY=800 -RenderOffscreen") }
     if ((!$Crew -or $FixedCrew) -and !$Stairs) { $flags+=" -UseFixedTimeStep -FPS=30" }
     if ($pass) { $flags+=" -SliceReload" }

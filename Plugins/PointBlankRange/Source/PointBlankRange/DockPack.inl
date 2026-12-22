@@ -62,7 +62,7 @@ int LootValue(const ADock04State& State,EJob Kind)
         const int Type=State.Finds[Index].Type;
         return Type>0 && Type<=int(UE_ARRAY_COUNT(Catalog))?FMath::RoundToInt(Catalog[Type-1].Value*DockDev::For(State).Loot):0;
     }
-    return Kind==EJob::Cash?18000:0;
+    return Kind==EJob::Cash?State.PayrollValue():0;
 }
 int StashValue(const ADock04State& State,const ACoopOperator& Player)
 {
@@ -374,6 +374,7 @@ void ADock04Controller::ServerPack_Implementation(uint8 Item,bool Drop,uint8 Pla
             F.Type=OffBooks::Clean;
             RaidState->DyeAt=0;
         }
+        F.DroppedBy.Reset();
         F.Holder=PlayerOp;
         F.Drop=FVector::ZeroVector;
         RaidState->ApplyProgress();

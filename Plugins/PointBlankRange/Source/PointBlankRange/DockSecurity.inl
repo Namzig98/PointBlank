@@ -140,6 +140,8 @@ void ADock04State::RaiseSecurity(FVector Point,bool Loud)
     // A lone sound gives the crew a chance to go quiet. Confirmed contact
     // or a second report during that window starts a fixed alarm countdown.
     SecurityLevel=(Loud || (SecurityLevel==1 && Now<EscalateAt))?2:1;
+    if (IsNightShift() && SecurityLevel==2 && AlarmSeconds<0)
+        AlarmSeconds=FMath::Max(0,FMath::FloorToInt(Now-RaidStartedAt));
     EscalateAt=Now+(SecurityLevel==1?6.f:DockDev::For(*this).Alarm);
     if (SecurityLevel==2 && IsNightShift() && !bSecurityOff &&
         Finds.IsValidIndex(OffBooks::Index) && Finds[OffBooks::Index].Type==OffBooks::Live) DyeAt=Now+90.f;

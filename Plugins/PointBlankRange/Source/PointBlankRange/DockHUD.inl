@@ -48,15 +48,20 @@ void ADock04HUD::DrawHUD()
     if (State->Outcome)
     {
         const bool Won=State->Outcome==1;
+        if (State->IsNightShift())
+        {
+            #include "DockResults.inl"
+            return;
+        }
         const float X=(W/LayoutScale-458)*.5f,Y=(H/LayoutScale-258)*.5f;
         Redline->Image(nullptr,0,0,W/LayoutScale,H/LayoutScale,FLinearColor(0,0,0,.54f));
         Redline->Blur(X,Y,458,258);
         Redline->Image(GearIcons[uint8(EArt::GlassPanel)],X,Y,458,258);
         Redline->Image(nullptr,X,Y,458,4,Won?Mint:Red);
-        Redline->Label(X+26,Y+22,State->IsTraining()?TEXT("TUTORIAL   /   TRAINING REPORT"):TEXT("NIGHT SHIFT   /   AFTER ACTION"),Muted,16);
-        Redline->Label(X+26,Y+46,Won?(State->IsTraining()?TEXT("DRILL COMPLETE"):TEXT("CREW EXTRACTED")):State->Outcome==2?TEXT("CREW WIPED"):TEXT("DEPARTURE MISSED"),
+        Redline->Label(X+26,Y+22,TEXT("TUTORIAL   /   TRAINING REPORT"),Muted,16);
+        Redline->Label(X+26,Y+46,Won?TEXT("DRILL COMPLETE"):State->Outcome==2?TEXT("CREW WIPED"):TEXT("DEPARTURE MISSED"),
             Won?Mint:Red,31,true);
-        Redline->Label(X+26,Y+99,State->IsTraining()?FString(TEXT("Loaner gear returned.")):FString::Printf(TEXT("VAN    $%d      /      %d ABOARD"),Won?State->CargoValue():0,State->Passengers),White,18);
+        Redline->Label(X+26,Y+99,TEXT("Loaner gear returned."),White,18);
         const TCHAR* Status=PC->ExitResult==1?TEXT("ON BOARD"):PC->ExitResult==2?TEXT("LEFT BEHIND"):
             PC->ExitResult==3?TEXT("KILLED"):PC->ExitResult==4?TEXT("JOB FAILED"):TEXT("SETTLING");
         Redline->Label(X+26,Y+129,FString::Printf(TEXT("%s     +$%d"),Status,PC->Payout),Gold,20);
@@ -178,7 +183,7 @@ void ADock04HUD::DrawHUD()
     const int Underline=Widths[uint8(Phase)-uint8(EArt::Secure)];
     const float TitleX=CombatLeft/Scale;
     Redline->Image(GearIcons[uint8(EArt::Plate)],TitleX-17,TopEdge-4,Underline+94,106);
-    Redline->Label(TitleX,TopEdge+6,State->IsNightShift()?TEXT("NS-01   /   NIGHT SHIFT"):TEXT("00   /   TUTORIAL"),
+    Redline->Label(TitleX,TopEdge+6,State->IsNightShift()?TEXT("DOCK 04   /   NIGHT SHIFT"):TEXT("00   /   TUTORIAL"),
         CombatAmber,17,false,false,false,false,60);
     const auto* Bills=State->IsTraining()?State->Finds.FindByPredicate([](const FDockFind& F){return F.Type==Killhouse::Bills;}):nullptr;
     if (State->IsNightShift() && !Loaded && !State->Carrier)
@@ -251,6 +256,17 @@ void ADock04HUD::DrawHUD()
             Banner(State->SecurityLevel>=2?TEXT("Sensors offline   /   Alarm stays active"):TEXT("Sensors offline"),Mint,H*.68f);
             Prompt=true;
         }
+        else if (Freight::AtBoard(*State,*Op))
+        {
+            const int Box=Freight::SpecialBox(*State);
+            if (Box!=INDEX_NONE)
+            {
+                const bool Read=(State->Progress&Freight::Clearance)!=0;
+                Banner(Read?FString::Printf(TEXT("Priority freight   /   %s   /   Crew cleared"),Freight::Room(Box)):
+                    FString(TEXT("[E]   Read manifest and claim crew pass")),Mint,H*.68f);
+                Prompt=true;
+            }
+        }
         else if (SafeIndex>=0 && Safes::Running(*State,SafeIndex)) Prompt=true;
         else if (SafeIndex>=0)
         {
@@ -292,7 +308,11 @@ void ADock04HUD::DrawHUD()
         else
         {
             const auto Nearby=NearbyFinds(*State,*Op);
-            if (Nearby.IsEmpty() && ReachableBox(*State,*Op)!=INDEX_NONE)
+            const int Priority=Freight::SpecialBox(*State);
+            if (Nearby.IsEmpty() && Freight::Sealed(*State,Priority) &&
+                InReach(*Op,{EJob::Cash,BoxLocation(*State,Priority),{}}))
+                Banner(TEXT("Sealed   /   Get a Dispatch pass or cut security"),Gold,H*.68f);
+            else if (Nearby.IsEmpty() && ReachableBox(*State,*Op)!=INDEX_NONE)
                 Banner(TEXT("[E]   Open empty lockbox"),Mint,H*.68f);
             else if (Nearby.Num())
             {

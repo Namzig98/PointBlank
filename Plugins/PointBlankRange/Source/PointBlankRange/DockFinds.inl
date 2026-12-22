@@ -17,10 +17,19 @@ constexpr FFindSpec Catalog[]={
     {TEXT("Rifle case"),TEXT("Rifle"),2400,4,1},
     {TEXT("Manager's cut"),TEXT("Mgr cut"),4200,2,2},
     {TEXT("Off-books cash"),TEXT("Cash"),4200,2,2},
-    {TEXT("Ink-stained bills"),TEXT("Stained"),250,2,2}
+    {TEXT("Ink-stained bills"),TEXT("Stained"),250,2,2},
+    {TEXT("Customs seal"),TEXT("Seal"),750},
+    {TEXT("Cash tips"),TEXT("Tips"),300},
+    {TEXT("Cold shipment"),TEXT("Crate"),1100,2,2},
+    {TEXT("Fake manifest"),TEXT("Forms"),850,2,1},
+    {TEXT("Relay module"),TEXT("Relay"),700,2,1},
+    {TEXT("Bonded silver"),TEXT("Bars"),3600,2,2},
+    {TEXT("Stolen jewels"),TEXT("Jewels"),3600,2,2},
+    {TEXT("Sealed kilo"),TEXT("Kilo"),3600,2,2},
+    {TEXT("Bearer bonds"),TEXT("Bonds"),3600,2,2},
+    {TEXT("Cipher kit"),TEXT("Kit"),3600,2,2}
 };
 // Random bins use 2x2 quadrants. Only safes have room for the two oversized finds.
-constexpr uint8 StandardFindTypes=10;
 bool UsesSafeLayout(const ADock04State& State,int I)
 {
     return State.IsTraining() && I==0;
@@ -31,7 +40,7 @@ namespace OffBooks
 {
 constexpr int Office=4, Index=Office*PerBox;
 constexpr uint8 Live=13, Clean=14, Stained=15;
-static_assert(UE_ARRAY_COUNT(Catalog)==Stained);
+
 // Keep a stable ID and footprint while a client is inspecting or dragging it.
 // Only a successful server pickup disarms the pack permanently.
 void Update(ADock04State& State)
@@ -46,6 +55,62 @@ void Update(ADock04State& State)
     State.ForceNetUpdate();
     UE_LOG(LogTemp,Display,TEXT("NS04 manager cut type=%d"),int(Cut.Type));
 }
+}
+namespace Freight
+{
+// One-based catalog IDs. Only the manager's permanent slot uses a dye pack.
+struct FSource { const TCHAR* Location; const TCHAR* Container; uint8 Pool[5]; uint8 Special; };
+constexpr uint32 Trim[]={0xD2662A,0x59928A,0x7ABBD7,0xB58150,0xBD5252,0x8071AC};
+constexpr FSource Sources[]={
+    {TEXT("REEFER"),     TEXT("TRAILER CRATE"), {6,8,16,18,19},21},
+    {TEXT("LOCKERS"),    TEXT("CREW LOCKER"),   {1,2,4,8,17},22},
+    {TEXT("COLD STORE"), TEXT("COLD CASE"),     {6,7,9,16,18},23},
+    {TEXT("DISPATCH"),   TEXT("FILE BOX"),      {1,2,3,16,19},24},
+    {TEXT("MANAGER"),    TEXT("OFFICE SAFE"),   {3,4,5,7,9},0},
+    {TEXT("ROOF"),       TEXT("SERVICE CASE"),  {1,5,6,10,20},25}
+};
+static_assert(UE_ARRAY_COUNT(Sources)==NightShift::SafeBox && UE_ARRAY_COUNT(Catalog)==25);
+static_assert(UE_ARRAY_COUNT(Trim)==NightShift::SafeBox);
+constexpr bool IsSpecial(uint8 Type) { return Type>=21 && Type<=25; }
+const TCHAR* Room(int Box)
+{
+    return Box>=0 && Box<NightShift::SafeBox?Sources[Box].Location:TEXT("");
+}
+int SpecialBox(const ADock04State& State)
+{
+    // Address survives pickup, stow and reboxing. BoxId tracks the current box.
+    const int Index=State.Finds.IndexOfByPredicate([](const FDockFind& F){return IsSpecial(F.Type);});
+    return Index==INDEX_NONE?INDEX_NONE:Index/PerBox;
+}
+constexpr uint8 Clearance=1<<4;
+const FVector Board(-100,1425,148);
+bool AtBoard(const ADock04State& State,const ACoopOperator& Op)
+{
+    return State.IsNightShift() && !State.bLeaving && InReach(Op,{EJob::Power,Board,{}});
+}
+bool Sealed(const ADock04State& State,int Box)
+{
+    // Electronic seals on temperature-controlled and service shipments only.
+    return State.IsNightShift() && !State.bSecurityOff && !(State.Progress&Clearance) &&
+        (Box==0 || Box==2 || Box==5) && SpecialBox(State)==Box;
+}
+constexpr bool ValidSources()
+{
+    for (int I=0;I<NightShift::SafeBox;++I)
+    {
+        const auto& Source=Sources[I];
+        if (I==OffBooks::Office ? Source.Special!=0 : !IsSpecial(Source.Special)) return false;
+        uint32 Seen=0;
+        for (uint8 Type:Source.Pool)
+        {
+            if (!Type || Type>20 || (Type>=11 && Type<=15) || (Seen&(1u<<Type))) return false;
+            Seen|=1u<<Type;
+            if (Catalog[Type-1].Width>2 || Catalog[Type-1].Height>2) return false;
+        }
+    }
+    return true;
+}
+static_assert(ValidSources());
 }
 bool IsFind(EJob Kind) { return uint8(Kind)>=FirstFind && uint8(Kind)<FirstFind+FindCount; }
 int StowedValue(const ADock04State& State)
@@ -96,13 +161,31 @@ void BuildLockboxes(FDockBuilder& Map,ADock04State& State)
 {
     using namespace Dock04;
     const int Count=State.IsNightShift()?NightShift::SafeBox:1;
-    if (State.HasAuthority()) State.Finds.SetNum(Count*PerBox);
+    if (State.IsNightShift())
+    {
+        Map.Box(Freight::Board+FVector(0,10,0),{165,6,87},Deep,0,false);
+        Map.Box(Freight::Board+FVector(0,5,23),{156,4,28},Teal,0,false);
+        Map.Sign(Freight::Board+FVector(0,1,23),-90,TEXT("DISPATCH"),15,Chalk);
+        Map.Sign(Freight::Board+FVector(0,1,-2),-90,TEXT("PRIORITY LOAD"),12,Chalk);
+        Map.Box(Freight::Board+FVector(0,4,-23),{48,6,18},Amber,0,false);
+        Map.Sign(Freight::Board+FVector(0,-1,-23),-90,TEXT("PASS"),10,Deep);
+    }
+    int PremiumBox=INDEX_NONE;
+    if (State.HasAuthority())
+    {
+        State.Finds.SetNum(Count*PerBox);
+        if (State.IsNightShift())
+        {
+            PremiumBox=FMath::RandRange(0,Count-2);
+            if (PremiumBox>=OffBooks::Office) ++PremiumBox;
+        }
+    }
     for (int I=0; I<Count; ++I)
     {
         if (State.HasAuthority())
         {
             TArray<uint8> Choices;
-            for (uint8 J=1;J<=StandardFindTypes;++J) Choices.Add(J);
+            if (State.IsNightShift()) for (uint8 Type:Freight::Sources[I].Pool) Choices.Add(Type);
             // G G G B    Gold and the long case cannot share the basic 4x3 pack.
             // G G G S    The final column fits both bills and a compact gem.
             // G G G .
@@ -111,12 +194,14 @@ void BuildLockboxes(FDockBuilder& Map,ADock04State& State)
             constexpr uint8 SafeCells[]={0,12,3,7};
             const bool SafeLayout=UsesSafeLayout(State,I);
             const int N=SafeLayout?PerBox:FMath::RandRange(2,PerBox);
+            const int PremiumSlot=I==PremiumBox?FMath::RandRange(0,N-1):INDEX_NONE;
             for (int J=0;J<N;++J)
             {
                 const int K=SafeLayout?0:FMath::RandRange(0,Choices.Num()-1);
                 auto& Find=State.Finds[I*PerBox+J];
                 Find.Type=SafeLayout?SafeTypes[J]:Choices[K];
-                if (State.IsNightShift() && I==OffBooks::Office && J==0) Find.Type=OffBooks::Live;
+                if (I==OffBooks::Office && J==0) Find.Type=OffBooks::Live;
+                if (J==PremiumSlot) Find.Type=Freight::Sources[I].Special;
                 Find.BoxId=I;
                 Find.BoxCell=SafeLayout?SafeCells[J]:(J%2)*2+(J/2)*8;
                 if (!SafeLayout) Choices.RemoveAtSwap(K);
@@ -138,16 +223,27 @@ void BuildLockboxes(FDockBuilder& Map,ADock04State& State)
                 }
             }
         }
+        const uint32 Stripe=State.IsNightShift()?Freight::Trim[I]:Amber;
         Map.Box(P+FVector(0,0,37),{98,66,74},Deep);
         Map.Box(P+FVector(0,0,69),{102,70,10},Iron,0,false);
-        Map.Box(P+FVector(0,0,60),{100,68,5},Amber,0,false);
+        Map.Box(P+FVector(0,0,60),{100,68,5},Stripe,0,false);
         for (double D : {-1.,1.})
         {
             Map.Box(P+FVector(D*36,0,39),{9,70,74},Iron,0,false);
-            Map.Box(P+FVector(D*36,0,65),{7,72,22},Amber,0,false);
-            Map.Sign(P+FVector(0,D*35,38),D*90,*FString::Printf(TEXT("PB  %02d"),I+1),13,Chalk);
+            Map.Box(P+FVector(D*36,0,65),{7,72,22},Stripe,0,false);
+            if (State.IsNightShift())
+            {
+                Map.Sign(P+FVector(0,D*35,42),D*90,Freight::Room(I),8,Chalk);
+                Map.Sign(P+FVector(0,D*35,28),D*90,*FString::Printf(TEXT("%02d"),I+1),10,Chalk);
+            }
+            else Map.Sign(P+FVector(0,D*35,38),D*90,*FString::Printf(TEXT("PB  %02d"),I+1),13,Chalk);
         }
-        Map.Box(P+FVector(0,0,75),{27,14,2},Amber,0,false);
+        Map.Box(P+FVector(0,0,75),{27,14,2},Stripe,0,false);
+    }
+    if (PremiumBox!=INDEX_NONE)
+    {
+        ensureAlways(Freight::SpecialBox(State)==PremiumBox && State.Finds[OffBooks::Index].Type==OffBooks::Live);
+        UE_LOG(LogTemp,Display,TEXT("NS05 consignment assigned to %s"),Freight::Room(PremiumBox));
     }
 }
 }

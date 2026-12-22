@@ -12,6 +12,14 @@ Integration owns the [player and mission boundaries](Technical-Standards.md#play
 
 Systems owns the [personal loadout](Garage.md#personal-loadout) and server transaction rules. Level design owns replacement geometry and the [station anchors](Garage.md#replacement-garage-handoff). Both current layouts stay playable while the maps are in development.
 
+## NS-05 · Priority freight
+
+Base `3d9c9b7`. NS05-A Gameplay owns loot pools, NS05-B Systems owns payout and kit accounting, NS05-C UI owns the Redline report. Integration owns the Dispatch pass, patrol starts and checks. NS-06 environment art remains separate.
+
+Review the [priority shipment](Payroll-Night-Shift.md#ns-05--priority-freight). Does the crew risk the detour, make a second van trip or leave something behind? Anthony owns the next uncoached run and acceptance of the provisional $4,500 per seat. Check affordability solo and in co-op before tuning again. Full 30-minute review remains open.
+
+**NS05 scripted review** · Win64 Development, RTX 4080, 30 fps test target. Solo `-Cut` (53e17060737e) paid $8,700 then $4,500 and saved $12,600 after a pick. Matched four-process `-Crew -Cut -FixedCrew:$false` (0445856a4a7c) preserved NS-04’s $22,200 and $18,000 crew totals, quiet return with 13 guards and no shots, and $9,450 saved for the host. `-Failures` (628ba0d8f864) passed gear loss, wipe, missed departure and zero cash after restart. `-FullRoster -Cut` (9a01a4e829e7) verified the Reefer seal and crew pass. Tutorial (250358ef8723) and architecture passed. Reviewed Dispatch and success at 1280×800 and loss at 960×540 in Saved/Screenshots/WindowsEditor. The fixtures position the operator for the pass and office, then walk the route. They do not prove unaided discovery or exercise every rare pickup. No NS-06 assets changed.
+
 ## NS-04 · Working shift
 
 Base `7903f2f`. NS04-A Gameplay owns guard work stops, NS04-B Level Design owns Fruit Co. dressing and exits, NS04-C QA reviewed optional cargo and expiry, Integration owns security, audio, tests and the combined pass. [Playtest notes](Payroll-Night-Shift.md#ns-04--working-shift).

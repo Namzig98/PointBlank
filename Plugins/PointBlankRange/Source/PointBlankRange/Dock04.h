@@ -86,6 +86,10 @@ public:
     float MessageUntil=0;
     UFUNCTION(Server, Reliable) void ServerDepart();
     UPROPERTY(Replicated) int32 Payout=0;
+    UPROPERTY(Replicated) int32 LostKit=0;
+    UPROPERTY(Replicated) int32 SpentKit=0;
+    UPROPERTY(Replicated) int32 LostLoot=0;
+    int32 IssuedPersonalKit=0; // Server snapshot before burning supplies.
     // 0 pending, 1 aboard, 2 missed, 3 dead, 4 failed job.
     UPROPERTY(Replicated) uint8 ExitResult=0;
 };
@@ -115,6 +119,8 @@ struct FDockFind
     UPROPERTY() TObjectPtr<ACoopOperator> Holder=nullptr;
     UPROPERTY() FVector_NetQuantize Drop=FVector::ZeroVector;
     UPROPERTY() bool Stowed=false;
+    // Only the server attributes abandoned finds. A subsequent pickup clears the claim.
+    TWeakObjectPtr<ACoopOperator> DroppedBy;
 };
 
 UCLASS()
@@ -189,6 +195,11 @@ public:
     void PresentStrike(const FHitResult& Hit,uint8 Slot);
     UPROPERTY(Replicated) FGuid RaidId;
     UPROPERTY(Replicated) float Deadline=0;
+    float RaidStartedAt=0;
+    UPROPERTY(Replicated) int32 ElapsedSeconds=0;
+    UPROPERTY(Replicated) int32 AlarmSeconds=-1;
+    UPROPERTY(Replicated) int32 DeployedCrew=1;
+    UPROPERTY(Replicated) int32 Survived=0;
     UPROPERTY(Replicated) bool bLeaving=false;
     UPROPERTY(Replicated) uint8 Passengers=0;
     // 0 live, 1 extracted, 2 wiped, 3 deadline without a passenger or shipment.
@@ -201,6 +212,9 @@ public:
     static constexpr int32 Capacity=1;
     UPROPERTY(ReplicatedUsing=ApplyProgress) TArray<FDockFind> Finds;
     UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> LooseFinds;
+    static constexpr int32 PayrollPerOperator=4500;
+    int32 PayrollValue() const;
+    int32 AbandonedValue(const ACoopOperator& Op) const;
     int32 CargoValue() const;
     int32 LoadedCount() const;
     UPROPERTY(Replicated) uint8 CashCell=0;

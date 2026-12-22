@@ -47,12 +47,16 @@ ADockGuard::ADockGuard()
 
 void ADockGuard::SpawnPost(UWorld& World,int Index,FVector Start,FVector End,double Yaw)
 {
-    const FTransform T(FRotator(0,Yaw-180,0),Start);
+    // Reverse selected aisle patrols without moving a guard off their authored beat.
+    const bool Reverse=(Index==3 || Index==7 || Index==10) &&
+        World.GetGameState<ADockNightShiftState>() && FMath::RandBool();
+    const FTransform T(FRotator(0,Reverse?Yaw:Yaw-180,0),Reverse?End:Start);
     auto* G=World.SpawnActorDeferred<ADockGuard>(StaticClass(),T);
     if (!ensure(G)) return;
     G->Post=Index;
     G->A=Start;
-    G->Goal=G->B=End;
+    G->B=End;
+    G->Goal=Reverse?Start:End;
     G->Watch=T.Rotator().Vector()*-1;
     G->Hold=.4f+.19f*Index;
     G->Scan=.02f*Index;
