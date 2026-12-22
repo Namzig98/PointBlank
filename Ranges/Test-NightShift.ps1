@@ -1,4 +1,5 @@
-param([switch]$Crew,[switch]$Contact,[switch]$Stairs,[switch]$Roster,[switch]$Awareness,[switch]$Pressure,[switch]$FullRoster,[switch]$FixedCrew,[ValidateRange(1,4)][int]$Players=1,[int]$Port=18130)
+param([switch]$Crew,[switch]$Failures,[switch]$Contact,[switch]$Stairs,[switch]$Roster,[switch]$Awareness,[switch]$Pressure,[switch]$FullRoster,[switch]$FixedCrew=$true,[ValidateRange(1,4)][int]$Players=1,[int]$Port=18130)
+if ($Failures -and ($FullRoster -or $Contact -or $Stairs -or $Pressure -or $Awareness -or $Roster)) { throw "Run -Failures separately" }
 if ($FullRoster -and ($Crew -or $Players -ne 1 -or $Stairs -or $Awareness -or $Pressure -or $Contact -or $Roster)) { throw "Run -FullRoster separately" }
 if ($Pressure -and ($Crew -or $Players -ne 1 -or $Roster -or $Awareness)) { throw "Run -Pressure separately" }
 if ($Pressure) { $Stairs=$true }
@@ -20,12 +21,13 @@ $base="/Engine/Maps/Entry?game=/Script/PointBlankRange.Dock04Mode?Garage"
 
 function Start-NightParticipant([int]$slot,[string]$url) {
     $flags="-game -unattended -nosound -NoLiveCoding -NoRayTracing -DisablePlugins=AndroidFileServer -ModelContextProtocolPort=$($Port+10+$slot) -NoSteam -forcelogflush -Dock04Check -NightCheck -SecurityCheck -Dock04Guards -DockProfile=${tag}_$slot -log=${tag}_${pass}_$slot.log -nullrhi -port=$Port -ExecCmds=`"t.MaxFPS 30`""
+    if ($Failures) { $flags+=" -NightFailures" }
     if ($Stairs) { $flags+=" -NightStairs -NightCrew=$Players -Dock04Guards" }
     if ($FullRoster) { $flags+=" -NightFullRoster" }
     if ($Pressure) { $flags+=" -NightPressure -UseFixedTimeStep -FPS=30 -Dock04Guards" }
     if ($Awareness) { $flags+=" -NightAwareness -UseFixedTimeStep -FPS=30" }
     if ($Roster) { $flags+=" -NightRoster" }
-    if (!$Crew -and !$pass -and !$Pressure -and !$FullRoster) { $flags=$flags.Replace("-nullrhi","-windowed -ResX=1280 -ResY=800 -RenderOffscreen") }
+    if (!$Failures -and !$Crew -and !$pass -and !$Pressure -and !$FullRoster) { $flags=$flags.Replace("-nullrhi","-windowed -ResX=1280 -ResY=800 -RenderOffscreen") }
     if ((!$Crew -or $FixedCrew) -and !$Stairs) { $flags+=" -UseFixedTimeStep -FPS=30" }
     if ($pass) { $flags+=" -SliceReload" }
     Start-Process $exe -WindowStyle Hidden -PassThru -ArgumentList "`"$root\PointBlank.uproject`" $url $flags"
@@ -94,7 +96,14 @@ foreach ($pass in 0,1) {
             continue
         }
         Wait-NightEvent 'NS01 bank verified'
-        if (!$pass) {
+        if ($Failures -and !$pass) {
+            foreach ($outcome in 2,3) {
+                if (!(Select-String -Path $log -Pattern "Night failure verified outcome=$outcome crew=$Players" -Quiet)) {
+                    throw "Missing failure settlement $outcome in $log"
+                }
+            }
+            Select-String -Path $log -Pattern 'Night failure verified'
+        } elseif (!$pass) {
             foreach ($style in "quiet","loud") {
                 if (!(Select-String -Path $log -Pattern "NS02 $style verified" -Quiet)) { throw "Missing $style run" }
             }

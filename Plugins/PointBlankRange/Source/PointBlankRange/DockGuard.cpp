@@ -44,36 +44,6 @@ ADockGuard::ADockGuard()
     Bay=7;
 }
 
-void ADockGuard::Deploy(UWorld& World,int32 BayIndex)
-{
-    // Cross-aisle, receiving, office, street, freight, power, gate, teller and vault.
-    const double X=5250+1300*BayIndex;
-    struct FPost { FVector Start, End; double Yaw; };
-    const FPost Posts[]={
-        {{1460,645,2},{1460,-665,2},180},
-        {{2570,-365,2},{2570,440,2},180},
-        {{3220,-1270,2},{3220,-835,2},155},
-        {{2020,-2120,2},{2020,-1660,2},180},
-        {{X-314,-2000,2},{X+314,-2000,2},90},
-        {{5700,2040,2},{7710,2040,2},-90},
-        {{8400,690,2},{8400,-870,2},180},
-        {{9680,-830,2},{9680,830,2},180},
-        {{12020,550,2},{12020,-550,2},180},
-        {{2150,6050,2},{4150,6050,2},0},
-        {{4450,-6850,2},{1950,-6850,2},180},
-        {{6450,5850,2},{7850,5850,2},0},
-        {{6500,-6400,2},{8200,-6400,2},0}
-    };
-    const bool District=!FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")) ||
-        FParse::Param(FCommandLine::Get(),TEXT("Dock04District"));
-    const int32 Count=District ? UE_ARRAY_COUNT(Posts) : 9;
-    for (int32 I=0; I<Count; ++I)
-    {
-        const auto& P=Posts[I];
-        SpawnPost(World,I,P.Start,P.End,P.Yaw);
-    }
-}
-
 void ADockGuard::SpawnPost(UWorld& World,int Index,FVector Start,FVector End,double Yaw)
 {
     const FTransform T(FRotator(0,Yaw-180,0),Start);
@@ -501,7 +471,7 @@ void ADockGuard::Coordinate()
     double Best=MAX_dbl;
     for (TActorIterator<ADockGuard> It(GetWorld()); It; ++It)
     {
-        if (*It==this || It->bEvacuating || Sector(Post)!=Sector(It->Post) || It->bDown || It->Duty!=EDockDuty::Defend ||
+        if (*It==this || Sector(Post)!=Sector(It->Post) || It->bDown || It->Duty!=EDockDuty::Defend ||
             It->UsingGantry() || It->NextPair>0 || It->Stance.Grounded || It->DroppedGun || (It->bSaw && It->Threat!=Threat)) continue;
         const double Distance=FVector::Dist2D(It->GetActorLocation(),Focus);
         if (Distance<Best) { Mate=*It; Best=Distance; }
@@ -614,7 +584,7 @@ void ADockGuard::ConsiderGantry()
         const FVector Here=GetActorLocation();
         const bool Upstairs=Here.Z>370;
         if (RadioDelay>0 || Blind>0 || ContactAge>2 || NextClimb>0 || Duty!=EDockDuty::Defend || DroppedGun || Stance.Knee ||
-            Stance.Grounded || Hide>0 || bEvacuating || DrillOrderUntil>0 || Post>=13 ||
+            Stance.Grounded || Hide>0 || DrillOrderUntil>0 || Post>=13 ||
             (Here.Z>3 && !Upstairs) || (Upstairs && ContactPoint.Z>376)) return;
         NextClimb=Temper.FRandRange(4.f,8.f);
         // A confirmed upper contact deserves a response. On the floor,
@@ -633,22 +603,6 @@ void ADockGuard::ConsiderGantry()
             ClimbTime=30.f;
         }
         return;
-    }
-    if (Post<4 || Post>6 || ContactAge>2 || NextClimb>0 || Duty!=EDockDuty::Defend ||
-        UsingGantry() || DroppedGun || Stance.Knee || Stance.Grounded || Hide>0 ||
-        FVector::Dist2D(GetActorLocation(),ContactPoint)<750) return;
-    NextClimb=Temper.FRandRange(10.f,17.f);
-    for (TActorIterator<ADockGuard> It(GetWorld()); It; ++It)
-        if (*It!=this && !It->bDown && It->UsingGantry()) return;
-
-    // A guard with an open shot usually stays put. A nearby guard who
-    // only has a radio report is more willing to try a different angle.
-    const bool Open=bSaw && Clear(GetActorLocation()+FVector(0,0,125),ContactPoint,Threat.Get());
-    if (Temper.FRand()>(Open?.19f:.78f)) return;
-    if (Navigate(EDockMove::Overwatch,ContactPoint))
-    {
-        Focus=ContactPoint;
-        ClimbTime=22.f;
     }
 }
 
@@ -672,9 +626,9 @@ void ADockGuard::Advance(float Dt)
     const FVector Here=GetActorLocation();
     const bool Stair=FMath::Abs(Goal.Z-Here.Z)>.01;
     const FVector Dir=(Goal-Here).GetSafeNormal2D();
-    double Step=FMath::Min(FVector::Dist2D(Here,Goal),Dt*(Stair?148.:(bEvacuating || DrillOrderUntil>0)?215.:Duty==EDockDuty::Flank?245.:!PageGoal.IsZero()?190.:Alerted()?180.:GuardTune(*this).Patrol));
+    double Step=FMath::Min(FVector::Dist2D(Here,Goal),Dt*(Stair?148.:(DrillOrderUntil>0)?215.:Duty==EDockDuty::Flank?245.:!PageGoal.IsZero()?190.:Alerted()?180.:GuardTune(*this).Patrol));
     if (Hold>0 || SinceImpact<.48f || Stance.Grounded || Stance.Knee) Step=0;
-    const bool Transit=Step>0 && (!PageGoal.IsZero() || Stair || bEvacuating || Duty==EDockDuty::Flank || Alert==EDockAlert::Return);
+    const bool Transit=Step>0 && (!PageGoal.IsZero() || Stair || Duty==EDockDuty::Flank || Alert==EDockAlert::Return);
     FVector Look=Transit?Dir:Alerted()?(Focus-Here).GetSafeNormal2D():Hold>0?Watch:(Dir+Watch*.90).GetSafeNormal2D();
     if (bWarehouse && !Transit && !bSaw && Alert==EDockAlert::Search && !Look.IsNearlyZero())
         Look=Look.RotateAngleAxis((Vigilance>0?11.:38.)*FMath::Sin(2.25*StateAge+Post),FVector::UpVector);
@@ -687,7 +641,7 @@ void ADockGuard::Advance(float Dt)
     }
     // A fresh gun report warrants a quick move to the angle. Keep the
     // deliberate walk on stairs, during routine searches and when retreating.
-    if (bWarehouse && Step>0 && !Stair && !bEvacuating && DrillOrderUntil<=0)
+    if (bWarehouse && Step>0 && !Stair && DrillOrderUntil<=0)
     {
         const bool Urgent=Duty==EDockDuty::Flank || Travel==EDockMove::Shelter ||
             Travel==EDockMove::Fire || (Travel==EDockMove::Investigate && Vigilance>16);
@@ -763,13 +717,6 @@ void ADockGuard::Engage(float Dt)
                     Goal=Here;
                 }
             }
-            else if (Here.Z<3 && bSaw && FVector::Dist2D(Here,Focus)<650)
-                Route.Reset();
-            else if (Here.Z>=Dock04::Gantry::Rise+2 && ContactAge<1 &&
-                FVector::Dist2D(ContactPoint,Destination)>350)
-            {
-                if (!Navigate(EDockMove::Overwatch,ContactPoint)) Route.Reset();
-            }
         }
         else ConsiderGantry();
     }
@@ -819,21 +766,6 @@ void ADockGuard::Engage(float Dt)
             return;
         }
     }
-    if (bEvacuating && Post==7 && bSaw) bEvacuating=false;
-    if (bEvacuating)
-    {
-        if (Duty!=EDockDuty::Defend) ReleasePair();
-        bAiming=false;
-        if (!FollowPath(Dt) && Decision<=0)
-        {
-            Decision=.48f;
-            if (FVector::Dist2D(GetActorLocation(),TransferGoal)>35)
-                Navigate(EDockMove::Patrol,TransferGoal);
-        }
-        if (Route.IsEmpty()) Goal=GetActorLocation();
-        Advance(Dt);
-        return;
-    }
     if (bSaw && !Route.IsEmpty() && (Travel==EDockMove::Shelter || Travel==EDockMove::Fire) &&
         FVector::Dist2D(Focus,Destination)>270)
     {
@@ -876,12 +808,12 @@ void ADockGuard::Engage(float Dt)
     const bool Pin=Duty==EDockDuty::Cover && !bSaw && LastVisual<1.f && Salvo>0;
     const float Shock=AimShock();
     // A direct hit can spoil an aimed burst without cancelling it. Blind
-    // suppression still requires recovery, and a handoff cannot fire.
+    // suppression still requires recovery.
     const bool ReturnFire=bSaw && Threat.IsValid() && !Threat->Life && (Hide<=0 || Shock>.55f);
     const bool CanShoot=ReturnFire || (Pin && Hide<=0 && Shock<=0);
     const bool CoverAngle=bWarehouse && !bSaw && Hide<=0 &&
         (Alert==EDockAlert::Investigate || Alert==EDockAlert::Search);
-    bAiming=Blind<=0 && (CanShoot || CoverAngle) && Transfer<0 &&
+    bAiming=Blind<=0 && (CanShoot || CoverAngle) &&
         !DroppedGun && Function.Hand && Function.Grip()>=Function.MinimumGrip && !Stance.Grounded &&
         !Dead && !Motion.Drop && !bDown && Reaction->State!=ECombatReaction::Collapsed;
     if (!CanShoot || !bAiming || Windup>0 || Ready<.9f || Cooldown>0 || !Pace.IsNearlyZero()) return;
@@ -1038,10 +970,8 @@ void ADock04Controller::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
     DOREPLIFETIME(ADock04Controller,Stock);
     DOREPLIFETIME(ADock04Controller,bReady);
     DOREPLIFETIME(ADock04Controller,bBankError);
-    DOREPLIFETIME(ADock04Controller,DetectedAt);
     DOREPLIFETIME(ADock04Controller,Health);
 
-    DOREPLIFETIME(ADock04Controller,Retries);
     DOREPLIFETIME(ADock04Controller,ExitResult);
     DOREPLIFETIME(ADock04Controller,Payout);
 }
@@ -1068,445 +998,11 @@ void ADock04Controller::GuardHit()
     if (Health<=0)
     {
         State->DropShipment(Op);
-        // Keep the pre-existing repeated-fire fixture running after a lethal hit.
-        if (!(FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")) &&
-            FParse::Param(FCommandLine::Get(),TEXT("Dock04Guards"))))
-        {
-            Op->Life=1;
-            Op->BleedEnd=State->GetServerWorldTimeSeconds()+25.f;
-            Op->ApplyLife();
-            Op->ForceNetUpdate();
-            ForceNetUpdate();
-            UE_LOG(LogTemp,Display,TEXT("Dock downed %s"),*GetNameSafe(Op));
-            return;
-        }
-        auto* Start=GetWorld()->GetAuthGameMode()->ChoosePlayerStart(this);
-        Op->GetCharacterMovement()->StopMovementImmediately();
-        Op->TeleportTo(Start?Start->GetActorLocation():Dock04::Spawn(0),FRotator::ZeroRotator);
-        ClientSetRotation(FRotator::ZeroRotator,true);
-        Health=100;
-        ++Retries;
+        Op->Life=1;
+        Op->BleedEnd=State->GetServerWorldTimeSeconds()+25.f;
+        Op->ApplyLife();
+        Op->ForceNetUpdate();
+        UE_LOG(LogTemp,Display,TEXT("Dock downed %s"),*GetNameSafe(Op));
     }
     ForceNetUpdate();
-}
-
-void ADock04State::CheckGuards(ACoopOperator& Player,float Dt)
-{
-    if (GetNetMode()!=NM_Standalone && PlayerArray.Num()!=4) return;
-    auto* PC=CastChecked<ADock04Controller>(Player.GetController());
-    ReviewTime+=Dt;
-    int32 Count=0;
-    ADockGuard* First=nullptr;
-    int32 Shots=0,Far=0,MovingCount=0;
-    for (TActorIterator<ADockGuard> It(GetWorld()); It; ++It)
-    {
-        ++Count;
-        if (It->Post==0) First=*It;
-        if (It->Moving) ++MovingCount;
-        if (It->Post>=4 && It->Alerted()) ++Far;
-        Shots+=It->Reports;
-        if (HasAuthority() && !It->bDown && !It->Alerted())
-            ensureAlways(FMath::PointDistToSegment(It->GetActorLocation(),It->A,It->B)<120);
-    }
-    if (!First || Count!=9) return;
-    if (ReviewIndex<0)
-    {
-        ReviewIndex=0;
-        ReviewTime=0;
-        UE_LOG(LogTemp,Display,TEXT("Dock guards ready count=%d authority=%d"),Count,HasAuthority());
-    }
-    if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Impacts")))
-    {
-        auto& Guard=*First;
-        if (!HasAuthority())
-        {
-            if (ReviewIndex==0 && !Guard.bDown && Guard.Motion.Time>=0 && Guard.Reports>=2)
-            {
-                UE_LOG(LogTemp,Display,TEXT("Impact test remote reaction age=%.2f shots=%d"),Guard.Motion.Time,Guard.Reports);
-                ++ReviewIndex;
-            }
-            if (ReviewIndex==1 && Guard.bDown && Guard.Reaction->State==ECombatReaction::Collapsed)
-            {
-                UE_LOG(LogTemp,Display,TEXT("Impact test verified remote shots=%d"),Guard.Reports);
-                ++ReviewIndex;
-            }
-            return;
-        }
-        PC->Health=100;
-        if (ReviewIndex==0)
-        {
-            for (TActorIterator<ADockGuard> It(GetWorld()); It; ++It)
-                if (*It!=First) It->SetActorTickEnabled(false);
-            Guard.SetActorLocation({1460,0,2});
-            Guard.Hold=3;
-            Guard.NextPair=30;
-            Guard.Temper.Initialize(1234);
-            Player.TeleportTo({720,0,92},FRotator::ZeroRotator);
-            ++ReviewIndex;
-        }
-        const bool Photos=FParse::Param(FCommandLine::Get(),TEXT("Dock04Photos"));
-        if (Photos)
-        {
-            auto* Camera=Cast<ACameraActor>(PC->GetViewTarget());
-            if (!Camera)
-            {
-                Camera=GetWorld()->SpawnActor<ACameraActor>();
-                PC->SetViewTarget(Camera);
-            }
-            const FVector View=Guard.GetActorLocation()+FVector(-200,-120,113);
-            Camera->SetActorLocationAndRotation(View,FRotator(-3,31,0));
-        }
-        if (ReviewIndex==3 && ReviewTime>.54f)
-            ensureAlways(Guard.Reports>=2);
-        if (ReviewIndex==1 && Guard.Reports==1)
-        {
-            ++ReviewIndex;
-            ReviewTime=0;
-        }
-        if (ReviewIndex>=2 && ReviewIndex<=4)
-        {
-            const bool Burst=FParse::Param(FCommandLine::Get(),TEXT("Dock04Burst"));
-            const float Times[]={.18f,Burst?.30f:1.44f,5.3f};
-            const FName Bones[]={"spine_02","upperarm_l","head"};
-            const int I=ReviewIndex-2;
-            if (ReviewTime>=Times[I])
-            {
-                FHitResult Hit;
-                const FVector To=Guard.Body->GetSocketLocation(Bones[I]);
-                // Trace the final collapse check from above so the raised
-                // pistol hand cannot intercept the head contact.
-                const FVector From=I==2?To+FVector(0,0,80):Burst && I==1?
-                    To+FVector(0,-90,8):Player.GetPawnViewLocation();
-                GetWorld()->LineTraceSingleByChannel(Hit,From,To+(To-From).GetSafeNormal()*24,
-                    ECC_Visibility,FCollisionQueryParams(NAME_None,false,&Player));
-                if (Hit.GetActor()==First && Strike(Hit,0,I))
-                {
-                    if (Burst && I==1)
-                    {
-                        const auto& Sway=Guard.Motion.Sway;
-                        UE_LOG(LogTemp,Display,TEXT("Dock burst age=%.3f compression=%.2f catch=%s"),
-                            Guard.Motion.Time,Sway.Compression.Offset.Z,*Sway.CatchStep.ToCompactString());
-                        ensureAlways(Guard.Motion.Time>.06f && Sway.Compression.Offset.Z<0 && !Sway.CatchStep.IsNearlyZero());
-                    }
-                    UE_LOG(LogTemp,Display,TEXT("Impact test hit=%s shots=%d down=%d"),*Hit.BoneName.ToString(),Guard.Reports,Guard.bDown);
-                    ++ReviewIndex;
-                }
-            }
-        }
-        if (ReviewIndex>=2 && Photos)
-        {
-            const float Times[]={.12f,.28f,.42f,.68f,1.1f,1.4f,1.55f,1.7f,2.15f,3.4f,6.7f};
-            for (int I=0;I<UE_ARRAY_COUNT(Times);++I)
-                if (ReviewTime>=Times[I] && ReviewTime-Dt<Times[I])
-                    FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("DockImpact%d.png"),I),false,false);
-        }
-        if (ReviewTime>7.5f)
-        {
-            if (ReviewIndex==6) return;
-            if (ensureAlways(ReviewIndex==5 && Guard.bDown && Guard.Reports>1))
-                UE_LOG(LogTemp,Display,TEXT("Impact test verified phase=%d shots=%d down=%d"),ReviewIndex,Guard.Reports,Guard.bDown);
-            ReviewIndex=6;
-            if (GetNetMode()==NM_Standalone) PC->ConsoleCommand(TEXT("quit"));
-        }
-        return;
-    }
-    if (FParse::Param(FCommandLine::Get(),TEXT("Dock04High")) && GetNetMode()==NM_Standalone)
-    {
-        ADockGuard* G[9]={};
-        for (TActorIterator<ADockGuard> It(GetWorld()); It; ++It) G[It->Post]=*It;
-        const int Side=ReviewIndex<4?-1:1;
-        auto& Sentry=*G[Side<0?5:6];
-        const int CheckPhase=ReviewIndex%4;
-        PC->Health=100;
-        const FVector Pos=Sentry.GetActorLocation();
-        const bool Photos=FParse::Param(FCommandLine::Get(),TEXT("Dock04Photos"));
-        if (Photos)
-        {
-            // Keep the operator behind freight. Observe from the clear aisle.
-            auto* Camera=Cast<ACameraActor>(PC->GetViewTarget());
-            if (!Camera)
-            {
-                Camera=GetWorld()->SpawnActor<ACameraActor>();
-                PC->SetViewTarget(Camera);
-            }
-            const FVector View(Pos.X+Side*230,-210,245);
-            Camera->SetActorLocationAndRotation(View,(Pos+FVector(0,0,96)-View).Rotation());
-        }
-        if (CheckPhase==0 && ReviewTime>.6f)
-        {
-            for (auto* Other : G) if (Other!=&Sentry) Other->SetActorTickEnabled(false);
-            Sentry.SetActorTickEnabled(true);
-            Sentry.SetActorLocation(Sentry.A);
-            Sentry.Reports=0;
-            Sentry.NextClimb=0;
-            Sentry.Scan=.12f;
-            Sentry.Temper.Initialize(1234);
-            Player.TeleportTo({6460.+Side*310,-1350,96},FRotator::ZeroRotator);
-            G[4]->ReportContact(Player.GetActorLocation()+FVector(0,0,22));
-            Sentry.ConsiderGantry();
-            ensureAlways(Sentry.Travel==EDockMove::Overwatch && !Sentry.Route.IsEmpty());
-            ++ReviewIndex;
-        }
-        else if (CheckPhase==1 && Pos.Z>115)
-        {
-            ensureAlways((Pos.X-6460)*Side>770 && Pos.Z<155);
-            if (Photos)
-                FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("DockHigh%d.png"),ReviewIndex),false,false);
-            if (Side>0)
-            {
-                // Cross the gap while the right guard is still climbing.
-                Player.TeleportTo({6100,-1350,96},FRotator::ZeroRotator);
-                G[4]->ReportContact(Player.GetActorLocation()+FVector(0,0,22));
-            }
-            ++ReviewIndex;
-        }
-        else if (CheckPhase==2 && Pos.Z>251 && Sentry.Reports>0 && Sentry.Route.IsEmpty())
-        {
-            ensureAlways(Side<0 || Sentry.Destination.X<6400);
-            UE_LOG(LogTemp,Display,TEXT("High test firing side=%d pos=%s shots=%d"),Side,*Pos.ToCompactString(),Sentry.Reports);
-            if (Photos)
-                FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("DockHigh%d.png"),ReviewIndex),false,false);
-            ++ReviewIndex;
-            ReviewTime=0;
-        }
-        else if (CheckPhase==3 && ReviewTime>.6f)
-        {
-            if (Player.GetActorLocation().X>0) Player.TeleportTo(Dock04::Spawn(0),FRotator::ZeroRotator);
-            if (!Sentry.Alerted() && Pos.Z<3)
-            {
-                UE_LOG(LogTemp,Display,TEXT("High test returned side=%d pos=%s"),Side,*Pos.ToCompactString());
-                ++ReviewIndex;
-                ReviewTime=0;
-                if (ReviewIndex==8) PC->ConsoleCommand(TEXT("quit"));
-            }
-        }
-        if (ReviewTime>32)
-        {
-            UE_LOG(LogTemp,Error,TEXT("High test timeout stage=%d pos=%s goal=%s shots=%d"),ReviewIndex,
-                *Pos.ToCompactString(),*Sentry.Goal.ToCompactString(),Sentry.Reports);
-            PC->ConsoleCommand(TEXT("quit"));
-        }
-        return;
-    }
-    if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Navigation")) && GetNetMode()==NM_Standalone)
-    {
-        // Repeat the same combat decision with different temperaments, then
-        // move the target. Keep sight and physical obstructions in the query.
-        ADockGuard* Lead=nullptr;
-        for (TActorIterator<ADockGuard> It(GetWorld()); It; ++It) if (It->Post==1) Lead=*It;
-        if (!Lead || ReviewIndex>0) return;
-        ReviewIndex=1;
-        First->SetActorLocation({1460,0,2});
-        Lead->SetActorLocation({2570,0,2});
-        // The diagonal crosses a rack. A valid path must turn around it.
-        TArray<FVector> Detour;
-        auto PathTo=[&](ADockGuard* Guard,FVector End)
-        {
-            return Navigation->Find(*Guard,EDockMove::Return,End,Guard->GetActorLocation(),
-                Guard->A,Guard->B,FVector::ZeroVector,Detour);
-        };
-        const bool Around=PathTo(First,{1940,980,2});
-        const int32 RackPoints=Detour.Num();
-        ensureAlways(Around && RackPoints>1);
-        ADockGuard* GateGuard=nullptr;
-        for (TActorIterator<ADockGuard> It(GetWorld()); It; ++It) if (It->Post==6) GateGuard=*It;
-        if (!ensureAlways(GateGuard)) return;
-        GateGuard->SetActorLocation({8670,0,2});
-        const bool ClosedPath=PathTo(GateGuard,{9310,0,2});
-        const uint8 Prior=Progress;
-        Progress=7;
-        ApplyProgress();
-        const bool OpenPath=PathTo(GateGuard,{9310,0,2});
-        Progress=Prior;
-        ApplyProgress();
-        UE_LOG(LogTemp,Display,TEXT("Navigation check rack points=%d closed=%d open=%d"),RackPoints,ClosedPath,OpenPath);
-        ensureAlways(!ClosedPath && OpenPath);
-        First->bSaw=Lead->bSaw=true;
-        First->Threat=&Player;
-        Lead->Threat=&Player;
-        for (FVector Spot : {FVector(442,0,92), FVector(780,-144,92), FVector(115,225,92)})
-        {
-            Player.TeleportTo(Spot,FRotator::ZeroRotator);
-            Lead->Focus=Player.GetActorLocation()+FVector(0,0,22);
-            First->Focus=Lead->Focus;
-            int32 Flanks=0;
-            const double T0=FPlatformTime::Seconds();
-            for (int I=0; I<48; ++I)
-            {
-                Lead->NextPair=First->NextPair=0;
-                First->Temper.Initialize(1234+I*2017);
-                First->Boldness=First->Temper.FRand();
-                Lead->Coordinate();
-                if (Lead->Duty==EDockDuty::Cover)
-                {
-                    ++Flanks;
-                    ensureAlways(First->Duty==EDockDuty::Flank && !First->Route.IsEmpty());
-                    Lead->ReleasePair();
-                }
-                ensureAlways(Lead->NextPair>0 && First->NextPair>0);
-            }
-            TArray<FVector> Cover;
-            const bool Found=Navigation->Find(*First,EDockMove::Shelter,Lead->Focus,Lead->GetActorLocation(),
-                First->A,First->B,FVector::ZeroVector,Cover);
-            UE_LOG(LogTemp,Display,TEXT("Navigation check at=%s attempts=48 flanks=%d shelter=%s totalMs=%.2f"),
-                *Spot.ToCompactString(),Flanks,Found?*Cover.Last().ToCompactString():TEXT("none"),(FPlatformTime::Seconds()-T0)*1000);
-            ensureAlways(Flanks<24);
-            if (Spot.X==442) ensureAlways(Flanks>0 && Found);
-        }
-        PC->ConsoleCommand(TEXT("quit"));
-        return;
-    }
-    if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Alerts")) && GetNetMode()==NM_Standalone)
-    {
-        ADockGuard* G[9]={};
-        for (TActorIterator<ADockGuard> It(GetWorld()); It; ++It) G[It->Post]=*It;
-        auto& Office=*G[2];
-        auto& Street=*G[3];
-        // Keep the test operator in place until the flank can finish.
-        PC->Health=100;
-        if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Photos")))
-        {
-            // Inspect the main lane, then turn toward the outside of the racks.
-            const float Times[]={5.f,22.f,27.f,32.f,34.f};
-            if (ReviewTime>25 && ReviewTime<36)
-            {
-                const auto* Wing=G[1]->Duty==EDockDuty::Flank?G[1]:G[0];
-                PC->SetControlRotation(FRotator(-3,(Wing->GetActorLocation()-Player.GetActorLocation()).Rotation().Yaw,0));
-            }
-            for (int32 I=0; I<UE_ARRAY_COUNT(Times); ++I)
-                if (ReviewTime>=Times[I] && ReviewTime-Dt<Times[I])
-                    FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("DockAlert%d.png"),I),false,false);
-        }
-        if (ReviewIndex==0)
-        {
-            ++ReviewIndex;
-            Player.TeleportTo({2360,-1190,92},FRotator::ZeroRotator);
-            const FVector NoiseAt=Player.GetActorLocation();
-            ensureAlways(!Office.Clear(Office.GetActorLocation()+Eyes,NoiseAt,&Player));
-            Office.Noise(NoiseAt,1450,550);
-            ensureAlways(!Office.Alerted());
-            FHitResult Shot;
-            Shot.TraceStart=NoiseAt;
-            Shot.TraceEnd=NoiseAt+FVector(-1250,0,0);
-            Office.Hear(Shot,1);
-            ensureAlways(Office.Alert==EDockAlert::Investigate);
-        }
-        if (ReviewIndex==1 && ReviewTime>2)
-        {
-            ++ReviewIndex;
-            UE_LOG(LogTemp,Display,TEXT("Dock test sound state=%d visual=%d shots=%d"),int32(Office.Alert),Office.bSaw,Office.Reports);
-            ensureAlways(!Office.bSaw && !Office.Reports);
-            Player.TeleportTo({-1860,-1900,92},FRotator::ZeroRotator);
-        }
-        if (ReviewIndex==2 && ReviewTime>7)
-        {
-            ++ReviewIndex;
-            UE_LOG(LogTemp,Display,TEXT("Dock test distant distance=%.0f shots=%d"),FVector::Dist(Street.GetActorLocation(),Player.GetActorLocation()),Street.Reports);
-            ensureAlways(Street.Reports>0);
-            Player.TeleportTo(Dock04::Spawn(0),FRotator::ZeroRotator);
-        }
-        if (ReviewIndex==3 && ReviewTime>10)
-        {
-            ++ReviewIndex;
-            ensureAlways(Street.Alert==EDockAlert::Search && !Street.bSaw);
-        }
-        if (ReviewIndex==4 && ReviewTime>19)
-        {
-            ++ReviewIndex;
-            ensureAlways(!Street.Alerted());
-            // Fixed first choice for the scripted positive flank check.
-            // Reset patrol phase too, since it affects who has first sight.
-            for (int I=0; I<2; ++I)
-            {
-                auto& Sentry=*G[I];
-                Sentry.Temper.Initialize(18);
-                Sentry.Route.Reset();
-                Sentry.Goal=FVector(I==0?1460:2570,0,2);
-                Sentry.SetActorLocationAndRotation(Sentry.Goal,FRotator::ZeroRotator);
-                Sentry.Scan=Sentry.Hold=Sentry.NextPair=0;
-                Sentry.Decision=.3f;
-            }
-            Player.TeleportTo({442,0,92},FRotator::ZeroRotator);
-        }
-        for (int I=0; I<2 && ReviewTime>19 && ReviewTime<39; ++I)
-        {
-            const auto& Lead=*G[I];
-            const auto& Wing=*G[1-I];
-            if (ReviewIndex==5 && Lead.Duty==EDockDuty::Cover && Wing.Duty==EDockDuty::Flank && Wing.Moving)
-            {
-                ++ReviewIndex;
-                UE_LOG(LogTemp,Display,TEXT("Dock test pair lead=%d shots=%d"),I,Lead.Reports);
-            }
-            if (ReviewIndex==6 && Wing.Duty==EDockDuty::Flank && !Wing.Moving && Wing.bSaw &&
-                Wing.Waypoint==Wing.Route.Num()-1 && Lead.Reports>=3)
-            {
-                ++ReviewIndex;
-                UE_LOG(LogTemp,Display,TEXT("Dock test flank reached %s lead shots=%d"),*Wing.GetActorLocation().ToCompactString(),Lead.Reports);
-            }
-        }
-        if (ReviewTime>=39 && ReviewIndex<8)
-        {
-            UE_LOG(LogTemp,Display,TEXT("Dock test pair stage=%d far=%d"),ReviewIndex,Far);
-            ensureAlways(ReviewIndex==7 && Far==0);
-            ReviewIndex=8;
-            Player.TeleportTo(Dock04::Spawn(0),FRotator::ZeroRotator);
-        }
-        if (ReviewTime>62)
-        {
-            for (const auto* Guard : G)
-                ensureAlways(!Guard->Alerted() && Guard->Duty==EDockDuty::Defend && Guard->Travel==EDockMove::Patrol);
-            UE_LOG(LogTemp,Display,TEXT("Dock test finished warehouse paths=%d"),G[0]->Plans+G[1]->Plans);
-            PC->ConsoleCommand(TEXT("quit"));
-        }
-        return;
-    }
-    if (ReviewTime>3.5 && ReviewIndex==0)
-    {
-        ++ReviewIndex;
-        UE_LOG(LogTemp,Display,TEXT("Dock guards patrol moving=%d shots=%d"),MovingCount,Shots);
-        if (GetNetMode()==NM_Standalone) ensureAlways(MovingCount>=5 && Shots==0);
-        if (HasAuthority()) Player.TeleportTo({442,0,92},FRotator::ZeroRotator);
-    }
-    if (!HasAuthority())
-    {
-        if (ReviewIndex==1 && First->bDown && Shots && First->Reaction->State==ECombatReaction::Collapsed)
-        {
-            ++ReviewIndex;
-            UE_LOG(LogTemp,Display,TEXT("Dock guards verified remote down=1 shots=%d far=%d"),Shots,Far);
-        }
-        return;
-    }
-    if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Photos")))
-    {
-        const float Times[]={3.1f,4.6f,6.2f,8.6f,11.1f,14.5f};
-        for (int32 I=0;I<UE_ARRAY_COUNT(Times);++I)
-            if (ReviewTime>=Times[I] && ReviewTime-Dt<Times[I])
-                FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Dock04Guard%d.png"),I),false,false);
-    }
-    if (ReviewIndex==1 && ReviewTime>11)
-    {
-        ++ReviewIndex;
-        UE_LOG(LogTemp,Display,TEXT("Dock guards fight shots=%d cover=%d far=%d health=%d"),Shots,First->CoverMoves,Far,PC->Health);
-        ensureAlways(Shots>0 && Far==0);
-    }
-    if (ReviewIndex==2 && ReviewTime>11.3)
-    {
-        FHitResult H;
-        const FVector From=Player.GetPawnViewLocation();
-        const FVector To=First->Body->GetSocketLocation("head");
-        GetWorld()->LineTraceSingleByChannel(H,From,To+(To-From).GetSafeNormal()*25,ECC_Visibility,FCollisionQueryParams(NAME_None,false,&Player));
-        if (H.GetActor()==First && Strike(H,0,2)) ++ReviewIndex;
-    }
-    if (ReviewTime>18 && ReviewIndex<4)
-    {
-        ReviewIndex=4;
-        UE_LOG(LogTemp,Display,TEXT("Dock guards down=%d ragdoll=%d shots=%d far=%d"),First->bDown,
-            First->Reaction->State==ECombatReaction::Collapsed,Shots,Far);
-        ensureAlways(First->bDown && First->Reaction->State==ECombatReaction::Collapsed && Far==0);
-        if (Player.GetActorLocation().X>0)
-            for (int I=0; I<9; ++I) PC->GuardHit();
-        ensureAlways(PC->Retries>0 && Safe(Player.GetActorLocation()));
-        UE_LOG(LogTemp,Display,TEXT("Dock guards verified retries=%d"),PC->Retries);
-    }
-    if (ReviewTime>20) PC->ConsoleCommand(TEXT("quit"));
 }

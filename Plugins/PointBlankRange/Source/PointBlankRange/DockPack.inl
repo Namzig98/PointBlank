@@ -14,24 +14,16 @@ constexpr uint8 Rotated=16,AutoCell=255;
 constexpr float RummageSeconds=2.2f;
 bool UnknownCase(const ADock04Controller& PC,EJob Kind)
 {
-    return (IsFind(Kind) || Kind==EJob::Goods || Kind==EJob::Jewels) && !PC.Identified.Contains(uint8(Kind));
+    return IsFind(Kind) && !PC.Identified.Contains(uint8(Kind));
 }
 bool UsesGrid(EJob Item)
 {
-    return Item==EJob::Cash || Item==EJob::Goods || Item==EJob::Jewels || Item==EJob::Specimen || IsFind(Item);
-}
-bool IsPickup(EJob Item)
-{
-    return UsesGrid(Item) || Item==EJob::Seal || Item==EJob::Badge;
-}
-EJob BonusItem(const ADock04State& State)
-{
-    return State.BonusKind==3?EJob::Specimen:State.BonusKind==1?EJob::Goods:EJob::Jewels;
+    return Item==EJob::Cash || IsFind(Item);
 }
 // Low four bits index the top left cell. Bit four turns the footprint.
 FIntPoint ShapeOf(const ADock04State& State,EJob Item,bool Turn=false)
 {
-    FIntPoint Size=(Item==EJob::Cash || Item==EJob::Specimen)?FIntPoint(3,2):Item==EJob::Goods?FIntPoint(2,2):FIntPoint(1,1);
+    FIntPoint Size=Item==EJob::Cash?FIntPoint(3,2):FIntPoint(1,1);
     const int Index=uint8(Item)-FirstFind;
     if (IsFind(Item) && State.Finds.IsValidIndex(Index) && State.Finds[Index].Type)
     {
@@ -45,7 +37,7 @@ FIntPoint Anchor(uint8 Cell) { return {(Cell&15)%Columns,(Cell&15)/Columns}; }
 uint8 PositionOf(const ADock04State& State,EJob Item)
 {
     if (IsFind(Item)) return State.Finds[uint8(Item)-FirstFind].Cell;
-    return Item==EJob::Cash?State.CashCell:State.BonusCell;
+    return State.CashCell;
 }
 int MaskOf(const ADock04State& State,EJob Item,uint8 Cell,int Height)
 {
@@ -58,7 +50,6 @@ int MaskOf(const ADock04State& State,EJob Item,uint8 Cell,int Height)
 template<class F> void EachCargo(const ADock04State& State,const ACoopOperator& Player,F Visit)
 {
     if (State.Carrier==&Player) Visit(EJob::Cash);
-    if (State.HasBonus(&Player)) Visit(BonusItem(State));
     for (int I=0;I<State.Finds.Num();++I)
         if (State.Finds[I].Holder==&Player) Visit(EJob(FirstFind+I));
 }
@@ -71,7 +62,7 @@ int LootValue(const ADock04State& State,EJob Kind)
         const int Type=State.Finds[Index].Type;
         return Type>0 && Type<=int(UE_ARRAY_COUNT(Catalog))?FMath::RoundToInt(Catalog[Type-1].Value*DockDev::For(State).Loot):0;
     }
-    return Kind==EJob::Specimen?ADock04State::SpecimenPrice:Kind==EJob::Cash?18000:Kind==EJob::Jewels?8000:Kind==EJob::Goods?4000:0;
+    return Kind==EJob::Cash?18000:0;
 }
 int StashValue(const ADock04State& State,const ACoopOperator& Player)
 {
@@ -103,7 +94,6 @@ bool PlaceCargo(ADock04State& State,const ACoopOperator& Player,EJob Item,uint8 
     if (!Fits(Cell)) return false;
     if (IsFind(Item)) State.Finds[uint8(Item)-FirstFind].Cell=Cell;
     else if (Item==EJob::Cash) State.CashCell=Cell;
-    else State.BonusCell=Cell;
     return true;
 }
 FIntPoint GridPoint(FVector2D P,int Height=BasePackRows)
@@ -168,13 +158,13 @@ uint8 BoxTarget(const ADock04Controller& PC,FVector2D Point)
 struct FPackView
 {
     TArray<EJob,TInlineAllocator<4>> Nearby,Contents;
-    const ADock04State& District;
+    const ADock04State& RaidState;
     const int BagRows;
     int BoxIndex=INDEX_NONE,BoxCount=0;
-    FPackView(const ADock04State& State,const ACoopOperator& Player) : District(State),BagRows(PackRows(Player))
+    FPackView(const ADock04State& State,const ACoopOperator& Player) : RaidState(State),BagRows(PackRows(Player))
     {
         for (const auto& Task : Tasks(State,Player))
-            if (IsPickup(Task.Kind) && InReach(Player,Task)) Nearby.Add(Task.Kind);
+            if (Task.Kind==EJob::Cash && InReach(Player,Task)) Nearby.Add(Task.Kind);
         const auto Finds=NearbyFinds(State,Player);
         for (auto K : Finds)
         {
@@ -234,9 +224,9 @@ struct FPackView
         if (I<BoxCount)
         {
             const EJob K=Nearby[I];
-            const uint8 Cell=District.Finds[uint8(K)-FirstFind].BoxCell;
+            const uint8 Cell=RaidState.Finds[uint8(K)-FirstFind].BoxCell;
             const auto P=Anchor(Cell);
-            const FIntPoint D=UnknownCase(PC,K)?FIntPoint(1,1):ShapeOf(District,K,Cell&Rotated);
+            const FIntPoint D=UnknownCase(PC,K)?FIntPoint(1,1):ShapeOf(RaidState,K,Cell&Rotated);
             const int X=BoxX+P.X*Pitch,Y=BoxY+P.Y*Pitch;
             return {X,Y,X+D.X*Pitch-3,Y+D.Y*Pitch-3};
         }
@@ -253,7 +243,7 @@ struct FPackView
             const auto Pos=GridPoint(P,BagRows);
             if (OnGrid(Pos,BagRows))
                 for (auto K : Contents)
-                    if (MaskOf(District,K,PositionOf(District,K),BagRows) & (1<<(Pos.Y*Columns+Pos.X))) return K;
+                    if (MaskOf(RaidState,K,PositionOf(RaidState,K),BagRows) & (1<<(Pos.Y*Columns+Pos.X))) return K;
             return EJob::None;
         }
         Page=FMath::Clamp(Page,0,Pages()-1);
@@ -314,32 +304,6 @@ void ADock04Controller::ClientRummaged_Implementation(uint8 Item,bool Success)
     if (bPacking) ClientPackNotice_Implementation(Success?TEXT("Identified. Drag or Ctrl-click to pack."):TEXT("Search interrupted. Case unavailable."));
 }
 
-void ADock04Controller::CheckUse()
-{
-    if (!FParse::Param(FCommandLine::Get(),TEXT("Dock04Check"))) return;
-    auto* State=GetWorld()->GetGameState<ADock04State>();
-    auto* Op=Cast<ACoopOperator>(GetPawn());
-    if (!State || !Op) return;
-    for (const auto& Task : Tasks(*State,*Op))
-        if (InReach(*Op,Task))
-        {
-            if (IsPickup(Task.Kind))
-            {
-                // Skip the wait only in the accelerated authority raid driver.
-                if (HasAuthority() && UnknownCase(*this,Task.Kind))
-                {
-                    ServerRummage(uint8(Task.Kind));
-                    ServerStart-=RummageSeconds+1;
-                    AdvanceRummage();
-                }
-                ServerPack(uint8(Task.Kind),false);
-                return;
-            }
-            break;
-        }
-    ServerUse();
-}
-
 void ADock04Controller::ServerStoreFind_Implementation(uint8 Item,uint8 BoxId,uint8 Target)
 {
     auto* State=GetWorld()->GetGameState<ADock04State>();
@@ -380,44 +344,43 @@ void ADock04Controller::ServerPack_Implementation(uint8 Item,bool Drop,uint8 Pla
     }
     if (IsFind(Kind))
     {
-        auto* District=GetWorld()->GetGameState<ADock04State>();
+        auto* RaidState=GetWorld()->GetGameState<ADock04State>();
         auto* PlayerOp=Cast<ACoopOperator>(GetPawn());
         const int I=Item-FirstFind;
-        if (!District || !District->Finds.IsValidIndex(I) || !PlayerOp || PlayerOp->Life || District->Outcome ||
-            (District->Deadline>0 && District->Deadline<=District->GetServerWorldTimeSeconds())) return;
-        auto& F=District->Finds[I];
+        if (!RaidState || !RaidState->Finds.IsValidIndex(I) || !PlayerOp || PlayerOp->Life || RaidState->Outcome ||
+            (RaidState->Deadline>0 && RaidState->Deadline<=RaidState->GetServerWorldTimeSeconds())) return;
+        auto& F=RaidState->Finds[I];
         if (Drop)
         {
             if (F.Holder!=PlayerOp) return;
-            District->DropShipment(PlayerOp,true,false,I);
+            RaidState->DropShipment(PlayerOp,true,I);
             ClientPackNotice(F.Drop.IsZero()?TEXT("Returned to lockbox."):TEXT("Dropped from backpack."));
             return;
         }
-        if (UnknownCase(*this,Kind) || !NearbyFinds(*District,*PlayerOp).Contains(Kind))
+        if (UnknownCase(*this,Kind) || !NearbyFinds(*RaidState,*PlayerOp).Contains(Kind))
         {
             ClientPackNotice(TEXT("Unsearched or no longer available."));
             return;
         }
-        if (!PlaceCargo(*District,*PlayerOp,Kind,Place))
+        if (!PlaceCargo(*RaidState,*PlayerOp,Kind,Place))
         {
             ClientPackNotice(TEXT("No fit. Rearrange or rotate with R."));
             return;
         }
         F.Holder=PlayerOp;
         F.Drop=FVector::ZeroVector;
-        District->ApplyProgress();
-        District->ForceNetUpdate();
+        RaidState->ApplyProgress();
+        RaidState->ForceNetUpdate();
         ClientPackNotice(TEXT("Packed. Unload at the van."));
         return;
     }
-    if (!IsPickup(Kind)) return;
+    if (Kind!=EJob::Cash) return;
     if (!Drop) { UseNearby(Item,Place); return; }
     auto* State=GetWorld()->GetGameState<ADock04State>();
     auto* Op=Cast<ACoopOperator>(GetPawn());
     if (!State || !Op || Op->Life || State->Outcome || (State->Deadline>0 && State->Deadline<=State->GetServerWorldTimeSeconds())) return;
-    const bool Bonus=Kind!=EJob::Cash;
-    if (Bonus ? (!State->HasBonus(Op) || BonusItem(*State)!=Kind) : State->Carrier!=Op) return;
-    State->DropShipment(Op,true,Bonus);
+    if (State->Carrier!=Op) return;
+    State->DropShipment(Op,true);
     ClientPackNotice(TEXT("Dropped from backpack."));
 }
 
@@ -432,30 +395,14 @@ void ADock04Controller::ClientInspect_Implementation()
     if (!bPacking) SetPacking(true);
 }
 
-void ADock04Controller::ToggleProof()
-{
-    if (Proof)
-    {
-        Proof->RemoveFromParent();
-        Proof=nullptr;
-        return;
-    }
-    if (!bPacking || DragItem || GetNetMode()!=NM_Standalone ||
-        !FParse::Param(FCommandLine::Get(),TEXT("DockUI"))) return;
-    Proof=CreateWidget<UDockProof>(this,UDockProof::StaticClass());
-    if (Proof) Proof->AddToViewport(100);
-}
-
 void ADock04Controller::SetPacking(bool Open)
 {
     if (!IsLocalController() || Open==bPacking) return;
-    if (Proof) ToggleProof();
     LootPage=0;
     bPacking=Open;
     bShowMouseCursor=Open;
     DragItem=0;
     MessageUntil=0;
-    BuyHold=0;
     if (Open)
     {
         FInputModeGameAndUI Mode;
@@ -547,8 +494,7 @@ void ADock04Controller::PackPointer(FVector2D Point,bool Pressed,bool Released,b
         {
             const int Height=PackRows(*Op);
             const uint8 Target=TargetCell(*this,Point,Height);
-            if (!UsesGrid(EJob(Item))) ServerPack(Item,false);
-            else if (Target!=AutoCell && OnGrid(GridPoint(Point,Height),Height)) ServerPack(Item,false,Target,bDragOut);
+            if (Target!=AutoCell && OnGrid(GridPoint(Point,Height),Height)) ServerPack(Item,false,Target,bDragOut);
             else ClientPackNotice_Implementation(TEXT("Drop inside the backpack grid."));
         }
     }
@@ -563,10 +509,9 @@ bool ADock04Controller::PackInput()
         SetPacking(false);
         return false;
     }
-    if (Proof) return true;
     if (!bPacking)
     {
-        if (HeldBreach || !WasInputKeyJustPressed(EKeys::I)) return false;
+        if (!WasInputKeyJustPressed(EKeys::I)) return false;
         SetPacking(true);
         return true;
     }
@@ -583,12 +528,7 @@ bool ADock04Controller::PackInput()
         for (auto Kind : View.Nearby)
             if (UnknownCase(*this,Kind)) { StartRummage(uint8(Kind)); break; }
     }
-    // The automated pack driver supplies pointer samples across frames. Polling
-    // a second cursor here would overwrite them (or cancel them under NullRHI).
-    static const bool ScriptedPack=FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")) &&
-        FParse::Param(FCommandLine::Get(),TEXT("Dock04Pack")) &&
-        !FParse::Param(FCommandLine::Get(),TEXT("PackManual"));
-    if (!ScriptedPack) UpdatePackPointer(false,false);
+    UpdatePackPointer(false,false);
     return true;
 }
 
@@ -599,21 +539,6 @@ bool ADock04Controller::InputKey(const FInputKeyEventArgs& Params)
     if (GetWorld() && GetWorld()->GetGameState<ADockGarageState>())
         return GarageInput(Params) || Super::InputKey(Params);
 #if !UE_BUILD_SHIPPING
-    if (Params.Key==EKeys::F6 && bPacking && FParse::Param(FCommandLine::Get(),TEXT("DockUI")))
-    {
-        if (Params.Event==IE_Pressed) ToggleProof();
-        return true;
-    }
-    if (Proof)
-    {
-        if (Params.Event==IE_Pressed)
-        {
-            if (Params.Key==EKeys::F8) Proof->ToggleScene();
-            else if (Params.Key==EKeys::Escape || Params.Key==EKeys::I) ToggleProof();
-        }
-        if (Params.Event==IE_Released) return Super::InputKey(Params);
-        return true;
-    }
     if (!bPacking && !DragItem && GetWorld())
         if (auto* DevState=GetWorld()->GetGameState<ADock04State>(); DevState && DockDev::Enabled(*DevState) &&
             DockDev::Handle(*this,*DevState,Params)) return true;
@@ -658,8 +583,6 @@ void ADock04Controller::UpdatePackPointer(bool Pressed,bool Released)
     {
         const bool QuickTake=Pressed && (IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl));
         PackPointer(FPackView::FromScreen(X,Y,W,H),Pressed,Released,QuickTake);
-        if ((Pressed || Released) && FParse::Param(FCommandLine::Get(),TEXT("PackManual")))
-            UE_LOG(LogTemp,Display,TEXT("Pack pointer press=%d x=%.0f y=%.0f drag=%d"),Pressed,X,Y,DragItem);
     }
     else DragItem=0;
 }

@@ -16,7 +16,7 @@
     const int32 Station=FMath::Clamp<int32>(PC->HQPanel,0,4);
     const bool HostPlayer=PC->HasAuthority();
     const int32 CrewSize=State->PlayerArray.Num();
-    const TCHAR* Mission=State->Contract?HQ::Jobs[State->Contract-1].Name:TEXT("NO CONTRACT");
+    const TCHAR* Mission=State->Contract?HQ::Job(State->Contract).Name:TEXT("NO CONTRACT");
     const bool AllReady=CrewSize>0 && State->ReadyCount==CrewSize;
     if (Station)
     {
@@ -73,14 +73,13 @@
             if (Vendor)
             {
                 Title=FString(HQ::Items[I].Name).ToUpper();
-                if (I==8 && !HostPlayer) Status=TEXT("HOST ONLY");
-                else if (!I || (PC->Kit & (1<<I))) Status=TEXT("EQUIPPED");
-                else if (PC->Stock & (1<<I)) Status=TEXT("OWNED");
+                if (!I || (PC->Kit & (HQ::ItemBit(I)))) Status=TEXT("EQUIPPED");
+                else if (PC->Stock & (HQ::ItemBit(I))) Status=TEXT("OWNED");
                 else Status=Dollars(HQ::Items[I].Price);
             }
             else if (Planning)
             {
-                Title=HQ::Jobs[HQ::JobId(Row)-1].Name;
+                Title=HQ::Job(HQ::JobId(Row)).Name;
                 if (State->Contract==HQ::JobId(Row)) Status=TEXT("SELECTED");
             }
             else
@@ -102,8 +101,8 @@
         if (Vendor)
         {
             const int32 I=First+Selected;
-            const bool Owned=!!(PC->Stock & (1<<I));
-            const bool Equipped=!!(PC->Kit & (1<<I));
+            const bool Owned=!!(PC->Stock & (HQ::ItemBit(I)));
+            const bool Equipped=!!(PC->Kit & (HQ::ItemBit(I)));
             Redline->Label(InfoX,GM-110,FString(HQ::Items[I].Name).ToUpper(),Paper,30,false,false,false,true);
             Redline->Label(InfoX,GM-60,HQ::Items[I].Detail,White,18);
             if (Station==1)
@@ -115,11 +114,10 @@
             {
                 if (I==4 || I==7)
                     Redline->Image(GArt(I==4?EArt::Armor:EArt::Daypack),InfoX,GM-12,I==4?90:81,90);
-                Redline->Label(InfoX,GM+96,I==8?TEXT("TEAM STOCK   /   HOST ONLY"):
-                    ((1<<I)&HQ::PickKit)?TEXT("ONE SAFE   /   DRILL INCLUDED"):TEXT("LIMIT   /   ONE PER OPERATOR"),Gold,16);
+            Redline->Label(InfoX,GM+96,
+                    ((HQ::ItemBit(I))&HQ::PickKit)?TEXT("ONE SAFE   /   DRILL INCLUDED"):TEXT("LIMIT   /   ONE PER OPERATOR"),Gold,16);
             }
             if (!I) Action=TEXT("Standard issue   /   Always equipped");
-            else if (I==8 && !HostPlayer) Action=TEXT("Only the host can manage the team's C4");
             else if (Equipped) Action=TEXT("[ ENTER ]   UNEQUIP");
             else if (Owned) Action=TEXT("[ ENTER ]   EQUIP");
             else if (PC->Balance<HQ::Items[I].Price) Action=TEXT("Need ")+Dollars(HQ::Items[I].Price-PC->Balance)+TEXT(" more");
@@ -128,7 +126,7 @@
         else
         {
             const int Job=Planning?HQ::JobId(Selected):State->Contract;
-            const auto* Brief=Job?&HQ::Jobs[Job-1]:nullptr;
+            const auto* Brief=Job?&HQ::Job(Job):nullptr;
             Redline->Label(InfoX,GM-108,Job==6?TEXT("NIGHT SHIFT"):Job==5?TEXT("TUTORIAL"):TEXT("DISPATCH"),Paper,32,false,false,false,true);
             Redline->Label(InfoX,GM-56,Job==6?TEXT("NS-01   /   PAYROLL"):Job==5?TEXT("BASIC TRAINING"):Brief?Brief->Name:Mission,Gold,21);
             Redline->Label(InfoX,GM+5,Brief?Brief->Brief:TEXT("Choose a job at the planning table."),Paper,19);

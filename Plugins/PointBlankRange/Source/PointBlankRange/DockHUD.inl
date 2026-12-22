@@ -12,7 +12,7 @@ void ADock04HUD::DrawHUD()
     auto* State=GetWorld()->GetGameState<ADock04State>();
     auto* Op=PC?Cast<ACoopOperator>(PC->GetPawn()):nullptr;
     auto* View=PC?Cast<ACoopOperator>(PC->GetViewTarget()):nullptr;
-    if (!Canvas || Canvas->SizeX<=0 || Canvas->SizeY<=0 || !State || !PC || PC->Proof ||
+    if (!Canvas || Canvas->SizeX<=0 || Canvas->SizeY<=0 || !State || !PC ||
         (!State->Outcome && (!Op || !View)))
     {
         if (Redline) Redline->SetVisibility(ESlateVisibility::Collapsed);
@@ -53,7 +53,7 @@ void ADock04HUD::DrawHUD()
         Redline->Blur(X,Y,458,258);
         Redline->Image(GearIcons[uint8(EArt::GlassPanel)],X,Y,458,258);
         Redline->Image(nullptr,X,Y,458,4,Won?Mint:Red);
-        Redline->Label(X+26,Y+22,State->IsTraining()?TEXT("TUTORIAL   /   TRAINING REPORT"):State->IsNightShift()?TEXT("NIGHT SHIFT   /   AFTER ACTION"):TEXT("THE COMPOUND     /     AFTER ACTION"),Muted,16);
+        Redline->Label(X+26,Y+22,State->IsTraining()?TEXT("TUTORIAL   /   TRAINING REPORT"):TEXT("NIGHT SHIFT   /   AFTER ACTION"),Muted,16);
         Redline->Label(X+26,Y+46,Won?(State->IsTraining()?TEXT("DRILL COMPLETE"):TEXT("CREW EXTRACTED")):State->Outcome==2?TEXT("CREW WIPED"):TEXT("DEPARTURE MISSED"),
             Won?Mint:Red,31,true);
         Redline->Label(X+26,Y+99,State->IsTraining()?FString(TEXT("Loaner gear returned.")):FString::Printf(TEXT("VAN    $%d      /      %d ABOARD"),Won?State->CargoValue():0,State->Passengers),White,18);
@@ -63,11 +63,10 @@ void ADock04HUD::DrawHUD()
         Redline->Label(X+26,Y+163,PC->bBankError?FString(TEXT("SAVE FAILED  /  Award not banked")):
             FString::Printf(TEXT("BANK    $%lld"),PC->Balance),PC->bBankError?Red:White,17);
         Redline->Image(nullptr,X+26,Y+198,406,1,Muted.CopyWithNewOpacity(.3f));
-        Redline->Label(X+26,Y+215,PC->HasAuthority()?(State->IsExpedition()?(DockDev::Enabled(*State)?TEXT("[F5]   Fresh test"):TEXT("[F5]   Return to garage")):TEXT("[F5]   New robbery")):TEXT("Waiting for host to start another robbery"),White,17);
+        Redline->Label(X+26,Y+215,PC->HasAuthority()?(DockDev::Enabled(*State)?TEXT("[F5]   Fresh test"):TEXT("[F5]   Return to garage")):TEXT("Waiting for host to start another robbery"),White,17);
         return;
     }
     const double Now=State->GetServerWorldTimeSeconds();
-    const float RiftTime=State->InRift()?State->RiftAge():-1.f;
     ON_SCOPE_EXIT
     {
         if (State->IsTraining() && State->TrainingDoor<Killhouse::DoorCount && State->LessonUntil>Now)
@@ -82,11 +81,6 @@ void ADock04HUD::DrawHUD()
             Redline->Label(X+20,Y+42,Cue.First,White,18);
             Redline->Label(X+20,Y+69,Cue.Second,White,18);
             Redline->Image(nullptr,X+4,Y+109,606*Remaining/Killhouse::ReadTime,3,Gold);
-        }
-        if (RiftTime>=0 && RiftTime<2.35f)
-        {
-            const float Black=FMath::SmoothStep(0.f,.28f,RiftTime)*(1-FMath::SmoothStep(1.35f,2.35f,RiftTime));
-            Redline->Image(nullptr,0,0,W/LayoutScale,H/LayoutScale,FLinearColor(0,0,0,Black));
         }
     };
     const int Seconds=FMath::Clamp(FMath::CeilToInt32(State->Deadline-Now),0,State->bLeaving?15:1200);
@@ -115,38 +109,11 @@ void ADock04HUD::DrawHUD()
     // A single clock for combat, open inventory and rummaging.
     const float ClockScale=CombatHudScale/LayoutScale;
     const float ClockX=CombatRight/LayoutScale,ClockY=CombatTop/LayoutScale;
-    Redline->Label(ClockX,ClockY,State->bLeaving?TEXT("DEPARTURE"):State->InRift()?TEXT("EMERGENCY EXIT"):TEXT("EXTRACTION"),
+    Redline->Label(ClockX,ClockY,State->bLeaving?TEXT("DEPARTURE"):TEXT("EXTRACTION"),
         CombatCream,18,false,true,false,false,55,ClockScale);
     Redline->Label(ClockX,ClockY+22*ClockScale,FString::Printf(TEXT("%02d:%02d"),Seconds/60,Seconds%60),
         Seconds<=60?Red:CombatCream,36,false,true,false,true,0,ClockScale);
     // Stay readable while rummaging. Timing always follows the replicated clock.
-    if (RiftTime>=2 && !State->bLeaving && !Op->Life && View==Op)
-    {
-        const float T=Inspection::Phase(RiftTime);
-        const bool Active=T>=Inspection::Begin && T<Inspection::End;
-        const bool Warn=T>=Inspection::Warning && T<Inspection::Begin;
-        const bool Tagged=Now-PC->DetectedAt<2.2;
-        const float CX=W/(2*LayoutScale);
-        const bool SafeZone=Inspection::Shelter(*Op);
-        const auto Tint=Tagged || Active?CombatVermilion:Warn?CombatAmber:Mint;
-        const float Remain=T<Inspection::End?Inspection::Begin-T:Inspection::Period+Inspection::Begin-T;
-        const FString Notice=SafeZone?TEXT("VAN ALLEY   /   OUT OF SIGHT"):
-            Tagged?TEXT("DETECTED   /   GUARDS ALERTED"):
-            Active?TEXT("SCANNING    /    FREEZE   +   HOLD FIRE"):
-            FString::Printf(TEXT("%s   /   SCAN IN %ds"),Warn?TEXT("STOP MOVING"):TEXT("MOVE"),FMath::CeilToInt(Remain));
-        Redline->Image(nullptr,CX-183,26,366,37,Ink);
-        Redline->Label(CX,34,Notice,SafeZone?Mint:Tint,17,false,false,true,true);
-        if (!SafeZone)
-        {
-            const float Fill=Active?(Inspection::End-T)/(Inspection::End-Inspection::Begin):FMath::Clamp(Remain/11.5f,0.f,1.f);
-            Redline->Image(nullptr,CX-183,63,366*Fill,3,Tint);
-            if (Active)
-            {
-                Redline->Image(nullptr,0,0,W/LayoutScale,H/LayoutScale,CombatVermilion.CopyWithNewOpacity(.085f));
-                Redline->Image(nullptr,0,(1-Fill)*H/LayoutScale,W/LayoutScale,3,CombatVermilion.CopyWithNewOpacity(.54f));
-            }
-        }
-    }
     if (State->IsExpedition() && !State->bLeaving)
     {
         const float CX=W/(2*LayoutScale);
@@ -193,32 +160,12 @@ void ADock04HUD::DrawHUD()
         RText(CombatRight,CombatInfoY+2*CombatHudScale,Message,Color,15*CombatHudScale,false,true);
         CombatInfoY+=22*CombatHudScale;
     };
-    // No shopping prompts during play. Confirm the cost only while a purchase is in progress.
-    if (PC->BuyHold>0 && !State->bHasCharge && Aboard && PC->HasAuthority())
-    {
-        CombatDetail(FString(TEXT("-"))+Money(State->ChargePrice),Gold);
-        ScreenRect(CombatAmber,CombatRight-84*Scale,CombatInfoY+2*Scale,84*Scale*FMath::Min(PC->BuyHold,1.f),2*Scale);
-        CombatInfoY+=6*Scale;
-    }
-    if (State->Transit==1 && !Loaded && SecurityOpen(*State))
-        CombatDetail(TEXT("CASH IN TRANSIT"),Gold);
     if (Loaded || State->bLeaving)
     {
-        CombatDetail(Aboard?(State->bLeaving?TEXT("ON BOARD   /   Stay here"):State->ExitLocked()?TEXT("VAN   /   Interlocked"):State->IsTraining()?TEXT("[V]   Depart in 5s"):TEXT("[V]   Depart in 15s")):
-            State->ExitLocked()?TEXT("CONTAINMENT ACTIVE"):TEXT("Return to the van"),Aboard?Mint:Gold);
+        CombatDetail(Aboard?(State->bLeaving?TEXT("ON BOARD   /   Stay here"):State->IsTraining()?TEXT("[V]   Depart in 5s"):TEXT("[V]   Depart in 15s")):
+            TEXT("Return to the van"),Aboard?Mint:Gold);
         if (State->PlayerArray.Num()>1)
             CombatDetail(FString::Printf(TEXT("ABOARD    %d / %d"),State->Passengers,State->PlayerArray.Num()),White);
-    }
-    if (State->ExitLocked() && RiftTime>=2)
-        CombatDetail(TEXT("EXIT LOCKED   /   Freight gantry"),Gold);
-    if (State->InRift() && !State->ExitLocked() && !State->bLeaving)
-    {
-        if (State->bBonusLoaded && State->BonusKind!=3)
-            CombatDetail(Aboard && PC->HasAuthority()?TEXT("[T]   Unload side case for specimen"):TEXT("SPECIMEN   /   Second slot occupied"),Gold);
-        else if (State->BonusKind==3)
-            CombatDetail(State->bBonusLoaded?TEXT("SPECIMEN   /   Secured"):TEXT("SPECIMEN   /   In transit"),Mint);
-        else if (!State->BonusKind) CombatDetail(TEXT("OPTIONAL   /   Recover specimen   $16,000"),Gold);
-        else CombatDetail(TEXT("SPECIMEN   /   Drop side case first"),Gold);
     }
     int Up=0;
     for (TActorIterator<ACoopOperator> It(GetWorld());It;++It) if (!It->Life) ++Up;
@@ -231,12 +178,10 @@ void ADock04HUD::DrawHUD()
     const int Underline=Widths[uint8(Phase)-uint8(EArt::Secure)];
     const float TitleX=CombatLeft/Scale;
     Redline->Image(GearIcons[uint8(EArt::Plate)],TitleX-17,TopEdge-4,Underline+94,106);
-    Redline->Label(TitleX,TopEdge+6,State->IsNightShift()?TEXT("NS-01   /   NIGHT SHIFT"):State->IsTraining()?TEXT("00   /   TUTORIAL"):State->InRift() && RiftTime>=2?TEXT("01   /   THE DOLLHOUSE"):State->IsWiretap()?TEXT("DOCK 04   /   WIRETAP"):State->IsPayroll()?TEXT("DOCK 04   /   PAYROLL"):State->IsA<ADock04LockdownState>()?TEXT("DOCK 04   /   LOCKDOWN"):TEXT("DOCK 04   /   THE COMPOUND"),
+    Redline->Label(TitleX,TopEdge+6,State->IsNightShift()?TEXT("NS-01   /   NIGHT SHIFT"):TEXT("00   /   TUTORIAL"),
         CombatAmber,17,false,false,false,false,60);
     const auto* Bills=State->IsTraining()?State->Finds.FindByPredicate([](const FDockFind& F){return F.Type==Killhouse::Bills;}):nullptr;
-    if (State->ExitLocked() && RiftTime>=2)
-        Redline->Label(TitleX,TopEdge+31,TEXT("BREAK CONTAINMENT"),CombatCream,22,true,false,false,true);
-    else if (State->IsNightShift() && !Loaded && !State->Carrier)
+    if (State->IsNightShift() && !Loaded && !State->Carrier)
     {
         const auto* Goal=!State->DropPoint.IsZero()?TEXT("RECOVER PAYROLL"):
             BoxUnlocked(*State,NightShift::SafeBox)?TEXT("PACK THE PAYROLL"):
@@ -250,13 +195,6 @@ void ADock04HUD::DrawHUD()
             Bills && Bills->Holder?TEXT("RETURN TO THE VAN"):TEXT("TAKE MARKED BILLS");
         Redline->Label(TitleX,TopEdge+31,Goal,CombatCream,22,true,false,false,true);
     }
-    else if ((State->IsWiretap() || State->IsPayroll()) && !Loaded && !State->Carrier)
-    {
-        const TCHAR* Goal=!(State->Progress&ManifestRead)?TEXT("READ DISPATCH MANIFEST"):
-            !(State->Progress&CodeFound)?(State->IsPayroll()?TEXT("CLEAR CUSTOMS"):TEXT("TAP RELAY")):
-            State->IsPayroll()?(State->DropPoint.IsZero()?TEXT("ROB THE MOTOR POOL"):TEXT("RECOVER PAYROLL")):TEXT("HOLD FREIGHT GANTRY");
-        Redline->Label(TitleX,TopEdge+31,Goal,CombatCream,22,true,false,false,true);
-    }
     else Redline->Image(GearIcons[uint8(Phase)],TitleX-2,TopEdge+31,264,32);
     Redline->Image(GearIcons[uint8(EArt::Swash)],TitleX,TopEdge+62,Underline,13);
     Redline->Label(TitleX,TopEdge+79,FString::Printf(TEXT("CREW UP   %d / %d"),Up,State->PlayerArray.Num()),CombatCream,14);
@@ -266,19 +204,6 @@ void ADock04HUD::DrawHUD()
         RText(CombatLeft,Row+2*CombatHudScale,Message,Color,16*CombatHudScale);
         Row+=22*CombatHudScale;
     };
-    if (State->InRift() && !State->bLeaving && RiftTime>=2)
-    {
-        if (State->ExitLocked())
-        {
-            CombatObjectiveRow(TEXT("01    /    FREIGHT GANTRY"),Mint);
-            CombatObjectiveRow(Inspection::OnPad(*Op)?TEXT("On reader   /   Stay still through scan"):
-                TEXT("Stand in the ring during a scan"),White);
-        }
-        else if (Now-State->ReleasedAt<5)
-            Banner(TEXT("SUBJECT VERIFIED   /   Exit unlocked"),Mint,H*.32f);
-        if (State->BonusKind==0 && !State->ExitLocked())
-            CombatObjectiveRow(TEXT("Receiving   /   Service entrance open"),Mint);
-    }
     if (State->IsTraining())
     {
         if (Loaded) CombatObjectiveRow(State->bLeaving?TEXT("Stay aboard through departure"):TEXT("Board at the rear   /   V to extract"),Gold);
@@ -289,13 +214,6 @@ void ADock04HUD::DrawHUD()
         else if (State->LessonUntil<=Now && State->TrainingDoor)
             CombatObjectiveRow(TEXT("Use cover   /   R to reload"),Gold);
     }
-    if (State->IsWiretap() && (State->Progress&CodeFound) && !Loaded)
-    {
-        if (State->UploadStart<0) CombatObjectiveRow(TEXT("Stay in the uplink zone   /   18s"),Gold);
-        else CombatObjectiveRow(FString::Printf(TEXT("Transmitting   /   %ds left"),
-            FMath::Clamp(FMath::CeilToInt32(Contracts::UploadSeconds+State->UploadStart-Now),0,18)),Mint);
-    }
-    if (State->IsWiretap() && Loaded) CombatObjectiveRow(TEXT("Intel secured   /   $24,000"),Mint);
     bool Prompt=false;
     for (TActorIterator<ACoopOperator> It(GetWorld());It;++It)
     {
@@ -344,36 +262,19 @@ void ADock04HUD::DrawHUD()
             Prompt=true;
         }
     }
-    if (!Prompt && View==Op && State->CanInspect(*Op))
-    {
-        Banner(TEXT("[E]   Inspect unidentified artifact"),Gold,H*.68f);
-        Prompt=true;
-    }
     if (!Prompt && View==Op && !Op->Life)
     {
         for (const auto& Task : Tasks(*State,*Op))
         {
             if (!InReach(*Op,Task)) continue;
             FString Action=Task.Label;
-            // Task labels also contain route names for the raid driver.
-            int Separator;
-            if (Action.FindChar('/',Separator)) Action=Action.Mid(Separator+1).TrimStart();
-            if (Task.Kind==EJob::Seal) Action=TEXT("Inspect freight seal");
-            else if (Task.Kind==EJob::Badge) Action=TEXT("Inspect manager card");
-            else if (Task.Kind==EJob::Goods || Task.Kind==EJob::Jewels)
-                Action=UnknownCase(*PC,Task.Kind)?TEXT("Search case"):
-                    Task.Kind==EJob::Goods?TEXT("Inspect goods"):TEXT("Inspect jewels");
-            else if (Task.Kind==EJob::Cash) Action=State->IsNightShift()?TEXT("Pack payroll   /   3 x 2"):TEXT("Inspect shipment");
+            if (Task.Kind==EJob::Cash) Action=TEXT("Pack payroll   /   3 x 2");
             Banner(FString(TEXT("[E]   "))+Action,Mint,H*.68f);
             Prompt=true;
             break;
         }
     }
-    if (State->Carrier==Op || State->HasBonus(Op))
-    {
-        CombatObjectiveRow(State->Carrier==Op?(State->HasBonus(Op)?TEXT("SHIPMENT + BONUS    [G] Drop shipment"):TEXT("SHIPMENT    [G] Drop")):
-            TEXT("BONUS CARGO    [G] Drop"),Mint);
-    }
+    if (State->Carrier==Op) CombatObjectiveRow(TEXT("PAYROLL    [G] Drop"),Mint);
     if (!Prompt && !Op->Life)
     {
         if (Aboard && PocketCount(*State,*Op))
@@ -391,7 +292,6 @@ void ADock04HUD::DrawHUD()
             }
         }
     }
-    #include "DockBreachHUD.inl"
     const float Age=GetWorld()->GetTimeSeconds()-PC->LastDamage;
     if (Age<.36f) ScreenRect(FLinearColor(1,0,0,.38f*(.36f-Age)),0,0,W,H);
     if (Op->Life==1)

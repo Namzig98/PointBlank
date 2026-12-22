@@ -9,7 +9,7 @@ bool Handle(ADock04Controller& PC,ADock04State& S,const FInputKeyEventArgs& Even
         if (Press && S.GetWorld()->NextURL.IsEmpty() && !PC.AccountSlot.IsEmpty())
         {
             PC.GetGameInstance()->GetSubsystem<UDockManifest>()->Outbound.Add(PC.AccountSlot,3);
-            S.GetWorld()->ServerTravel(FString(TEXT("/Engine/Maps/Entry?game=/Script/PointBlankRange.Dock04Mode?Expedition"))+HQ::Jobs[5].Options,true);
+            S.GetWorld()->ServerTravel(FString(TEXT("/Engine/Maps/Entry?game=/Script/PointBlankRange.Dock04Mode?Expedition"))+HQ::Job(6).Options,true);
         }
         return true;
     }

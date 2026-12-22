@@ -20,15 +20,9 @@ constexpr FFindSpec Catalog[]={
 constexpr uint8 StandardFindTypes=10;
 bool UsesSafeLayout(const ADock04State& State,int I)
 {
-    return !State.IsNightShift() && State.IsExpedition() && (State.IsTraining() || I==2 || I==9);
+    return State.IsTraining() && I==0;
 }
-const FVector Lockboxes[]={
-    {-1770,970,86},{1380,-3090,86},{2620,-850,86}, // receiving, workshop, dispatch
-    {-1840,5830,86},{1830,6960,86},{6130,6730,86}, // service, admin, relay
-    {-1840,-6280,86},{1650,-7750,86},{6120,-7770,86}, // garages, customs, depot
-    {10730,-7720,86},{8250,-3060,86},{9610,-1740,86} // motor pool, freight, counting house
-};
-constexpr int FirstFind=32, PerBox=4, FindCount=UE_ARRAY_COUNT(Lockboxes)*PerBox;
+constexpr int FirstFind=32, PerBox=4, FindCount=NightShift::SafeBox*PerBox;
 static_assert(FirstFind+FindCount<=256);
 bool IsFind(EJob Kind) { return uint8(Kind)>=FirstFind && uint8(Kind)<FirstFind+FindCount; }
 int StowedValue(const ADock04State& State)
@@ -48,12 +42,12 @@ int ActiveBoxes(const ADock04State& State)
 {
     if (State.IsNightShift()) return UE_ARRAY_COUNT(NightShift::Boxes);
     if (State.IsTraining()) return State.TrainingDoor==Killhouse::DoorCount?1:0;
-    return State.Route?int(UE_ARRAY_COUNT(Lockboxes)):0;
+    return 0;
 }
 FVector BoxLocation(const ADock04State& State,int Index)
 {
     if (State.IsNightShift()) return NightShift::Boxes[Index];
-    return State.IsTraining()?Killhouse::Chest:Lockboxes[Index];
+    return Killhouse::Chest;
 }
 int ReachableBox(const ADock04State& State,const ACoopOperator& Op)
 {
@@ -78,7 +72,7 @@ TArray<EJob,TInlineAllocator<4>> NearbyFinds(const ADock04State& State,const ACo
 void BuildLockboxes(FDockBuilder& Map,ADock04State& State)
 {
     using namespace Dock04;
-    const int Count=State.IsNightShift()?NightShift::SafeBox:State.IsTraining()?1:int(UE_ARRAY_COUNT(Lockboxes));
+    const int Count=State.IsNightShift()?NightShift::SafeBox:1;
     if (State.HasAuthority()) State.Finds.SetNum(Count*PerBox);
     for (int I=0; I<Count; ++I)
     {

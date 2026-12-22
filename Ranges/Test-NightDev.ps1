@@ -27,7 +27,10 @@ try {
     $snapshot=Get-Content $ini -Raw
     Set-Content $ini -Encoding ascii -Value 'Run=99999'
     Wait-DevEvent 'NightShift.ini rejected'
+    # A rapid fix can carry the same write time as the rejected file.
+    $stamp=(Get-Item -LiteralPath $ini).LastWriteTimeUtc
     Set-Content $ini -Encoding ascii -Value ($snapshot.Replace('Run=360','Run=370'))
+    [System.IO.File]::SetLastWriteTimeUtc($ini,$stamp)
     Wait-DevEvent '(?s)NightShift.ini rejected.*Night Shift tuning reloaded'
     Write-Output "Night Shift sandbox passed. Evidence in $log"
 } finally {

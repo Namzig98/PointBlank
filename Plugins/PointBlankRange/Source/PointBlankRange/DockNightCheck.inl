@@ -102,6 +102,7 @@ void ADock04State::CheckNightShift()
     static int Way=0;
     static double Until=0,SegmentStart=0;
     const double Now=GetServerWorldTimeSeconds();
+    const bool Failures=FParse::Param(FCommandLine::Get(),TEXT("NightFailures"));
     if (IsGarage())
     {
         if (Step!=0 || Now<.8) return;
@@ -111,15 +112,18 @@ void ADock04State::CheckNightShift()
             for (auto* Member:Crew)
             {
                 const auto* Bank=Cast<UDockBank>(UGameplayStatics::LoadGameFromSlot(Member->AccountSlot,0));
-                ensureAlways(Bank && Bank->Receipts.Num()==2 && Member->Balance==36000/Count-(Member==Host?600:0) && !(Member->Kit&HQ::PickKit));
+                if (Failures)
+                    ensureAlways(Bank && Bank->Receipts.Num()==2 && !Member->Balance && Member->Stock==1 && Member->Kit==1);
+                else
+                    ensureAlways(Bank && Bank->Receipts.Num()==2 && Member->Balance==36000/Count-(Member==Host?600:0) && !(Member->Kit&HQ::PickKit));
             }
             UE_LOG(LogTemp,Display,TEXT("NS01 bank verified players=%d cash=%lld"),Count,Host->Balance);
             return;
         }
-        if (Trip)
+        if (Trip && !Failures)
         {
             Op->TeleportTo({-285,-395,92},FRotator::ZeroRotator);
-            Host->ServerStation(2,6);
+            Host->ServerStation(2,5);
             ensureAlways(Host->Kit&HQ::PickKit);
         }
         Op->TeleportTo({-380,225,92},FRotator::ZeroRotator);
@@ -136,6 +140,44 @@ void ADock04State::CheckNightShift()
         return;
     }
     if (!IsNightShift()) return;
+    if (Failures)
+    {
+        // Exercise real authority settlement with a disposable crew. Force
+        // only the objective and clock to avoid repeating the route driver.
+        if (Now<1 || !RaidId.IsValid()) return;
+        for (int I=0;I<Count;++I)
+        {
+            auto* Member=Crew[I];
+            auto* Pawn=CastChecked<ACoopOperator>(Member->GetPawn());
+            ensureAlways(Member->Kit==(Trip?1:3));
+            ensureAlways(Pawn->TeleportTo(Dock04::Spawn(I)+Dock04::NightOffset+FVector(820,0,0),FRotator::ZeroRotator));
+            ensureAlways(!AtVan(*Pawn));
+            if (!Trip)
+            {
+                Pawn->Life=1;
+                Pawn->ApplyLife();
+            }
+        }
+        if (Trip)
+        {
+            Progress|=Delivered;
+            bLeaving=true;
+            Deadline=Now-.01;
+        }
+        TickEscape();
+        ensureAlways(Outcome==(Trip?3:2));
+        for (auto* Member:Crew)
+        {
+            Member->SettleRaid(*this);
+            ensureAlways(!Member->Payout && !Member->Balance && !Member->bBankError);
+        }
+        UE_LOG(LogTemp,Display,TEXT("Night failure verified outcome=%d crew=%d"),Outcome,Count);
+        ++Trip;
+        Step=0;
+        GetWorld()->ServerTravel(FString(TEXT("/Engine/Maps/Entry?game=/Script/PointBlankRange.Dock04Mode?Garage"))+
+            (Count==4?TEXT("?listen"):TEXT("")),true);
+        return;
+    }
     if (Stairs)
     {
         // Isolate one defender. The operator stays in the alley until the

@@ -15,15 +15,12 @@ bool InAlley(const FVector& P)
     return P.X < -2700 && FMath::Abs(P.Y-Dock04::VanRear.Y)<1200;
 }
 
-bool CallBackup(UWorld& World,const FVector& Incident,bool Training)
+bool CallTrainingBackup(UWorld& World,const FVector& Incident)
 {
     // Fallback entrances use patrol lanes. Never materialize on top of a crew
     // member, a guard, or a body. If occupied, try again on the next poll.
-    const FVector District[]={{2570,330,2},{7080,2040,2},{8400,-430,2},
-        {3450,-6850,2},{7300,5850,2},{8000,-6400,2}};
-    const FVector Practice[]={{-2360,-1640,2},{-2610,-2380,2},{-1360,-2390,2}};
-    const FVector* Points=Training?Practice:District;
-    const int Count=Training?UE_ARRAY_COUNT(Practice):UE_ARRAY_COUNT(District);
+    const FVector Points[]={{-2360,-1640,2},{-2610,-2380,2},{-1360,-2390,2}};
+    const int Count=UE_ARRAY_COUNT(Points);
     int Best=INDEX_NONE;
     double Cost=MAX_dbl;
     for (int I=0;I<Count;++I)
@@ -32,7 +29,7 @@ bool CallBackup(UWorld& World,const FVector& Incident,bool Training)
         double Score=FVector::Dist2D(Incident,P);
         for (TActorIterator<ACoopOperator> It(&World);It;++It)
         {
-            if (FVector::Dist2D(It->GetActorLocation(),P)<(Training?450.:950.))
+            if (FVector::Dist2D(It->GetActorLocation(),P)<450.)
             {
                 Score=MAX_dbl;
                 break;
@@ -52,7 +49,7 @@ bool CallBackup(UWorld& World,const FVector& Incident,bool Training)
         if (It->Post==13)
         {
             It->Noise(Incident,24000,24000,true);
-            UE_LOG(LogTemp,Display,TEXT("Dock lockdown backup post=13 training=%d"),Training);
+            UE_LOG(LogTemp,Display,TEXT("Dock lockdown backup post=13 training=1"));
             return true;
         }
     return false;
@@ -205,6 +202,6 @@ void ADock04State::TickSecurity(float Dt)
     if (IsNightShift() && FParse::Param(FCommandLine::Get(),TEXT("NightCheck")) && !FParse::Param(FCommandLine::Get(),TEXT("NightPressure"))) return;
     if (SecurityLevel!=3 || bBackupSent || (IsTraining() && TrainingDoor<3)) return;
     if (IsNightShift()) { CallNightBackup(); return; }
-    bBackupSent=DockSecurity::CallBackup(*GetWorld(),SecurityPoint,IsTraining());
+    bBackupSent=DockSecurity::CallTrainingBackup(*GetWorld(),SecurityPoint);
     SecurityPoll=1.f;
 }

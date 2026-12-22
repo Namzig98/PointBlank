@@ -23,6 +23,5 @@ public:
     UPROPERTY() int32 Stock=3;
     UPROPERTY() int32 Kit=3;
     UPROPERTY() int64 Cash=0;
-    UPROPERTY() bool bStoredCharge=false;
     UPROPERTY() TArray<FGuid> Receipts;
 };

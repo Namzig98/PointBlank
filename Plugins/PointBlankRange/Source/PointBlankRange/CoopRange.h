@@ -140,7 +140,6 @@ private:
     UPROPERTY(Replicated) uint8 LastShotSlot = 0;
     FTimerHandle ReloadTimer;
     bool CanOperate() const;
-    void CheckGunplay(float Dt,APlayerController* PC);
     FGroundedRecoilSpring Spring;
     void PlayShot(int32 Number, uint8 Slot);
     void CheckWeapons(float Dt, APlayerController* PC);

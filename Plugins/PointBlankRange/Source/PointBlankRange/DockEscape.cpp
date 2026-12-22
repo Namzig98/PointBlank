@@ -18,7 +18,7 @@ void ADock04Mode::PreLogin(const FString& Options,const FString& Address,
     // A new crew member spawns inside the pickup zone. Close admission before payout.
     if ((State->Progress & ShipmentLoaded) || State->bLeaving || State->Outcome ||
         (State->Deadline>0 && State->GetServerWorldTimeSeconds()>=State->Deadline))
-        Error=TEXT("The Compound crew is extracting");
+        Error=TEXT("The crew is extracting");
 }
 
 bool ADock04State::AtVan(const ACoopOperator& Op) const
@@ -34,7 +34,6 @@ void ADock04Controller::ServerDepart_Implementation()
     auto* Op=Cast<ACoopOperator>(GetPawn());
     if (!State || !State->HasAuthority() || State->Outcome || State->bLeaving ||
         !(State->Progress & ShipmentLoaded) || !Op || Op->Life!=0 || !State->AtVan(*Op)) return;
-    if (State->ExitLocked()) return;
     const float Now=float(State->GetServerWorldTimeSeconds());
     if (State->Deadline<=Now) return;
     State->Deadline=FMath::Min(State->Deadline,Now+(State->IsTraining()?5.f:DepartureSeconds));
@@ -78,7 +77,7 @@ void ADock04State::TickEscape()
 
     // Freeze the result before publishing any operator's share. The penalties
     // are forfeited, never redistributed to players who did make the van.
-    Outcome=!CanContinue ? 2 : !ExitLocked() && Aboard>0 && (Progress & ShipmentLoaded) ? 1 : 3;
+    Outcome=!CanContinue ? 2 : Aboard>0 && (Progress & ShipmentLoaded) ? 1 : 3;
     const int32 Share=Outcome==1 ? (IsTraining()?TrainingAward:CargoValue()/Crew.Num()) : 0;
     for (ADock04Controller* PC : Crew)
     {

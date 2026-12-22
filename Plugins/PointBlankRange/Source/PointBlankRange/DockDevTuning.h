@@ -76,10 +76,12 @@ inline void Adjust(int I,int Direction)
 }
 
 inline FString TuningPath() { return FPaths::ProjectSavedDir()/(FParse::Param(FCommandLine::Get(),TEXT("NightDevCheck"))?TEXT("Dock04/NightShiftTest.ini"):TEXT("Dock04/NightShift.ini")); }
-inline FDateTime& LastRead()
+// Two edits can share a filesystem timestamp. Compare the tiny sandbox
+// config itself, including rejected edits, to avoid missing a correction.
+inline TOptional<FString>& LastRead()
 {
-    static FDateTime Stamp=FDateTime::MinValue();
-    return Stamp;
+    static TOptional<FString> Snapshot;
+    return Snapshot;
 }
 
 inline bool Reject(const FString& Problem)
@@ -105,7 +107,7 @@ inline bool Save()
     IFileManager::Get().MakeDirectory(*FPaths::GetPath(File),true);
     if (!FFileHelper::SaveStringToFile(Text,*File,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
         return Reject(TEXT("Cannot save NightShift.ini"));
-    LastRead()=IFileManager::Get().GetTimeStamp(*File);
+    LastRead()=Text;
     Status()=TEXT("Saved NightShift.ini");
     UE_LOG(LogTemp,Display,TEXT("Night Shift tuning saved %s"),*File);
     return true;
@@ -127,16 +129,16 @@ inline void Poll(bool Force=false)
         Save();
         return;
     }
-    const FDateTime Modified=IFileManager::Get().GetTimeStamp(*File);
-    if (!Force && Modified==LastRead()) return;
-
-    TArray<FString> Lines;
-    if (!FFileHelper::LoadFileToStringArray(Lines,*File))
+    FString Contents;
+    if (!FFileHelper::LoadFileToString(Contents,*File))
     {
         Reject(TEXT("Cannot read NightShift.ini"));
         return;
     }
-    LastRead()=Modified;
+    if (!Force && LastRead().IsSet() && LastRead().GetValue().Equals(Contents,ESearchCase::CaseSensitive)) return;
+    LastRead()=Contents;
+    TArray<FString> Lines;
+    Contents.ParseIntoArrayLines(Lines);
     // Replace the complete snapshot or keep the previous one. This also
     // protects against partial writes while another editor saves the file.
     FTuning Candidate;

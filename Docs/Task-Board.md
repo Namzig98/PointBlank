@@ -42,12 +42,16 @@ Compare [two ways into Night Shift](Payroll-Night-Shift.md#ns-02-route-experimen
 | --- | --- | --- | --- |
 | VS-01 | QA | The three spaces are ready for pacing review | Run the [session acceptance checks](Roadmap.md#session-review) solo and with four players. |
 
-## Solo verification
+## Regression scope
 
-Win64 Development Editor built successfully. The Tutorial first clear, replay and restart verified $900 after one pick purchase. Night Shift verified both routes and $35,400 after two payouts and one pick. The developer sandbox checked shortcuts, restart, invalid settings rejection and live reload without writing an operator save. Four-player verification and uncoached timing remain open.
+Only Garage, Tutorial and Night Shift ship on the mission path. The district, courier, vault charge, alternate contracts and Dollhouse fixture are retired. Use [the current regression commands](Garage.md#checks). Preserve the nine independent combat ranges and source art.
+
+## Regression verification
+
+Win64 Development Editor built successfully. The Tutorial first clear, replay and restart verified $900 after one pick purchase. Night Shift verified both routes and $35,400 after two payouts and one pick. The developer sandbox checked shortcuts, restart, invalid settings rejection and live reload without writing an operator save. A listen host and three local clients verified ready reset, tutorial doors, lockdown shutters, quiet sensor bypass and settlement. The separate failure test forced a wipe and a missed departure and verified zero cash and pistol-only gear on reload. Uncoached timing and off-machine testing remain open.
 
 ## Historical baseline
 
 The archived district had a garage, Killhouse, Payroll, Daylight and a shared Dollhouse encounter. Prior scripted checks covered drill response, lockdown, single-use picks and settlement. They skip travel and cannot establish pacing. See [previous results](Playtest-History.md#safe-and-security-playtest). Earlier Ready, Review and Blocked labels in that archive are historical.
 
-**Handoff to Anthony** — Review the uncommitted NS-02 build on `59e4a65`. Check whether stair movement, alarm pressure and time to react feel fair. Can a crew break contact and explain where reinforcements came from? Keep or revise after playing. [Evidence](Playtest-History.md#ns-01-guard-response).
+**Handoff to Anthony** — Review the current Night Shift build. Check whether stair movement, alarm pressure and time to react feel fair. Can a crew break contact and explain where reinforcements came from? Keep or revise after playing. [Evidence](Playtest-History.md#ns-01-guard-response).

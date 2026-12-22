@@ -287,7 +287,7 @@ Defer full procedural architecture, complex bosses, player-driven vehicles and o
 
 ### Current prototype
 
-PointBlank already has nine test ranges, local first-person movement, three weapons, body animation, physical hit reactions, regional injuries and enemy squad behavior. The [character inspection camera](Character-View.md) shows the local pawn. The prototype includes co-op, heist objectives, extraction and persistent purchases. See the [garage](Garage.md) and [Dollhouse](Dollhouse.md) guides for the pre-redesign district build.
+PointBlank already has nine test ranges, local first-person movement, three weapons, body animation, physical hit reactions, regional injuries and enemy squad behavior. The [character inspection camera](Character-View.md) shows the local pawn. The prototype includes co-op, heist objectives, extraction and persistent purchases. See [Garage](Garage.md) for the live loop. The [Dollhouse prototype](Dollhouse.md) is retired.
 
 ## Open decisions
 

@@ -507,61 +507,6 @@ void ACoopOperator::CheckWeapons(float Dt, APlayerController* PC)
     if (!bCheck && T>(HasAuthority()?27.f:25.f)) PC->ConsoleCommand(TEXT("quit"));
 }
 
-void ACoopOperator::CheckGunplay(float Dt,APlayerController* PC)
-{
-    // Real trigger edges, automatic cadence, recoil and collision on the
-    // same rack lane for all three slots. Capture kick, burst and recovery.
-    CheckTime+=Dt;
-    const int Slot=FMath::Min(2,int(CheckTime/3.5f));
-    const float T=CheckTime-3.5f*Slot;
-    auto Cross=[&](float At){return T>=At && T-Dt<At;};
-    if (Cross(.1f))
-    {
-        TeleportTo({720,0,92},FRotator::ZeroRotator);
-        ServerEquip(Slot);
-    }
-    CastChecked<UCoopMovement>(GetCharacterMovement())->bAim=T>1.5f;
-    const FVector Target=T<1.5f?FVector(1270,365,145):Slot==0?FVector(1060,0,0):FVector(1270,-365,150);
-    PC->SetControlRotation((Target-EyePosition()).Rotation());
-    if (Cross(.76f) || Cross(2.13f)) SetTrigger(true);
-    if (Cross(.87f) || Cross(Slot?2.56f:2.22f)) SetTrigger(false);
-    if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Photos")))
-    {
-        const float Times[]={.68f,.8f,.88f,1.42f,2.04f,2.19f,2.42f,3.32f};
-        for (int I=0;I<UE_ARRAY_COUNT(Times);++I)
-            if (Cross(Times[I]))
-                FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("UMG_DockFeel%d_%d.png"),Slot,I),true,false);
-    }
-    if (Cross(3.38f))
-    {
-        const int Used=Spec().Capacity-Ammo();
-        ensureAlways((Slot?Used>=4:Used==2) && Sight()>.95f && Rig && Rig->Pulses[0].Age>.23f);
-        UE_LOG(LogTemp,Display,TEXT("Dock feel slot=%d rounds=%d sight=%.2f camera=%.3f"),Slot,Used,Sight(),Spring.Camera().Pitch);
-        if (Slot==2 && !FParse::Param(FCommandLine::Get(),TEXT("DockHUDCheck"))) PC->ConsoleCommand(TEXT("quit"));
-    }
-    // Optional standalone extension of the weapon check. Keep the normal cadence test unchanged.
-    if (Slot==2 && GetNetMode()==NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("DockHUDCheck")))
-    {
-        auto* Controller04=CastChecked<ADock04Controller>(PC);
-        if (Cross(3.45f))
-        {
-            ServerReload();
-            for (int I=0;I<6;++I) Controller04->GuardHit();
-            ensureAlways(bReloading && Controller04->Health==28);
-        }
-        if (Cross(3.98f) && FParse::Param(FCommandLine::Get(),TEXT("Dock04Photos")))
-            FScreenshotRequest::RequestScreenshot(TEXT("UMG_HUDReload.png"),true,false);
-        if (Cross(4.15f+Spec().ReloadSeconds))
-        {
-            if (ensureAlways(!bReloading && Ammo()==Spec().Capacity && Controller04->Health==28))
-                UE_LOG(LogTemp,Display,TEXT("Dock HUD verified damage, reload and refill"));
-            if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Photos")))
-                FScreenshotRequest::RequestScreenshot(TEXT("UMG_HUDRefill.png"),true,false);
-        }
-        if (T>4.4f+Spec().ReloadSeconds) PC->ConsoleCommand(TEXT("quit"));
-    }
-}
-
 void ACoopOperator::Tick(float Dt)
 {
     Super::Tick(Dt);
@@ -582,8 +527,6 @@ void ACoopOperator::Tick(float Dt)
         SetTrigger(false);
         return;
     }
-    if (State->IsA<ADock04State>() && FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")) &&
-        FParse::Param(FCommandLine::Get(),TEXT("Dock04District")) && !FParse::Param(FCommandLine::Get(),TEXT("PackManual"))) return;
     if (State->IsA<ADockGarageState>())
     {
         float X,Y;
@@ -598,14 +541,6 @@ void ACoopOperator::Tick(float Dt)
     {
         auto* Target=Cast<ACoopOperator>(PC->GetViewTarget());
         if (Life==2 && (!Target || Target->Life || PC->WasInputKeyJustPressed(EKeys::Tab))) CycleView(PC);
-        return;
-    }
-    if (GetNetMode()==NM_Standalone && State->IsA<ADock04State>() &&
-        FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")) &&
-        (FParse::Param(FCommandLine::Get(),TEXT("Dock04Feel")) || FParse::Param(FCommandLine::Get(),TEXT("Dock04Audio"))))
-    {
-        // The audio review holds the trigger from Dock04State. Ignore physical mouse release.
-        if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Feel"))) CheckGunplay(Dt,PC);
         return;
     }
     // Two-player inspection through normal authority traces. Aim at the

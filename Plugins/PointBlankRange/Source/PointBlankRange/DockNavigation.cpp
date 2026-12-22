@@ -35,77 +35,9 @@ bool FDockNavigation::Find(const AActor& Guard,EDockMove Move,FVector Target,FVe
     FVector A,FVector B,FVector Avoid,TArray<FVector>& Out,int32 Preference) const
 {
     Out.Reset();
-    using namespace Dock04::Gantry;
     const FVector Start=Guard.GetActorLocation();
     if (Upper) return WarehousePath(Guard,Move,Target,Anchor,A,B,Avoid,Out,Preference);
-    const bool Above=Start.Z>2.1;
-    const bool Climb=Move==EDockMove::Overwatch;
-    if (!Above && !Climb)
-        return FloorPath(Guard,Start,Move,Target,Anchor,A,B,Avoid,Out,Preference);
-
-    // Ground cells under the bridge are distinct from the deck. Join the
-    // floor search at a stair foot only, even when recovering halfway up.
-    const bool Descend=Move==EDockMove::Return;
-    if (!Descend && !Climb && Move!=EDockMove::Fire) return false;
-    const bool OnSteps=Above && FMath::Abs(Start.X-X)>Half;
-    const FCollisionQueryParams Query(NAME_None,false,&Guard);
-    auto& World=*Guard.GetWorld();
-    double Best=MAX_dbl;
-    for (double Side : {-1.,1.})
-    {
-        if (OnSteps && Side*(Start.X-X)<0) continue;
-        const FVector Foot(X+Side*(Half+Run+48),Y,2);
-        const FVector Top(X+Side*Half,Y,Rise+2);
-        TArray<FVector> Path;
-        if (Descend)
-        {
-            if (!OnSteps) Path.Add(Top);
-            Path.Add(Foot);
-            TArray<FVector> Ground;
-            if (!FloorPath(Guard,Foot,Move,Target,Anchor,A,B,Avoid,Ground,0)) continue;
-            Path.Append(Ground);
-        }
-        else if (!Above)
-        {
-            if (!FloorPath(Guard,Start,EDockMove::Return,Foot,Anchor,A,B,Avoid,Path,0)) continue;
-            Path.Add(Top);
-        }
-        else if (OnSteps) Path.Add(Top);
-        else if (Side>0) break; // Already on the deck.
-        double Cost=0;
-        FVector From=Start;
-        for (const FVector& P : Path)
-        {
-            Cost+=FVector::Distance(From,P);
-            From=P;
-        }
-        if (Cost>=Best) continue;
-        if (Descend)
-        {
-            Best=Cost;
-            Out=MoveTemp(Path);
-            continue;
-        }
-        // Stay back from the rail and check both head and gun clearance.
-        if (!Above && Cost>2500) continue;
-        for (int I=-5; I<=5; ++I)
-        {
-            const FVector P(X+I*134,Y+(Target.Y<Y?-204:204),Rise+2);
-            const double Range=FVector::Distance(P,Target);
-            if (Range<650 || Range>4350 || Target.Z>=Rise) continue;
-            const double Score=Cost+FVector::Distance(From,P)+.38*FMath::Abs(P.X-Target.X);
-            if (Score>=Best || (!Above && Score>3200)) continue;
-            const FVector End=Target+(P-Target).GetSafeNormal()*65;
-            if (World.LineTraceTestByChannel(P+FVector(0,0,154),End,ECC_Visibility,Query) ||
-                World.LineTraceTestByChannel(P+FVector(0,0,130),End,ECC_Visibility,Query) ||
-                World.SweepTestByChannel(From+FVector(0,0,88),P+FVector(0,0,88),FQuat::Identity,
-                    ECC_Visibility,FCollisionShape::MakeCapsule(32,83),Query)) continue;
-            Best=Score;
-            Out=Path;
-            Out.Add(P);
-        }
-    }
-    return !Out.IsEmpty();
+    return FloorPath(Guard,Start,Move,Target,Anchor,A,B,Avoid,Out,Preference);
 }
 
 // Night Shift has overlapping floor grids. Join them only along the actual

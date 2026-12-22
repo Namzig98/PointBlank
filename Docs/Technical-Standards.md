@@ -8,6 +8,10 @@ Use Unreal Engine 5.9 and the [Windows setup](../README.md). Keep GroundedCombat
 - Review one scoped change at a time. Resolve source conflicts with owners. For conflicting binary saves choose an owner to reapply the change from the agreed base. Never silently discard one version.
 - The coordinator checks expected files, task evidence and regressions before integration. Promote tested work to main and synchronize development after direct documentation updates. No force pushes.
 
+## Mission regression
+
+Use [the slice tests](Garage.md#checks) for Garage, Tutorial and Night Shift. Run the relevant focused test during iteration and the solo and crew suites when changing travel, replication or settlement. Keep dispatch identical between tests and ordinary play. The independent range checks below cover shared combat code.
+
 ## Minimum checks
 
 After building, run relevant checks from the project root. Archive Saved/Logs/PointBlank.log after each launch before the next overwrites it. Review failed ensures and inspect Saved/Screenshots/WindowsEditor/ for clipping. Record SHA, range, flags, hardware, frame rate, expected behavior and observation. See [animation checks](Animation-Checks.md).

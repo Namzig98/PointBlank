@@ -4,13 +4,12 @@ constexpr float Cycle=2.4f, Detection=4.f;
 struct FSite { int Box; FVector SwitchPoint; };
 const FSite Warehouse[]={{NightShift::SafeBox,{-1010,-1620,138}}};
 const FSite Practice[]={{0,{-1942,-2160,138}}};
-const FSite District[]={{2,{2474,-1300,138}},{9,{10962,-7380,138}}};
 
 TConstArrayView<FSite> Sites(const ADock04State& State)
 {
     if (!State.IsExpedition()) return {};
     if (State.IsNightShift()) return Warehouse;
-    return State.IsTraining()?TConstArrayView<FSite>(Practice):TConstArrayView<FSite>(District);
+    return Practice;
 }
 bool AtIntercom(const ADock04State& State,const ACoopOperator& Op)
 {
@@ -219,10 +218,7 @@ void ADock04State::SendDrillGuard(int Slot)
     if (PushCount>=UE_ARRAY_COUNT(Wave) || Now<PushRetry[Slot] ||
         DrillEnds[Slot]-Now>DevDrillSeconds-Wave[PushCount]*(DevDrillSeconds/Safes::DrillSeconds) || bLeaving || Deadline<=Now) return;
     PushRetry[Slot]=Now+.5f;
-    const FVector Training[]={{-1510,-1460,2},{-1700,-2370,2},{-2220,-1630,2},{-2400,-2110,2}};
-    const FVector Office[]={{3090,-2060,2},{2230,-430,2},{3650,-1910,2},{1950,-1880,2}};
-    const FVector Depot[]={{8930,-6450,2},{9910,-8330,2},{11290,-6270,2},{9270,-7580,2}};
-    const FVector* Points=IsTraining()?Training:Slot?Depot:Office;
+    const FVector Points[]={{-1510,-1460,2},{-1700,-2370,2},{-2220,-1630,2},{-2400,-2110,2}};
     const int Box=Safes::Sites(*this)[Slot].Box;
     const FVector Site=BoxLocation(*this,Box);
     if (IsNightShift())
@@ -251,15 +247,14 @@ void ADock04State::SendDrillGuard(int Slot)
         }
         return;
     }
-    const FVector Goal=IsTraining()?FVector(-500,ClosedRoutes?-1390:-2190,2):
-        Slot?FVector(10450,-7670,2):FVector(2970,-1060,2);
+    const FVector Goal(-500,ClosedRoutes?-1390:-2190,2);
     for (int I=0;I<4;++I)
     {
         const FVector P=Points[(PushCount+I)%4];
         bool Clear=true;
         for (TActorIterator<ACoopOperator> It(GetWorld());It;++It)
         {
-            if (FVector::Dist2D(P,It->GetActorLocation())<(IsTraining()?600.:800.) ||
+            if (FVector::Dist2D(P,It->GetActorLocation())<600. ||
                 (!It->Life && !GetWorld()->LineTraceTestByChannel(It->GetPawnViewLocation(),
                     P+FVector(0,0,145),ECC_Visibility,FCollisionQueryParams(NAME_None,false,*It))))
                 { Clear=false; break; }

@@ -27,7 +27,7 @@ Setup restores the 146 stock assets listed in TemplateAssets.txt from your insta
 
 ## Developer tests
 
-Run the solo checks with `Ranges/Test-Slice.ps1 -Tutorial`, `Ranges/Test-NightShift.ps1` and `Ranges/Test-NightDev.ps1`. The nine combat ranges and [legacy UI tools](Docs/Dock04.md) remain available for regression testing.
+Run `Ranges/Test-Slice.ps1` for Garage, Tutorial and Night Shift. Add `-Crew` to run the same checks with a listen host and three local clients. See [test coverage](Docs/Garage.md#checks) for focused runs and [Night Shift sandbox](Docs/Night-Shift-Dev.md) for live tuning. The nine combat ranges remain independent of mission dispatch.
 
 ## Range 07 four-player co-op
 

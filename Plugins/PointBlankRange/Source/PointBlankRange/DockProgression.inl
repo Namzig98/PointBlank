@@ -40,8 +40,7 @@ void ADock04Controller::ServerRegister_Implementation(FGuid Id)
         FParse::Param(FCommandLine::Get(),TEXT("NightDev"));
     if (State->bDevSandbox) Bank=NewObject<UDockBank>();
 #endif
-    // The legacy C4 flag is shared with direct Compound play.
-    Stock=(Bank->Stock&HQ::PersonalMask)|1|(Bank->bStoredCharge?256:0);
+    Stock=(Bank->Stock&HQ::PersonalMask)|1;
     Kit=(Bank->Kit&Stock)|1;
     Balance=Bank->Cash;
     if (State->IsExpedition())
@@ -68,11 +67,9 @@ void ADock04Controller::ServerRegister_Implementation(FGuid Id)
         }
         Bank->Stock=(Stock&~Kit&HQ::PersonalMask)|1;
         Bank->Kit=1;
-        if (Kit&256) Bank->bStoredCharge=false;
         if (!State->bDevSandbox && !UGameplayStatics::SaveGameToSlot(Bank,Slot,0))
         { bBankError=true; ClientPackNotice(TEXT("Deployment save failed")); return; }
         Manifest.Remove(Slot);
-        if (Kit&256) State->bHasCharge=true;
 #if !UE_BUILD_SHIPPING
         // The disposable standalone preview lets a tester choose either tool.
         // Garage deployments still require an issued, purchased pick.
@@ -97,8 +94,8 @@ void ADock04Controller::ServerStation_Implementation(int32 Station,int32 Row)
     if (Station<=2)
     {
         const int I=Station==1?Row:Row+3;
-        if (!I || (I==8 && !IsLocalController())) return;
-        const int Bit=1<<I;
+        if (!I) return;
+        const int Bit=HQ::ItemBit(I);
         auto* Bank=Cast<UDockBank>(UGameplayStatics::LoadGameFromSlot(AccountSlot,0));
         if (!Bank && !UGameplayStatics::DoesSaveGameExist(AccountSlot,0)) Bank=NewObject<UDockBank>();
         if (!Bank) { ClientNotice(TEXT("Bank unavailable")); return; }
@@ -106,7 +103,6 @@ void ADock04Controller::ServerStation_Implementation(int32 Station,int32 Row)
         if (Cost>Bank->Cash) { ClientNotice(TEXT("Insufficient funds")); return; }
         Bank->Cash-=Cost;
         Bank->Stock=(Stock|Bit)&HQ::PersonalMask;
-        Bank->bStoredCharge=((Stock|Bit)&256)!=0;
         Bank->Kit=Kit^Bit;
         if (I<=2 && (Bank->Kit&Bit)) Bank->Kit&=~(6^Bit);
         if (!UGameplayStatics::SaveGameToSlot(Bank,AccountSlot,0))
@@ -123,7 +119,7 @@ void ADock04Controller::ServerStation_Implementation(int32 Station,int32 Row)
         if (!IsLocalController()) return;
         State->Contract=HQ::JobId(Row);
         for (TActorIterator<ADock04Controller> It(GetWorld());It;++It) It->bReady=false;
-        ClientNotice(FString(HQ::Jobs[State->Contract-1].Name)+TEXT(" selected"));
+        ClientNotice(FString(HQ::Job(State->Contract).Name)+TEXT(" selected"));
     }
     else
     {
@@ -145,7 +141,7 @@ void ADock04Controller::ServerStation_Implementation(int32 Station,int32 Row)
             if (Crew.Num()!=State->PlayerArray.Num()) return;
             GetGameInstance()->GetSubsystem<UDockManifest>()->Outbound=MoveTemp(Crew);
             GetWorld()->ServerTravel(FString(TEXT("/Engine/Maps/Entry?game=/Script/PointBlankRange.Dock04Mode?Expedition"))+
-                HQ::Jobs[State->Contract-1].Options+(GetNetMode()==NM_ListenServer?TEXT("?listen"):TEXT("")),true);
+                HQ::Job(State->Contract).Options+(GetNetMode()==NM_ListenServer?TEXT("?listen"):TEXT("")),true);
         }
     }
     State->RefreshCrew();
@@ -177,9 +173,8 @@ void ADock04Controller::SettleRaid(ADock04State& State)
     }
     else if (ExitResult==1)
     {
-        Bank->Kit=Kit&(HQ::PersonalMask|(State.bHasCharge?256:0));
+        Bank->Kit=Kit&HQ::PersonalMask;
         Bank->Stock|=Bank->Kit&HQ::PersonalMask;
-        if (Bank->Kit&256) Bank->bStoredCharge=true;
     }
     Bank->Cash+=Payout;
     Bank->Receipts.Add(State.RaidId);

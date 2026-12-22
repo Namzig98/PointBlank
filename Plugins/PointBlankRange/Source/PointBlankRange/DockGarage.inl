@@ -1,5 +1,5 @@
 bool ADock04State::IsGarage() const { return IsA<ADockGarageState>(); }
-bool ADock04State::IsExpedition() const { return IsA<ADockExpeditionState>() || IsA<ADockNightState>(); }
+bool ADock04State::IsExpedition() const { return IsA<ADockExpeditionState>(); }
 
 int ADock04Controller::HQStation() const
 {
@@ -117,84 +117,45 @@ bool ADock04Controller::GarageInput(const FInputKeyEventArgs& Params)
 
 void ADock04Controller::CheckGarage(ADock04State& State)
 {
-    if (GetNetMode()!=NM_Standalone)
+    if (!State.IsGarage() || !AccountSlot.StartsWith(TEXT("PB_Dock04_Test_"))) return;
+    if (!HasAuthority() || !GetPawn()) return;
+    if (GetNetMode()==NM_ListenServer)
     {
-        if (!HasAuthority() || GetNetMode()!=NM_ListenServer || !GetWorld()->NextURL.IsEmpty()) return;
-        int Expected=4;
-        FParse::Value(FCommandLine::Get(),TEXT("GarageCrew="),Expected);
+        static bool Done=false;
+        if (Done || State.PlayerArray.Num()!=4) return;
         TArray<ADock04Controller*> Crew;
         for (TActorIterator<ADock04Controller> It(GetWorld());It;++It)
         {
-            if (It->AccountSlot.IsEmpty() || !It->GetPawn()) return;
+            if (!It->GetPawn() || !It->AccountSlot.StartsWith(TEXT("PB_Dock04_Test_"))) return;
             Crew.Add(*It);
         }
-        if (Crew.Num()!=Expected || State.PlayerArray.Num()!=Expected) return;
-        static int Phase=0,Frame=0;
-        if (++Frame<40) return;
-        Frame=0;
-        if (Phase==0 && State.IsGarage())
+        if (Crew.Num()!=4) return;
+        Done=true;
+        auto Station=[](ADock04Controller* Member,FVector Point,int Id,int Row)
         {
-            GetPawn()->SetActorLocation(FVector(-380,225,92));
-            ServerStation(3,0);
-            for (auto* Member:Crew)
-            {
-                Member->GetPawn()->SetActorLocation(FVector(16,-210,92));
-                Member->ServerStation(4,0);
-                Member->GetPawn()->SetActorLocation(FVector(-620,-225+Crew.IndexOfByKey(Member)*150,92));
-            }
-            ensureAlways(State.ReadyCount==Expected);
-            GetPawn()->SetActorLocation(FVector(16,-210,92));
-            ServerStation(4,1);
-            ++Phase;
-        }
-        else if (Phase==1 && State.IsExpedition())
+            Member->GetPawn()->SetActorLocation(Point);
+            Member->ServerStation(Id,Row);
+        };
+        const FVector Planning(-380,225,92),VanDesk(16,-210,92);
+        Station(this,Planning,3,0);
+        ensureAlways(State.Contract==5);
+        for (int I=0;I<4;++I)
         {
-            if (!State.ExitLocked())
-                for (int I=0;I<Crew.Num();++I)
-                    Crew[I]->GetPawn()->SetActorLocation(Dock04::LoadingPoint()+FVector(100*I,0,0));
-            State.TickEscape();
-            State.Progress|=8;
-            if (FParse::Param(FCommandLine::Get(),TEXT("RiftCheck")))
-            {
-                if (!State.InRift())
-                {
-                    State.Progress=23;
-                    State.ApplyProgress();
-                    Health=61;
-                    GetPawn()->SetActorLocation({12425,350,92});
-                    ServerUse();
-                    ensureAlways(State.InRift());
-                    GetPawn()->SetActorLocation({6460,570,342});
-                    return;
-                }
-                if (State.ExitLocked())
-                {
-                    GetPawn()->SetActorLocation({6460,570,342});
-                    return;
-                }
-                if (!State.bSealed || State.RiftAge()<14) return;
-                ensureAlways(Health==61 && State.CargoValue()==18000 && State.bDoorApplied);
-            }
-            State.Deadline=.01f;
-            State.TickEscape();
-            ensureAlways(State.Outcome==1 && State.Passengers==Expected);
-            ++Phase;
+            Station(Crew[I],VanDesk,4,0);
+            Crew[I]->GetPawn()->SetActorLocation(FVector(-620,-225+I*150,92));
         }
-        else if (Phase==2 && State.Outcome)
-        {
-            GetWorld()->ServerTravel(TEXT("/Engine/Maps/Entry?game=/Script/PointBlankRange.Dock04Mode?Garage?listen"),true);
-            ++Phase;
-        }
-        else if (Phase==3 && State.IsGarage())
-        {
-            for (auto* Member:Crew) if (!ensureAlways(Member->Balance>0 && Member->Kit==3)) return;
-            UE_LOG(LogTemp,Display,TEXT("Garage crew verified players=%d bank=%lld"),Expected,Balance);
-            ++Phase;
-        }
+        ensureAlways(State.ReadyCount==4);
+        for (auto* Member:Crew)
+            if (Member!=this) Station(Member,Planning,3,1);
+        ensureAlways(State.Contract==5);
+        Station(this,Planning,3,1);
+        ensureAlways(State.Contract==6 && State.ReadyCount==0);
+        Station(this,VanDesk,4,1);
+        ensureAlways(GetWorld()->NextURL.IsEmpty());
+        UE_LOG(LogTemp,Display,TEXT("Garage crew verified players=4"));
         return;
     }
-    if (!HasAuthority() || AccountSlot.IsEmpty() || !GetPawn() || GetNetMode()!=NM_Standalone) return;
-    static int Trip=0;
+    if (GetNetMode()!=NM_Standalone) return;
     static int Step=0;
     auto* Op=CastChecked<ACoopOperator>(GetPawn());
     auto Press=[&](FKey Key)
@@ -212,16 +173,7 @@ void ADock04Controller::CheckGarage(ADock04State& State)
     if (State.IsGarage())
     {
         if (Step==26)
-        {
-            if (Trip==2)
-            {
-                if (ensureAlways(Kit==1 && Stock==3 && Balance>0))
-                    UE_LOG(LogTemp,Display,TEXT("Garage loop verified bank=%lld stash=%d"),Balance,Stock);
-                ConsoleCommand(TEXT("quit"));
-                return;
-            }
             Shot(TEXT("GarageRoom.png"));
-        }
         if (Step==38)
         {
             Op->SetActorLocation(FVector(250,407,92));
@@ -232,8 +184,7 @@ void ADock04Controller::CheckGarage(ADock04State& State)
             GarageHit({220,420},1280,800,true);
             ensureAlways(HQSelection==2 && Kit==3);
             GarageHit({754,567},1280,800,true);
-            if (!Trip) ensureAlways(Kit==3 && !Balance);
-            else ensureAlways(Kit==5 && Stock==7);
+            ensureAlways(Kit==3 && !Balance);
         }
         if (Step==47) Shot(TEXT("GarageWall.png"));
         if (Step==55)
@@ -246,17 +197,6 @@ void ADock04Controller::CheckGarage(ADock04State& State)
             SetControlRotation(FRotator(0,-90,0));
             Press(EKeys::E);
             ensureAlways(HQPanel==2 && HQSelection==0);
-            if (Trip)
-            {
-                GarageHit({220,476},1280,800,true);
-                ensureAlways(HQSelection==4 && !(Stock&128));
-                GarageHit({754,567},1280,800,true);
-                // Wrap from field pack through the charge and tools to spare ammo.
-                for (int Index=4;Index<HQ::SupplyRows;++Index) Press(EKeys::MouseScrollDown);
-                ensureAlways(HQSelection==0);
-                Press(EKeys::Enter);
-                ensureAlways((Kit&136)==136);
-            }
         }
         if (Step==65) Shot(TEXT("GarageSupply.png"));
         if (Step==72)
@@ -265,9 +205,13 @@ void ADock04Controller::CheckGarage(ADock04State& State)
             Press(EKeys::RightMouseButton);
             ensureAlways(!HQPanel && !bShowMouseCursor);
             Press(EKeys::E);
-            if (Trip) Press(EKeys::Down);
             Press(EKeys::Enter);
-            ensureAlways(State.Contract==Trip+1);
+            ensureAlways(State.Contract==5 && HQ::JobCount()==2);
+            Press(EKeys::Down);
+            Press(EKeys::Enter);
+            ensureAlways(State.Contract==6);
+            ServerStation(3,2);
+            ensureAlways(State.Contract==6);
         }
         if (Step==75) Shot(TEXT("GaragePlan.png"));
         if (Step==77)
@@ -286,38 +230,9 @@ void ADock04Controller::CheckGarage(ADock04State& State)
         if (Step==81) Shot(TEXT("GarageVan.png"));
         if (Step==90)
         {
-            Step=0;
-            Press(EKeys::Enter);
+            Press(EKeys::Escape);
+            ensureAlways(!HQPanel && !bShowMouseCursor);
+            UE_LOG(LogTemp,Display,TEXT("Garage dispatch verified tutorial=5 night=6 ready=1"));
         }
-        return;
-    }
-    if (Step==1)
-    {
-        State.TickEscape();
-        ensureAlways(State.IsA<ADockNightState>()==!!Trip && Op->Reserve[Trip+1]==(Trip?150:60));
-        Op->SetActorLocation(FVector(1090,0,92));
-        SetControlRotation(FRotator(14,180,0));
-    }
-    if (Step==37) Shot(Trip?TEXT("BayNight.png"):TEXT("BayDay.png"));
-    if (Step==45 && Trip) SetPacking(true);
-    if (Step==53 && Trip) Shot(TEXT("GarageBag.png"));
-    if (Step==60)
-    {
-        SetPacking(false);
-        Op->SetActorLocation(Dock04::LoadingPoint());
-        State.Progress|=8;
-        State.Deadline=.01f;
-        if (Trip) Op->Life=2;
-        State.TickEscape();
-        const auto Paid=Balance;
-        SettleRaid(State);
-        ensureAlways(State.Outcome==(Trip?2:1) && !bBankError && Balance==Paid && Paid>0);
-    }
-    if (Step==72) Shot(Trip?TEXT("GarageFailed.png"):TEXT("GarageWon.png"));
-    if (Step==80)
-    {
-        ++Trip;
-        Step=0;
-        GetWorld()->ServerTravel(TEXT("/Engine/Maps/Entry?game=/Script/PointBlankRange.Dock04Mode?Garage"),true);
     }
 }

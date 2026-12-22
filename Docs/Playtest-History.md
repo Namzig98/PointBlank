@@ -338,3 +338,18 @@ The Win64 Development Editor build passed. Test_Slice_d93237fd372d (rendered sol
 Replaced steel plates with two guarded rooms and a lockbox room. Three server-timed ten-second lessons cover entry, cover and looting. Use the [tutorial guide](Garage.md#tutorial-and-two-missions). Training hits cost six HP. Stowing marked bills enables departure.
 
 Win64 Development Editor passed. Test_Slice_ea7a2a2bef75 and Test_Slice_cec8f8a399c8 recorded two runs each in solo and local four-process co-op. Door holds measured 10.00–10.25 game seconds. Each guest saw the three doors unlock in sequence twice. The host shot both guards, rejected a premature pickup, searched and stowed bills. First clear, replay and fresh-process balances passed. Test_Slice_f056ef7388a0 passed the solo heist regression. See TrainingBrief0–2.png and TrainingBox.png in Saved/Screenshots/WindowsEditor. The test driver repositions and aims the host. QA should assess unassisted difficulty, pathfinding under sustained fire and legibility on a first run.
+
+## Garage, Tutorial and Night Shift regression cleanup
+
+Base `24b14db`, Windows Development Editor. These local runs used disposable profiles. Older district and Dollhouse results below their original headings are historical.
+
+| Check | Saved/Logs run IDs | Result |
+| --- | --- | --- |
+| Garage | `Test_Garage_32ce6334f57a`, `Test_Garage_56f915993446` | Solo dispatch and supply screenshots reviewed. Host-only selection and ready reset passed with three local clients. |
+| Tutorial | `Test_Slice_b35bdc403a00`, `Test_Slice_20783cd1333a` | Doors, reroute, drill, pick replay and restart passed. Each operator retained $900. |
+| Night Shift | `Test_Night_024dcc985cf6`, `Test_Night_ad93c54fb327` | Two extractions. Solo retained $35,400. The host retained $8,400 and guests $9,000 each. |
+| Forced failures | `Test_Night_b2f23a8152fc`, `Test_Night_e45c7438d2ad` | A wipe and missed departure awarded nothing. Pistol-only state persisted through restart. |
+| Drill response | `Test_Night_38f8832153a0` | Security cut, drill, two responders and lockdown dispatch passed. |
+| Sandbox | `NS01_Dev_253a99b936bb484a942dc5503ae7875d` | Invalid config followed by a valid edit with the same timestamp passed after switching to content comparison. |
+
+The normal crew loop ran before the last UI fixture removal and sandbox polling fix. Forced failure tests ran separately. Accelerated local clients logged saved-move buffer warnings. Check real-time movement separately before judging network quality. No packaged, off-machine or uncoached pacing run.
