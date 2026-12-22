@@ -1,4 +1,6 @@
-# PointBlank
+# Rift Heist
+
+PointBlank is the Unreal project and repository name. [Production roadmap](Roadmap.md) · [Current assignment](Task-Board.md) · [Night Shift floor plan](Payroll-Night-Shift.png)
 
 **Living game design draft · Four-player co-op extraction shooter**
 
@@ -92,6 +94,27 @@ The following examples explore the agreed direction. Specific encounters, equipm
 
 ## Core loop
 
+```mermaid
+flowchart TD
+    G[Garage • choose job and kit] --> P{First run?}
+    P -->|Optional warmup| K[Killhouse • clear rooms, manage security, crack safe, pack, load]
+    K -->|Extract • first clear pays once| G
+    P -->|Live contract| D[Choose entry • reach dispatch]
+    D --> A[Payroll • Customs to motor pool]
+    D --> B[Daylight • breach or unlock vault]
+    A --> C[Pack shipment • choose extra loot]
+    B --> C
+    B -->|Inspect artifact, even before pickup| R[Dollhouse • freeze during scans]
+    R --> S[Clear gantry • recover cash • optional specimen]
+    S --> V[Load van • get aboard]
+    C --> V
+    V -->|Extract| M[Bank share • buy or stash gear]
+    M --> G
+    V -->|Miss departure| L[Lose unsecured haul and deployed gear]
+    D -->|Crew wipe during live job| L
+    L --> G
+```
+
 1. **Prepare.** Meet at the safehouse, choose a contract and spend cash on equipment.
 2. **Infiltrate.** Pick an entry route, deal with resistance and locate the target.
 3. **Secure the objective.** Recover jewelry, drugs, black market cases or other contract items. Decide how much optional loot the crew can carry.
@@ -106,7 +129,7 @@ The choice to stay should be tangible. A two-person haul leaves only two guns fr
 
 **Small contradictions.** Let footsteps stop a beat after the last operator stops walking. Put a shipping label reading “RETURN TO ENCLOSURE” on a cartel crate. Leave clues unmarked and keep the timer, loot and teammate information reliable. Save unmistakable evidence for the rift.
 
-**The first rift — The Dollhouse.** The crew brings an unusual artifact back to the van. The lights cut out. When the doors open, the loading dock looks exactly as they left it. A hard reflection crosses the street. Beyond the fence, the road ends at glass. Where the sky should be, a fluorescent fixture stretches across the district. Hold the explanation long enough for one player to tell the others to look up.
+**The first rift — The Dollhouse.** Interacting with the counting-room artifact immediately fractures the district for the whole crew. Ignore it for an ordinary robbery. After the blackout the counting room becomes a test chamber. The route through freight reveals the enclosure and its observer.
 
 **Proposed payoff.** A huge lens moves overhead. An eye comes into focus. The intercom reports, “Trial 847. Subjects have become aware of the enclosure.” Let players keep moving throughout. Leave the observer's identity and purpose unresolved. Later jobs let the crew exploit the phenomenon deliberately.
 
@@ -204,40 +227,50 @@ Test finite ammunition, persistent injuries and carrying downed teammates. Heavy
 
 **The Compound**, a cartel warehouse in an industrial district, should answer two questions. Is a single grounded robbery worth replaying? Does offering one more score make a crew hesitate at the exit?
 
-**Heist pacing.** Target about 20 minutes per heist, from insertion through loading and escape. Skilled crews can finish faster. Use route choices, resistance, splitting up and the work of handling cargo to earn that time. See [the Dock 04 pacing study](Dock04.md#twenty-minute-heist-target) for the proposed beats and measured traversal.
+**Next prototype — Night Shift.** Test a compact version of Payroll inside one working warehouse. Start at a van concealed in an alley. The loading door gives fast access to the pallet aisles. The staff route passes security and lockers before reaching the supervisor’s office. Both routes lead to the counting room. Lockdown changes the return trip. See the [layout and test plan](Payroll-Night-Shift.md).
 
-### First playable build
+**What the crew risks.** A $600 single-use pick buys a quiet opening. The free drill takes 22 seconds and attracts guards even with security disabled. A successful pick spends only the opener’s tool. A miss keeps the tool and risks attention. Optional valuables compete for backpack space.
 
-- [ ] Keep the existing ranges available for combat and animation tests.
-- [ ] Establish a networked session with up to four players. Verify remote movement, weapons and shared mission state from another client.
-- [ ] Block out a warehouse, loading dock, office, side street and van pickup points.
-- [ ] Give the crew a primary cash shipment and optional valuables in nearby buildings.
-- [ ] Add interaction, carrying, dropping and loading loot into limited van storage. Two players grabbing the same item must never duplicate it.
-- [ ] Add armed guards, player damage, downing, rescue and a reinforcement trigger.
-- [ ] Test timed departure, missed pickups, death penalties and squad wipes. Award cash once and let players buy equipment for the next job.
+**Rift proposal.** A strange object among confiscated goods could pull the crew into a separate space when handled. Explore for saleable items or take a breach back early. An automatic return keeps the original robbery moving. Test this after the grounded route works. The existing Dollhouse uses the shared laboratory and scan mechanic.
+
+**Heist pacing.** Aim for an 8–12 minute first robbery. Keep the current 20-minute deadline as a ceiling. The [earlier district study](Dock04.md#twenty-minute-heist-target) documents the longer route.
+
+### Original prototype checklist
+
+These were the initial requirements. See [playtest history](Playtest-History.md) for evidence and the [live board](Task-Board.md) for remaining work.
+
+- Keep the existing ranges available for combat and animation tests.
+- Establish a networked session with up to four players. Verify remote movement, weapons and shared mission state from another client.
+- Block out a warehouse, loading dock, office, side street and van pickup points.
+- Give the crew a primary cash shipment and optional valuables in nearby buildings.
+- Add interaction, carrying, dropping and loading loot into limited van storage. Two players grabbing the same item must never duplicate it.
+- Add armed guards, player damage, downing, rescue and a reinforcement trigger.
+- Test timed departure, missed pickups, death penalties and squad wipes. Award cash once and let players buy equipment for the next job.
 
 ## 30-minute vertical slice
 
-**Confirmed milestone.** One playable garage, one cartel robbery, the existing three weapons, one van and one alternate version of The Compound. The timings below describe a proposed successful run including garage time and an optional rift. Crews can move faster or leave early.
+Use the [production roadmap](Roadmap.md) for test order and the [live board](Task-Board.md) for assignments. The [compact warehouse study](Payroll-Night-Shift.md) explores a replacement for Payroll. The table below describes the current build and its intended pacing.
 
-| Minutes | What the crew does |
-| --- | --- |
-| 0–3 | Choose a loadout in the garage and accept the contract. |
-| 3–10 | Infiltrate The Compound, fight through receiving and identify the bonded shipment in dispatch. |
-| 10–17 | Secure the seal and power override, enter the counting house and recover the shipment. |
-| 17–23 | Weigh optional loot against cargo space, recover the artifact and return to the van. Taking the artifact aboard triggers the first accidental fracture. Leaving it behind allows ordinary extraction. |
-| 23–25 | Recognize the loading dock, notice the enclosure and discover the observer. |
-| 25–27 | Adapt to the changed route and decide whether the specimen is worth another fight. |
-| 27–29 | Reach the van before departure with the chosen cargo. |
-| 29–30 | Verify the payout, buy an upgrade and prepare for another run. |
+**Playable scope.** One garage, a short optional Killhouse and two missions in the same district. The [planning table](Garage.md#tutorial-and-two-missions) offers all three from the start. The order below is a proposed first session. Mission clocks are limits, not target durations.
 
-For repeat tests, offer a voluntary split at the van without requiring the whole research progression. The release campaign can introduce the accidental rift later than the first heist.
+| Session time | Beat | What should feel different |
+| --- | --- | --- |
+| 0–4 min | Garage → Killhouse | Three ten-second briefings introduce entry, room clearing and searching. Clear two guards, choose whether to disable security, defend a 22-second drill against staggered reinforcements, adapt to lockdown shutters, pack marked bills, load and board. The first successful extraction pays $1,500 per passenger. Buy a $600 single-use slim lockpick to open one safe quietly. |
+| 4–12 min | Payroll | Enter dispatch, get Customs clearance, steal the motor pool shipment and leave through a side route. Live guards, detours and real gear loss replace safe practice. |
+| 12–14 min | Garage | Spend a share of the $18,000. Decide which equipment to risk next. |
+| 14–23 min | Daylight | Dispatch identifies the freight seal and code office. Work through vault security or bypass it. Intercept the moving cash and decide whether to inspect the artifact. |
+| 23–29 min | Optional Dollhouse | The crew splits on inspection. Learn the observer’s timing, pass the gantry scan and weigh another $16,000 against missing the van. Ignoring the artifact allows a shorter grounded run. |
+| 29–30 min | Garage | Check the payout and choose what to bring back next time. |
+
+The special preview starts beside the artifact and is separate from this route. Test whether new players find the next action without coaching and whether the first payout changes their next loadout. Record actual times before tuning the clocks.
 
 ### Slice playtest checks
 
-- [ ] Complete a grounded extraction and a Dollhouse return, solo and with a four-player crew. Verify everyone sees the same route change and deadline.
-- [ ] Carry injuries, remaining ammunition and unsecured cargo through the rift. Dead operators stay dead. Check a missed departure and a wipe with both prizes aboard.
-- [ ] Verify each payout occurs once and persists through the next purchase and session.
+Checked items passed the [scripted solo and four-player runs](Dollhouse.md#full-loop). Live pacing and player reactions remain open.
+
+- [x] Complete a grounded extraction and a Dollhouse return, solo and with a four-player crew. Verify everyone sees the same route change and deadline.
+- [x] Carry injuries, remaining ammunition and unsecured cargo through the rift. Dead operators stay dead. Check a missed departure and a wipe with both prizes aboard.
+- [x] Verify each payout occurs once and persists through the next purchase and session.
 - [ ] Ask crews what made them look up, what they risked and whether they would split again. Watch for genuine disagreement over keeping the first haul.
 
 ## Release roadmap
@@ -272,7 +305,7 @@ Defer full procedural architecture, complex bosses, player-driven vehicles and o
 
 ### Current prototype
 
-PointBlank already has nine test ranges, local first-person movement, three weapons, body animation, physical hit reactions, regional injuries and enemy squad behavior. The [character inspection camera](Character-View.md) shows the local pawn. Remote co-op presentation, heist objectives, extraction and persistent progression remain development work.
+PointBlank already has nine test ranges, local first-person movement, three weapons, body animation, physical hit reactions, regional injuries and enemy squad behavior. The [character inspection camera](Character-View.md) shows the local pawn. The local prototype also includes co-op, heist objectives, extraction and persistent purchases. The [garage](Garage.md) and [Dollhouse](Dollhouse.md) guides describe that working copy. Their gameplay changes are separate from this documentation update.
 
 ## Open decisions
 

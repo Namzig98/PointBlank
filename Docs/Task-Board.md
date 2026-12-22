@@ -1,235 +1,38 @@
-# Vertical slice task board
+# Rift Heist · Live production board
 
-[Roadmap](Roadmap.md) · [Roles](Agents/README.md) · [Checks](Technical-Standards.md)
+**Current milestone** — [One complete 30-minute session](Roadmap.md). **Next playable** — NS-01. No implementation has started on Night Shift. The [current garage build](Garage.md) still launches the district.
 
-Kickoff reviewed against 7b6defa. Six read-only reviews complete. PB-03 is in review. Ready means available for assignment. Move through Active, Review and Verified with evidence. Mark Blocked with the dependency when necessary.
+[Design](Game-Design.md) · [Decisions](Decisions.md) · [Review procedure](Technical-Standards.md#playable-review) · [Historical board and test evidence](Playtest-History.md)
 
-| ID | Owner | State | Deliverable and acceptance |
-| --- | --- | --- | --- |
-| PB-00 | pb_studio | Ready | Record the working revision, write scopes and QA baseline for the first sprint. Keep art and network work independent. |
-| PB-01 | pb_qa | Review | Capture the existing range baseline at a recorded build and frame rate. Archive each log separately. |
-| PB-02 | pb_gameplay | Ready | Trace the RangeMovement.cpp X clamp at −254 cm. Specify a heist traversal check crossing that coordinate both ways while preserving the range test. |
-| PB-03 | pb_multiplayer | Review | Inspect ARangeShooter setup and dummy spawning in PointBlankRange.cpp. Establish a listen server and one remote client on Range 07. Check distinct possession, mutual movement and no duplicate targets. Record observed failures before fixes. |
-| MP-02 | pb_multiplayer + pb_gameplay + pb_qa | Review | [Four-player development and QA](../README.md#range-07-four-player-co-op). One editor, three scripted clients, camera switching and separate process checks. |
-| MP-03 | pb_multiplayer + pb_gameplay | Review | Replicate jog, crouch and aimed movement. Compare positions, stances, camera and pistol state for four owners across frame rates and packet loss. |
-| MP-04 | pb_gameplay + pb_qa | Review | First-person test pistol, confirmed hit feedback, and server rejection checks for all four players. |
-| MP-05 | pb_multiplayer + pb_qa | Review | Shared Range 07 ragdoll, per-bone impulses, pose delivery and four-player performance checks. |
-| MP-06 | pb_multiplayer + pb_qa | Review | Four-player physics load test, replication under load, low-FPS reset and frame-time checks. |
-| PB-04 | pb_environment | Review | Deliver one calibration crate following the [pipeline](Asset-Pipeline.md). Send source, export and dimensions to Technical Art. |
-| PB-05 | pb_techart | Review | Import and reimport the crate. Confirm bounds, pivot, collision, material slots and lighting response. |
-| PB-06 | pb_level | Review | Block out Dock 04. Freeze grid, doors, cover, van clearance and shutter detour before final modular modeling. |
-| PB-07 | pb_environment + pb_techart | Blocked by PB-05 and PB-06 | Model one approved bay and capture a matched daylight and lockdown pair. Level Design retains map ownership. |
-| PB-08 | pb_multiplayer + pb_qa | Partial | Two simultaneous pickups award one item. Crossing the rift retains cargo without reviving casualties. Extraction pays once. A wipe banks nothing. |
+## Now · NS-01 · Can a small robbery carry the game?
 
-## Ownership
+**Ready for greybox.** Level Design owns the layout. The coordinator owns the integrated build. QA reviews independently. Anthony decides whether the new route replaces Payroll after playing it.
 
-Parallel work from development 48724d1 was integrated locally in PointBlank on codex/compound-alerts. PB-04 used PointBlank-pb04-crate for the calibration source and export. PB-08 used PointBlank-pb08-cargo for shipment handling. Production integrated the changes and owns the current copy. QA used separate logs. PB-04 and PB-05 crate locks released after import review. Assign gameplay rules to Gameplay, server transitions to Multiplayer and persisted rewards to Systems. Agree shared interfaces before editing. QA validates the combined result.
+**Player brief** — The van is hidden in a blind alley. Around the bend you hear the counting room above the machinery. Take the fast loading entrance or slip through staff, cross the pallet aisles, steal payroll and get back to the van when the shutter drops. The same room should feel different on the way out.
 
-## Kickoff evidence
+**First pass** — One rough, walkable Unreal layout using the existing kit. Use the [floor plan](Payroll-Night-Shift.md) as a proposal. Start with alley, loading floor, counting room and staff return. Keep the current district selectable. Reuse the safe, guards, alarm, loot and van. Defer extra rooms, new AI, art, the pocket world and shop changes. If the score needs a temporary substitute, label it and test only navigation in that pass.
 
-Blender 5.2.2 LTS started in background factory mode and reported FBX and glTF exporters. No model was exported or imported. The movement and pawn findings are source observations. No Unreal runtime tests have passed or failed in this kickoff.
+**First assignment** — NS-01A, pb_level, read-only in Plugins/PointBlankRange/Source/PointBlankRange and Docs. Return a dependency list and a sketch of the first playable route before splitting layout work. Trace the current Payroll objective, guard routes, spawn and extraction coordinates before editing. Record the working base including local changes. Propose the smallest isolated layout switch and name its owner. No binary claims yet. The coordinator adds exact paths to the dispatch before assigning writers.
 
-## PB-03 four-player network check
-
-- Clean starting revision 17b6ea6. Local changes in PointBlankRange, Ranges, README and this board. No binary assets edited.
-- Before changes, a Range 07 listen host and one client each logged two independent single-dummy setups after joining (BaselineH and BaselineC). Each shooter built its own room and targets at the same coordinates.
-- The separate co-op mode builds one room per world. A fixed mannequin uses a server-scored hit volume. An initial four-player run exposed unresolved movement bases. Named static geometry fixed the warnings. The server rejected a fifth connection with "Server full" (Net0).
-- UE 5.9 Development Editor on Windows 11, Ryzen 9 9950X3D, RTX 4080, headless. All nine solo bays reached "Range ready" at -benchmark -fps=60 before the network floor fix. Logs Solo1 through Solo9.
-- Run the [four-player check](../README.md#range-07-four-player-co-op) at a 30 fps cap. The host and three local clients completed 12 rounds with four distinct owners, matching settled positions and 48 hits (PB07-20261220-192852). The same check passed with 50 ms outgoing delay and 2% packet loss on each process (PB07-20261220-192956). Logs stay under Saved/Logs.
-- Next owner pb_qa. Verify rendered controls, teammate visibility and movement on four separate PCs, then run a longer session with disconnects and rejoins. Full weapon replication, reactions and mission state remain open.
-
-## MP-02 studio and regression checks
-
-Based on 17b6ea6 with the local PB-03 changes. One integration writer. Multiplayer, Gameplay and QA reviewed editor launch, camera ownership, animations and test integrity. No binary assets changed.
-
-- Editor command in Source/PointBlank. Game logic in PointBlankRange. Launchers and test harness in Ranges. The three-round pistol is a test fixture, separate from the solo weapons.
-- Windows 11, Ryzen 9 9950X3D, RTX 4080, UE 5.9 Development Editor. The first headless editor startup failed before the command ran. The normal desktop editor started one listen server with three client previews. Verified CREW 4/4, automatic fire, Tab across all three players and Home back to the host. The headless regression suite uses independent game processes.
-- QA at 30 fps with -MemoryCache. Check all four owners on every peer, shots credited per shooter, one target, ammo, reload animation entry and completion. Snapshot tolerances are 25 cm from the movement goal and 2 cm per axis between peers.
-- Running Stress concurrently with Impaired caused time stamp warnings and a missed movement goal in the first Stress round. The script now locks the suite per checkout to prevent overlap. Do not rely on this check for performance measurement or full combat correctness.
-- Final build passed Local (3 rounds, 12 hits), Impaired (12 rounds, 48 hits) and isolated Stress (3 rounds, 12 hits). Reports in Saved/Logs are PB07-20261220-195317-22812-Local.json, PB07-20261220-195353-19800-Impaired.json and PB07-20261220-195518-26680-Stress.json. Verified the lock rejects another writer. All tests were on one machine.
-- Next owner pb_qa. Test sustained play on separate PCs, interruption and rejoin, and camera recovery. Check first-person weapon work with pb_gameplay separately. Typical, Poor and the 360-round soak remain untested.
-
-## MP-03 movement checks
-
-- Local changes on 17b6ea6, same Windows 11 hardware and UE 5.9 Development Editor as MP-02. Rebuilt successfully. Solo Range 07 loaded one dummy and the carbine and exited normally (MP03Solo7.log).
-- Four independent processes with memory cache. Local runs capped at 30 and 120 fps passed three rounds each with 12 hits each. Impaired at 30 fps passed 12 rounds with 48 hits under 50 ms outgoing delay and 2% loss per endpoint. See Saved/Logs/PB07-20261220-200531-27096-Local.json, PB07-20261220-200608-27096-Local.json and PB07-20261220-200648-27096-Impaired.json.
-- Checks cover ownership, per-axis position agreement within 2 cm at checkpoints, gait speed limits, crouch height, aimed strafe, field of view, shared hits and reload state. They do not measure jitter between checkpoints.
-- Next owner pb_qa for separate-PC sessions, reconnects and sustained play. The test pistol still needs a full first-person weapon pass from pb_gameplay.
-
-## MP-04 first-person pistol
-
-- Baseline matched development aa14384. UE 5.9 Development Editor, same Windows 11 PC as MP-02. CoopRange, Test-Coop.ps1 and README changed. First run overlapped editor startup and missed the first checkpoint. The fourth shot arrived 0.49 s after the host snapshot. Keep this hitch case open for pb_qa.
-- After adjusting sights and audio, four processes passed three Local rounds at a 30 fps cap and six Impaired rounds at a 120 fps cap (50 ms outgoing delay and 2% loss per endpoint). Server credited 36 hits and rejected 12 empty and 12 mid-reload attempts. See Saved/Logs/PB07-20261220-201836-8120-Local.json and PB07-20261220-201926-5532-Impaired.json.
-- Corrected the camera-space grip offset after visual inspection. Three additional Impaired rounds at a 30 fps cap passed (12 hits, eight rejected attempts, Saved/Logs/PB07-20261220-202135-19808-Impaired.json).
-- The three-round pistol remains a range fixture. Recoil is cosmetic. Next owners are pb_gameplay for weapon tuning and pb_qa for sustained sessions, separate PCs and reconnects.
-
-## MP-05 shared physics target
-
-- Local MP-04 plus CoopTarget.cpp, CoopRange, Test-Coop.ps1 and README. Same Windows 11 PC and UE 5.9 Development Editor. Replaced the fixed scoring box with a server dummy that releases on first hit and applies every contact through HitRagdoll.
-- Saved/Logs/PB07-20261220-202815-33344-Impaired.json. Four headless processes at a 60 fps cap with 50 ms outgoing delay and 2% loss per endpoint. All peers matched 12 ordered impacts and three falls. Active p95 frame intervals ranged from 16.96 to 17.06 ms. Maximum active interval 19.07 ms. Peak server impulse handling 89 microseconds. One client reached 750.17 ms outside the active windows.
-- Live PIE CoopStudio.log. First two volleys ran at about 3 fps (15 frames in five seconds). Three traces struck RoomBlock77 and neither target crossed the drop threshold before reset. Bodies 3 through 7 each took three impacts and registered a fall in all four worlds at normal foreground speed. Recheck background throttling and reset timing under sustained low fps.
-- Next owner pb_qa. Investigate startup hitches and profile rendered sessions on separate PCs. This drill measures one forced collapse at a time, without scaling to a crowd.
-
-## MP-06 four-player physics load
-
-- Local changes following MP-05 on the aa14384 development snapshot. Same Windows 11 PC and UE 5.9 Development Editor. See [benchmark instructions](../README.md#four-player-physics-benchmark). Logs and JSON reports are under Saved/Logs.
-- First headless run PB07-20261220-203501-644-Local-Bench lost pose updates. One client saw only five of twenty drops. Independent replicated target channels fixed the missing drops. PB07-20261220-203719-18116-Local-Bench then exposed a client missing wave one. The host now waits for four ready acknowledgements.
-- Rendered host at 1280x720 plus three headless clients. PB07-20261220-203910-9276-Local-Bench with all caps at 120 had 110 hits and falls on each peer. Failed client frame pacing at up to 20.20 ms p95. PB07-20261220-204117-6560-Local-Bench with uncapped clients passed the 60 FPS and 16.67 ms p95 gates, but a 20-body host frame took 178.13 ms.
-- The separate single-target pistol test PB07-20261220-204305-2324-Impaired passed 12 hits, three falls, ammo, reload and movement checks at a 60 FPS cap with 50 ms outgoing delay and 2% loss per endpoint.
-- PB07-20261220-204353-27776-Local-Bench passed with the launcher settings (120 host, 240 client caps). Each peer saw 110 impacts and 110 falls including five at a forced 3 FPS host rate. Twenty-body waves peaked at 20 awake, 119.66–119.87 host FPS, 8.78 ms highest host p95 and 15.92 ms worst host interval. Host CPU averaged 33.79–36.26% per wave, GPU 4.13–4.36 ms and outbound traffic 221.87–222.62 KB/s across three connections.
-- Next owner pb_qa. Trace the 106.97 ms outlier on a headless client during the 20-body run, then measure sustained load and packet loss with separate rendered machines. The automated gate covers average and p95, so a single hitch can still pass.
-
-## PB-06 warehouse review
-
-Level Design 07 delivered [The Compound](Dock04.md) against `17b6ea64` using `Dock04Layout.h`. Integration added `Dock04.cpp` and `Dock04.h` in PointBlankRange, both Dock04 launchers and the README entry. All geometry is text-authored. No binary asset locks were needed.
-
-The original layout in daylight and lockdown passed the six Unreal route checks and three cover and exit traces. The operator reached the former cash desk via both approaches. A local host and three clients each saw four operators enter through the open dock. Review the grid, sightlines, door widths and van clearance with Anthony before freezing dimensions. QA should run the split crew route in [Dock 04](Dock04.md). Environment and Tech Art take PB-07 after approval and PB-05.
-
-### Expanded objective route
-
-Anthony requested about 20 minutes for each heist. Receiving replaces the original cash desk. The 157 × 58 m footprint now includes freight, power and a secure counting house. See [the route study](Dock04.md) for timings. The first solo walks measured 3.4–3.6 minutes without resistance. A local listen host and three clients all reported the same assigned bay and completed shipment in a station-based test. A full human crew run remains open.
-
-Next review the routes and navigation with Anthony. QA should check early splits, the two paths around the teller screen, carrier disconnect and street exfiltration. Encounter design and cargo handling are the largest outstanding pacing risks.
-
-### Compound guard playtest
-
-[Guard behavior and test controls](Dock04.md#guard-playtest) are ready for review. DockGuard implements nine server-run patrols. Dock04 connects weapon traces, health and retries. RangeBehavior and PointBlankRange expose external orders while retaining the range reactions. CoopRange provides the shot dispatch hook. Dock04Layout adds two pallet screens.
-
-The development build passed. The daylight entrance test showed patrols, aimed bursts, lateral cover movement, operator damage and a retry. In a local listen session all three clients saw the first guard's shot count and collapse. Distant posts stayed quiet. The test uses a scripted player placement and hit. Next have QA try a split crew in both layouts, check response to losing contact, test carrier downing and measure heist duration with human players. Final visual kit, synchronized corpse poses and persistent death rules remain open.
-
-### Compound guard coordination
-
-Base `48724d1` on `codex/compound-alerts`. The new [alert and flank checks](Dock04.md#guard-playtest) cover perception, local contact reports and paired roles. DockGuard owns server decisions and shared states. Dock04 emits objective sounds and selects the longer player trace through CoopRange. Existing range distances are unchanged.
-
-PointBlankEditor Win64 Development passed. The rendered daylight test at a fixed 30 Hz recorded investigation without a shot through the dispatch wall, street engagement at 38.8 m, a side approach around the racks during covering fire and return to patrol. The scripted operator receives health resets during that test. The local listen host and three headless clients at a 30 fps cap recorded covering fire and the first guard going down. No distant defenders joined the entrance fight.
-
-Next QA should try two independent player contacts, interrupt the covering guard mid-flank, compare walking and crouched approaches and time the other sectors with a human crew. The controlled warehouse test establishes behavior on one route. Other flanking routes and human difficulty still need review.
-
-### Dynamic navigation and guard temperament
-
-DockNavigation uses Unreal AIModule graph search over Dock 04 collision. DockGuard now scores reachable cover and shooting angles, limits group flank decisions and handles blocked paths. No binary assets changed.
-
-The Win64 development build passed. The daylight navigation probe verified a two-segment rack detour and the gate changing from blocked to passable. Across three operator locations with 48 decision seeds each, 34 flank plans were accepted with 14 distinct endpoints. These are planner checks. The rendered 30 Hz scenario used a fixed seed to show a completed flank and a return to patrol. The local four-player test exercised the shoot-first outcome and all three clients registered the guard collapse. See [test flags and references](Dock04.md#guard-playtest).
-
-Next QA should compare human runs in lockdown and daylight, including a moving crew, crowding at doors and encounters beyond receiving.
-
-### Inspection platform
-
-Dock04Layout shares stair geometry with DockNavigation. DockGuard reserves the deck for one yard guard after a confirmed sighting. The Win64 development build and solo daylight `-Dock04High` checks passed at 60 Hz headless and 30 Hz rendered. Power and gate guards took opposite stairs in separate trials, fired over the rail and returned to patrol. The gate guard recalculated its lane after a 6.7 m change in contact position. Alert and ground navigation checks passed. The four-peer entrance fight passed separately.
-
-Next QA should test the platform in co-op with players blocking a stair and splitting around freight. Guards follow a smooth slope with their existing run animation. Feet can intersect individual steps.
-
-### First robbery integration · 48724d1 plus working changes
-
-- Gameplay and animation. Dock guards continue bursts through nonfatal impacts. The rendered 30 Hz test recorded a shot 0.133 s after a body hit and 0.200 s after an arm hit. Both missed and the guard stopped at six shots after collapse. In a local four-peer test all clients saw a live reaction, six shots and collapse. Individual physics poses can differ across machines.
-- PB-01. QA ran the Range 07 survival and Range 09 region and burst checks at 60 Hz headless. Survival reached stage 18, region checks passed 30/30 and six burst scenarios ran. Logs are under Saved/Dock04/QA*-20261221095310.log. Full nine-bay baseline remains open.
-- PB-08. Solo daylight checked the objective sequence, duplicate uses, drop and recovery, and van loading. A listen host and three local clients tested three claims for one shipment. The winner disconnected, both remaining clients received the drop, and a survivor loaded it. See CargoSolo.log and CargoNet0–3.log under Saved/Dock04. This covers contention and disconnect recovery for one case. Rifts, wipe settlement and payment are still pending.
-- PB-04 and PB-05. Blender 5.2.2 and Unreal 5.9 round trips verified the [one-metre crate](../ArtSource/Environment/Dock04/SM_PB_Crate_01.md). Daylight and lockdown confirmed correct bounds and ground alignment, visibility hits and pawn sweeps. The review uses temporary colours. No production map was modified.
-
-Next parallel assignments for the first robbery milestone
-
-| Owner | Next scope | Acceptance |
+| Test | What counts as a pass | Evidence still needed |
 | --- | --- | --- |
-| Gameplay | Operator downing and rescue in the Compound | A teammate can revive during a bleed-out window. An expired operator cannot rejoin the raid. |
-| Multiplayer | Timed van departure and outcome | Server records passengers, missed departures and one final outcome. A wipe leaves no unsecured payout. |
-| Systems | Disposable profile and settlement checks | Replaying a delivery cannot grant cash twice. A purchase survives restart. |
-| Environment and Technical Art | PB-07 after bay layout approval | Review one bay in matched daylight and lockdown views with unchanged movement clearance. |
-| QA | Continue PB-01 and PB-08 | Compare solo and four-player outcomes, including carrier loss, network delay and a missed departure. |
+| Entry | Spawn is out of sight. An uncoached player finds both entrances and explains their tradeoff. | First choice and seconds from van, plus eye-level view of the bend |
+| Room | No shot from spawn to score. A solo player reaches the safe by either route and can identify the way back. | Two continuous runs and a note on the longest stretch without a decision |
+| Lockdown | The direct return closes. A player outside can rejoin through staff. Nobody needs a reset or waypoint. | Same view before and after closure, plus host and guest observations |
+| Finish | A real payroll pickup reaches the van, pays once and survives a restart. The district still launches. | Settlement and restart logs, fallback launch result |
 
-### Gunplay review
+**Decision after review** — Keep if players understand the job and choose different approaches for a reason. If they get lost, change one sightline or landmark and replay. If both routes play identically, change the route before adding rooms. Write down the result even if the layout is discarded.
 
-Pause first robbery expansion for the [gunplay playtest](Dock04.md#gunplay-playtest). Integrated locally on codex/compound-alerts, development 48724d1 plus working changes. FEEL-03 lock released after checking Content/PointBlank/Effects/M_PB_Impact.uasset in the rendered preview.
+## Next · waiting on evidence
 
-- FEEL-01 Animation in codex/feel-reactions. Guard-only directional catch, compression, shoulder response and stagger handoff in ImpactSway, RangeBehavior, RangePose and StaggerTravel. Production mirrored the impulse and stair constraints in DockGuard.
-- FEEL-02 Weapons in codex/feel-weapon. PointBlankRange.h and WeaponView add caliber-dependent impulses and ejection. Production connected CoopRange presentation to the existing shot events and added a first-person check.
-- FEEL-03 Technical Art in codex/feel-effects. DockImpactFX owns bounded mark and particle pools. Production connected confirmed contact points in Dock04 and DockGuard, classified blockout finishes, generated the instanced material and added transient audio layers in DockSound.
+| ID | Owner | Starts when | Deliverable |
+| --- | --- | --- | --- |
+| NS-02 | Gameplay | NS-01 route retained | Compare a loud run and a purchased-pick run. Tune only the highest-impact issue with pressure or loot choice. |
+| RF-01 | Multiplayer | The robbery works alone and the rift experiment is selected | Prove shared entry, optional loot and a safe return in one small test space. Preserve the current Dollhouse path. |
+| VS-01 | QA | The chosen robbery and rift are integrated | Run the [session acceptance checks](Roadmap.md#session-review) solo and with four players. |
 
-Win64 Development Editor built. Saved/Dock04/FeelRepeat.log and FeelBurstVisual.log recorded the follow-up at 0.117 s and 0.100 s into the original response with 4.17 and 3.99 cm of compression. FeelNet0–3.log recorded six shots, live reactions and collapse on four local peers. Range 07 two-peer PB07-20261221-101106-25916-Local-Weapons passed 75 shots and reload checks. FeelAudio.log included one audio underrun during concurrent tests. FeelIsolated.log completed all three slots with audio enabled and no underrun. The first material fallback was replaced before the final previews.
+## Current baseline
 
-Next owner Anthony for handling and audio balance. QA should verify long bursts under network delay, remote effect visibility and frame time. Cosmetic cues can be lost and do not reproduce exact physics across peers. The nine-bay baseline, packaging and external network tests were not run in this pass.
+The existing district has a garage, Killhouse, Payroll, Daylight and a shared Dollhouse encounter. Prior scripted checks covered drill response, lockdown, single-use picks and settlement. They skip travel and cannot establish pacing. See [previous results](Playtest-History.md#safe-and-security-playtest). Earlier Ready, Review and Blocked labels in that archive are historical.
 
-### Compound gun audio
-
-AUDIO-01 integrated locally from Audio Design and Production. Binary claims released for ArtSource/Audio/Source and Content/PointBlank/Audio/Guns. See [source credits and reproduction](../ArtSource/Audio/README.md). Editor build passed. The standalone mixer capture matched 24 shots across nine weapon and room pairs. Four peers passed the guard impact test and one client logged six remote reports. Next owner is Audio Design for listening tests through walls and under sustained co-op fire.
-
-### First robbery playtest
-
-RAID-01 survival, RAID-02 objectives and loot, RAID-03 departure and settlement integrated locally against 48724d1 plus the existing Compound changes. Production connected the HUD, interaction checks, local receipts and restart. [Controls and test flags](Dock04.md#survival-and-payout).
-
-Win64 Development Editor on Ryzen 9950X3D and RTX 4080. Saved/Dock04 contains RaidBuild, RaidRendered, RaidWipe, RaidMiss, RaidReplayFinal, RaidClock and FinalRaidNet0 through 3 logs. Standalone at a 60 fps cap exercised both routes, bonus choices, self-revive, dropped loot, loading, expiry and replay. The 15 second server countdown took 15.009 seconds in RaidClock. Two $26,000 hauls yielded two receipts and $52,000. Failures paid zero and retained prior cash. Four local peers at a 30 fps cap verified remote rescue, bleed-out, two aboard, one missed and a dead half-share. Range 07 two-peer PB07-20261221-103645-31860-Local-Weapons passed 75 shots and three refills.
-
-Next review is a live playthrough with Anthony for difficulty, pacing and route legibility. Automation teleports to interaction points, injects damage and shortens most clocks. Full traversal with active resistance, hostile reconnects, off-machine latency, all nine ranges and packaged builds remain unverified. Local cash is a prototype. Gear persistence, spending, garage and rift work remain open.
-
-### Teammate rescue only
-
-Free self-revive removed after director review. A solo down or last active operator down ends the run immediately. A purchasable revive item is a future idea. Win64 editor build passed. RescueWipe.log covers an E attempt at zero health with time left and zero payout. RescueNet0 through 3 cover teammate rescue and settlement on four local peers. Next review is encounter design for the short Compound route.
-
-### Industrial district playtest
-
-DIST-01 level, DIST-02 security and DIST-03 cartel integrated from separate 48724d1 worktrees with mirrored local changes. Production connected the host purchase, profile stock, schedule, HUD, task list, audio zones and district checks. See [controls](Dock04.md#access-and-transfer).
-
-Win64 Development Editor, Ryzen 9950X3D and RTX 4080. Saved/Dock04/DistrictBuild5 succeeded. Capsule sweeps, interrupted placement, unfunded denial, badge timing, $6,000 paid stock and one-time consumption exercised in DistrictCard2 and DistrictFinalPaid at a 60 fps cap. Headless 30 Hz DistrictShift completed a scheduled delivery at 73.53 simulated seconds with clock advanced for dispatch and successful recovery. Earlier attempts found the escort blocking a full-lane sweep. Staggered waypoints fixed the handoff. DistrictPhoto exercised interception. DistrictNet0-3 covered purchase and opening on four local peers. DistrictShiftNet0-3 covered replicated courier and interruption. DistrictCash and DistrictFinalRelay checked the two ordinary routes with guards disabled. DistrictFinalCargo checked legacy recovery.
-
-Next review is combat and pacing with Anthony. No 20-minute human playthrough, external network or packaged build check. Early objectives use blockout art, the van shop uses the host profile, and there is no dedicated equipment-hand animation.
-
-### Dock 04 street checkpoints and backpack
-
-Implemented ten split checkpoints in DockDistrict.inl and live drag transfers for existing mission loot in DockPack.inl and DockPackHUD.inl. See Dock04.md for controls. Four slots per operator is a tuning value. The van still holds one shipment and one bonus for the crew.
-
-Editor build PackBuild5 succeeded. DistrictFinalStreets checked 30 eye traces, 20 capsule routes and office access. DistrictFinalPack covered packing, refusal, selective drop, recovery and unloading. DistrictFinalGoods completed the two-trip route. DistrictPhysical covered a live mouse drag both ways, E search, closing and firing. PackPeers and PackContest tested local four-process settlement and simultaneous claims with a disconnect before the final cursor event fix. Evidence is local in Saved/Dock04.
-
-Next review belongs to level design and systems with Anthony for checkpoint pacing and slot costs in a live heist. General equipment storage, arbitrary container contents, external networking and a full timed playthrough remain untested or outside this pass.
-
-### Dock 04 rummaging
-
-The backpack now shows translucent side panels, a four-cell cargo strip and temporary drawn icons. Each operator searches optional cases individually. Freight and Teller B can exchange contents. SearchBuild2 passed. DistrictSearch and DistrictSearchSwap checked timed reveal, cancellation by closing or losing reach, early pickup refusal, drop and recovery. DistrictSearchRaid and SearchNet covered accelerated solo and local four-player settlement. The co-op driver skips the search wait on the host. Next review with Anthony covers readability in combat and search duration. Remote mouse interaction and equipment management remain outside this test.
-
-### Dock 04 lockboxes and alley staging
-
-Twelve numbered boxes roll two to four distinct valuables each. See Dock04.md for the ten test prices. All four operators now start at the west alley van. The guard exclusion, crew purchase, cargo prompts, boarding and departure use the new location.
-
-AlleyBuild3 passed. DistrictAlleyEnd covered reach, overlap, reveal order, resume, dropping, recovery and a $19,100 test settlement. DistrictAlleyWalkEnd and DistrictLockdownWalk each covered twelve blocked rays, both exits and a full scripted walk. DistrictAlleyPack passed. DistrictAlleyDistrict lacked the balance for the paid fixture. The funded rerun DistrictAlleyPaid passed. AlleyNet and AlleyFindNet exercised local four-process settlement and contention. Evidence remains in Saved/Dock04 and Saved/Screenshots/WindowsEditor.
-
-Anthony and level design should review the first encounter and detours in live play. Payout tuning, external network testing and final art remain open.
-
-### Dock 04 backpack grid
-
-Replaced the four-slot strip with a 4 x 3 grid. See Dock04.md for footprints, rotation and controls. Layout belongs to the current raid. Original placeholder drawings remain in use.
-
-GridFinalBuild passed. DistrictGridFinal checked R rotation, overlap, edge rejection, repositioning, drops and unloading. DistrictGridFinalFind and DistrictGridFinalRaid checked rummaging and settlement. GridFinalNet verified one remote winner could move a find to cell 6 while the other players could not move it. A standalone mouse check moved jewels and reopened the bag. Testing used local editor processes. Next review belongs to Anthony and systems for carry limits and item sizing.
-
-### Dock 04 gear screen
-
-Equipment, backpack and vicinity now share the live overlay. Click a weapon or use 1/2/3. The daypack is fixed and the armor slot is empty. ArtSource/RangeWeapons/gear_icons.py renders the three project weapons and a new daypack into Plugins/PointBlankRange/Resources/Dock04. See Art-Direction.md for OpenGame reference searches.
-
-GearArtBuild succeeded. DistrictGearArt, GearArtSwap, GearArtLoot and GearArtRaid covered equip, grid operations, search and extraction. Reviewed GridTight and DockValuables at 1152 x 720. GearNet used four local processes to check ownership and movement before the icon pass. Packaged builds and remote weapon selection were skipped. Anthony owns visual review. Loot drawings are still placeholders.
-
-### Redline hybrid inventory and combat HUD
-
-DockHUD.inl, DockRedline.inl, DockPackHUD.inl and DockEquipment.inl render the selected operator and open sightline layout. DockPack.inl handles the new pointer geometry. The armor slot is visual only. ArtSource/RedlineIcons.ps1 generates eight original PNGs in the plugin Dock04 resources. Runtime text uses Unreal bundled fonts.
-
-RedlineFinalBuild passed. DistrictRedlineFinal, Find, Raid and Lock covered the standalone pack and lockbox checks, scripted health levels, equip, close, recovery and extraction. RedlineNet0 through 3 checked shared ownership and repositioning via local headless processes. No packaged or remote visual check. Anthony owns playtest review.
-
-### Redline visual refinement
-
-DockHUD.inl, DockEquipment.inl, DockPackHUD.inl and DockRedline.inl now use feathered interface shading, angled equipment labels and illustrated loot. Rebuild the new texture set with ArtSource/RedlineDetail.ps1. RedlineSoftBuild and local pack, lockbox, Lockdown and extraction checks passed. Review CheckNorth and PackSearch with Anthony. The level still uses prototype geometry. Remote and packaged checks were skipped this pass.
-
-### Direct inventory dragging
-
-The item follows the pointer while the placement preview snaps to cells. Release carried loot over open space to drop it. Blocked cells and equipment safely cancel. The editor build and scripted pack, standard and Lockdown lockbox, and raid checks passed. UI follow-up is a live mouse feel check.
-
-### Quick take and compact inventory
-
-Ctrl-click packs revealed vicinity loot using server placement with a rotated fallback. Inventory scale is reduced by up to 12% with a small-window readability floor. The editor build, scripted inventory, lockbox, Lockdown and raid checks passed. Reviewed 1152x720 and 1440x810 captures. UI follow-up is live keyboard and mouse testing.
-
-### Redline UMG review
-
-PB10 and PB08 have a standalone [equipment and backpack comparison](Dock04.md#ui-sandbox) ready for art review. Win64 editor built. Scripted F8 background and F6 inventory round trips passed at 1440x810 and 1152x720. The reopened comparison matched the initial capture at each size. The sample uses fixed values and English heading art. Live inventory binding, localization, packaged builds and GPU cost remain untested. Anthony owns visual approval.
-
-### Live Redline inventory
-
-The Compound now displays the live pack, weapons, quest pocket, ground items, lockboxes, drag feedback, clock and footer through native UMG. Standalone checks covered cargo, quest access, Lockdown, empty lockboxes, interrupted rummaging, settlement and a $26,000 host award. The measured left edges of all three panels matched the pointer transform at 1152x720, 1280x800 and 1440x810. QA follow-up covers hands-on mouse interactions, multiplayer and GPU timing.
-
-### Redline combat HUD
-
-PB08 and PB10 supplied the phase art and layout review. The Compound now uses one native UMG widget for combat, inventory and raid results. Win64 Development Editor and standalone checks passed for all three weapons, damage to 28 HP, reload and refill, both routes, a Lockdown wipe and return to inventory. The route 2 check now explicitly unloads goods first because rotated cash also fits. Evidence is in Saved/Logs/HUDReload.log, HUDDayFinal.log, HUDLockFinal.log, HUDGoods.log, HUDProofFinal.log and InventoryPostCombat.log. QA follow-up covers remote rescue and spectating, the live scan meter, and packaged performance.
+**Next handoff** — Replace this line with the tested revision and local changes, evidence location, highest-impact finding, decision and next owner. Move completed reports to history. Keep only the current brief and immediate dependencies here.

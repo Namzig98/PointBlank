@@ -1,4 +1,6 @@
-# PointBlank
+# Rift Heist · PointBlank
+
+**Start here** — [Current playable goal](Docs/Task-Board.md) · [Session plan](Docs/Roadmap.md) · [Local garage playtest notes](Docs/Garage.md) · [Review past evidence](Docs/Playtest-History.md)
 
 [Studio guide](AGENTS.md) · [Department agents](Docs/Agents/README.md) · [Task board](Docs/Task-Board.md) · [Roadmap](Docs/Roadmap.md) · [Asset pipeline](Docs/Asset-Pipeline.md)
 

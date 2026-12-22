@@ -22,3 +22,19 @@ After building, run relevant checks from the project root. Archive Saved/Logs/Po
 Repeat movement at 30 and 120 fps for movement changes. Run affected range launchers and verify all nine still open before a milestone. Keep logs outside tracked files.
 
 Standalone tests cover the local mannequin. Network work requires a separate remote client. Compare server and client possession, movement, hit outcomes and shared state. Grow to four players for milestone acceptance. Use disposable saves for duplicate claims, interrupted travel, death and settlement tests. Record regressions with repro steps and severity.
+
+## Playable review
+
+Choose one question before the pass. Set a review point at the earliest playable version and a second at the integrated result. For an ordinary change, use one baseline run and one matched retest. Budget extra passes for unresolved failures. Surface an unfinished test honestly when a budget runs out.
+
+~~~powershell
+$run = .\Ranges\New-Playtest.ps1 -Task NS-01 -Mode Solo -Question "Can I find the staff exit after lockdown?"
+Get-Content (Join-Path $run 'Review.md')
+~~~
+
+This creates an ignored local folder under Saved/Playtests. Record the actual build and copy relevant logs and captures there before another launch overwrites them. The helper records source status only. Keep the last good run separately. Summarize observations on the board so a teammate without local files can reproduce the test.
+
+1. Walk the route in Unreal at player height. Record the map, start position, FOV, kit, encounter state, input sequence and any controllable seed. Compare at matching events when AI timing varies. Do not claim deterministic replay without verifying it.
+2. For NS-01, compare the van bend, loading threshold, first view of the safe, both sides of the shutter before and after closure, and the route back. Capture a continuous run for pacing. For art changes compare the same camera and lighting before changing materials. For gameplay changes include the relevant logs.
+3. QA or a separate review pass describes what happened, where, why it affects the player and how to reproduce it. Rank blocked progress, lost saves and divergent crew state first. Route the highest-impact problem to its owner. Repeat the failing scenario and check the fallback.
+4. Report build results, scripted checks, observed play and open judgments separately. A screenshot can show a landmark. Only a playtest can tell whether a new player recognizes it.
