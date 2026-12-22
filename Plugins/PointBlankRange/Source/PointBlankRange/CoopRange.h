@@ -6,6 +6,7 @@
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/HUD.h"
 #include "PointBlankRange.h"
+#include "OperatorRecoil.h"
 #include "CoopRange.generated.h"
 
 // One local render rig per network operator. Never possessed or replicated.
@@ -153,10 +154,11 @@ private:
     UPROPERTY(Replicated) bool bAimView = false;
     UPROPERTY(Replicated) uint8 Magazines[3];
     UPROPERTY(Replicated) uint8 LastShotSlot = 0;
+    UPROPERTY(Replicated) uint8 SprayStep = 0;
     FTimerHandle ReloadTimer;
     bool CanOperate() const;
-    FGroundedRecoilSpring Spring;
-    void PlayShot(int32 Number, uint8 Slot);
+    FOperatorRecoil Spring;
+    void PlayShot(int32 Number, uint8 Slot, uint8 Step);
     void CheckWeapons(float Dt, APlayerController* PC);
     bool bTriggerHeld = false;
     bool bLocalHeld = false;

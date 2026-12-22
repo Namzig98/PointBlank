@@ -8,6 +8,24 @@
 
 Integration owns the [player and mission boundaries](Technical-Standards.md#player-and-mission-boundaries). Level design owns the Night Shift layout separately. Keep the current playable layout available through review of the Blender pass.
 
+## DEV-02 · [Combat Lab](Night-Shift-Dev.md#combat-lab)
+
+Integration, on the NS-09 working tree based on ebc3432. Choose a weapon setting by replaying the same encounter and comparing stock with live tuning. Win64 Development check 31a29dcd0c4d404b946fad648592716f verified a target clear, three shots from the duel guard, seven warehouse guards, reset from down, saving, external reload, rejection of bad input and no account save. Reviewed all three scenes at 1280×800 and repeated the check (331182a583204105a6cf381826afb061). The mission sandbox passed after adding closer visible guard spawn candidates (b12b09ad7e344f1b9caba6d11f958520). Two-peer Weapons and architecture passed. Production values were unchanged during the initial lab review.
+
+Camera follow-up (integration). Anthony can compare tap fire and bursts in the lane with the saved local settings. The operator view and shot direction now share a gradual rise of at least 60 ms. Mechanical recoil stays unchanged. Win64 Development lab check 16bd592eeeeb4e89a154551bd313ae47 compared weapon transforms, camera peaks and settling at 30, 60 and 120 FPS. Reviewed three ADS sequences in NS01_Gun_560386383a8b. Two-peer Weapons passed 75 shots. Anthony owns comfort review.
+
+Rifle follow-up (integration, NS-09). Compare short bursts against compensating a sustained 5.56 sweep, or choose deliberate 7.62 taps. Win64 Development lab check 01c861a4cc2943ff9bc03e139b42a74a repeated a 30-round path and reset. Local Weapons 105511-13640 checked trace direction at spray landmarks and both peers reported 29 rounds during the 7.62 hold, then zero after 29 taps. Saved lab multipliers unchanged. Anthony owns pattern and cadence review.
+
+Approved defaults (integration, NS-09). All 27 saved gains matched the production values. The lab uses the same baseline for F6 and page reset. Win64 Development build, architecture, lab 6c886b5242ec49a290bf12361fa9091e and two-peer Weapons 105945-8228 passed. Anthony accepted the gunplay after the all-weapons Night Shift heist preview.
+
+## NS-09 · Gunplay and incoming fire
+
+Gameplay, animation, audio and integration from ebc3432. Can an operator tell a near miss from a hit and decide whether to push a wounded guard or take cover? Compare the same approach and kit at Loading. Watch for sight recovery, weight transfer, readable enemy return fire and directional cues. Preserve damage, camera-to-trace alignment, weapon cadence, extraction and NS-06 art. Anthony owns feel review.
+
+Run `Ranges/Test-Gunplay.ps1 -FPS 60` on a disposable solo profile for first-person captures. Repeat at 30 and 120. Use `-Audio` separately for real-time mixer output in Saved/BouncedWavFiles. This enables background audio in the test process. The fixture freezes AI steering, moves one real guard, fires the operator weapon and injects isolated incoming trajectories and damage events. Test normal AI separately with `Ranges/Test-NightShift.ps1 -Contact` and `-Awareness`.
+
+**NS-09 review** · Win64 Development, RTX 4080. Matched live contact at Loading with seven guards and no spawn shots (9268a562b5c9 before, 02e74918a021 after, 30 fps target). First fire moved about 10 cm. The solo fixture passed sprint, ADS, shot count, recoil recovery, forearm reaction and collapse, plus near miss, plate and injury cues at 30 and 120 simulated fps (3e16bd961bd8, 2a70abe30239) before final spring and mix tuning. Reviewed 1280×800 captures after tuning at 60 (aa702716d72b). Listened to the real-time stereo capture (c4fac76ac444, 48 kHz, peak 0.228, zero clipped samples). Two-peer Weapons (PB07-20261222-100842-21364), awareness (f07dac572cc4), drill (57f6fa2f534a), Tutorial (94ed1947c885), architecture and four-process stairs (b39695c9ca64) passed. Guests saw upper fire. Remote hit pose fidelity, owner feedback under packet loss, sustained crossfire mix and frequency of retreats still need live review.
+
 ## NS-08 · Night Shift results and replay
 
 Systems, UI and QA from aaf25a2. [Settlement rules](Garage.md#ns-08--night-shift-results). After a heist, can each operator explain the cut, what it costs to replace equipment and what to try next? Review the results screen and Garage return. Verify one receipt per run, matching guest totals and persistent records. No geometry, shared operator, Tutorial economy or NS-06 edits. The $600 award and $3,000 freight threshold are tuning choices for review.

@@ -156,7 +156,7 @@ void ARangeShooter::Tick(float Delta)
     UpdatePlayerBody(Delta);
     PoseWeapon(Delta);
     if(Inspection.Active) PresentCharacter();
-    if(Locomotion.Glance==0 && (Press(EKeys::LeftMouseButton)||(RangeWeapons::Slots[Caliber].RepeatSeconds>0 && PC->IsInputKeyDown(EKeys::LeftMouseButton) && SinceShot>RangeWeapons::Slots[Caliber].RepeatSeconds))) Fire();
+    if(Locomotion.Glance==0 && (Press(EKeys::LeftMouseButton)||(RangeWeapons::Slots[Caliber].bAutomatic && PC->IsInputKeyDown(EKeys::LeftMouseButton) && SinceShot>RangeWeapons::Slots[Caliber].RepeatSeconds))) Fire();
     if(CheckReset || CheckView) return;
     if(Bay==8) Coordinate(Delta);
     if(TestStage && FParse::Param(FCommandLine::Get(),TEXT("BraceCheck"))){CheckBrace(Delta);return;}
@@ -312,7 +312,7 @@ void ARangeDisplay::DrawHUD()
     DrawRect(Ink,24*K,24*K,325*K,90*K);
     DrawRect(Amber,24*K,24*K,4*K,90*K);
     Txt(FString::Printf(TEXT("0%d   /   %s"),S->Bay,S->BayName(S->Bay)),44*K,34*K,1.05f,Amber);
-    Txt(S->Caliber==0?TEXT("9 x 19     /    SEMI"):S->Caliber==1?TEXT("5.56 x 45    /    AUTO"):TEXT("7.62 x 39    /    AUTO"),44*K,57*K,1.35f,Paper);
+    Txt(S->Caliber==0?TEXT("9 x 19     /    SEMI"):S->Caliber==1?TEXT("5.56 x 45    /    AUTO"):TEXT("7.62 x 39    /    SEMI"),44*K,57*K,1.35f,Paper);
     Txt(FString::Printf(TEXT("POWER  %.1fx     ARMOR  %s     %s"),S->Power,S->Armor?TEXT("ON"):TEXT("OFF"),S->AutoReact?TEXT("AUTO"):S->Collapse?TEXT("DROP"):TEXT("RECOVER")),44*K,87*K,.93f,Grey);
     DrawRect(Ink,W-288*K,24*K,264*K,73*K);
     Txt(FString::Printf(TEXT("HITS   %02d    /    %02d   SHOTS"),S->Hits,S->Shots),W-270*K,35*K,1.12f,Paper);

@@ -1,4 +1,6 @@
 #include "PointBlankRange.h"
+#include "CombatLab.h"
+#include "CoopRange.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -11,6 +13,18 @@
 
 namespace
 {
+// First-person response only. GroundedCombat owns camera and trace recoil.
+// Rates are per second, travel in cm, pitch in degrees and cycle times in seconds.
+struct FWeaponResponse
+{
+    double AimRate, LowerRate, ReadyRate;
+    double Travel, Pitch, StrikeEnd, BatteryTime, BatteryWidth;
+};
+
+constexpr FWeaponResponse PistolResponse  {38., 16., 38., 1.10, 2.35, .055, .082, .025};
+constexpr FWeaponResponse CarbineResponse {30., 13., 32., 1.34,  .92, .044, .064, .021};
+constexpr FWeaponResponse HeavyResponse   {24., 11., 26., 1.78, 1.45, .072, .105, .031};
+
 FLinearColor Finish(FString Slot)
 {
     if(Slot.Contains("WalnutDark")) return {.18f,.057f,.022f};
@@ -147,9 +161,12 @@ void ARangeShooter::PoseWeapon(float Dt)
     Arms->SetVisibility(Locomotion.Glance<.54);
     const bool Pistol=Caliber==0, Carbine=Caliber==1;
     const bool Aiming=Zoom && ReloadAge<0;
+    const bool OperatorView=IsA<ACoopRangeRig>() && !Inspection.Active;
+    const auto& ResponseProfile=Pistol?PistolResponse:Carbine?CarbineResponse:HeavyResponse;
     // Preserve the outgoing velocity even if aim is released mid-raise.
     const double Goal=Aiming?1.:0.;
-    const double Omega=Aiming?(Pistol?31.:26.):32.;
+    const double AimRate=OperatorView?ResponseProfile.AimRate*CombatLab::Gain(GetWorld(),CombatLab::Raise,Caliber):(Pistol?31.:26.);
+    const double Omega=Aiming?AimRate:32.;
     const double Error=Sight-Goal, Damp=FMath::Exp(-Omega*Dt);
     const double C=SightRate+Omega*Error;
     Sight=Goal+(Error+C*Dt)*Damp;
@@ -183,7 +200,9 @@ void ARangeShooter::PoseWeapon(float Dt)
     const auto* PC=Cast<APlayerController>(GetController());
     const bool Trigger=PC && (PC->IsInputKeyDown(EKeys::LeftMouseButton) || PC->WasInputKeyJustPressed(EKeys::LeftMouseButton));
     const double Run=Aiming || Trigger || SinceShot<.24 || T>0 ? 0. : Gait.Sprint;
-    Gait.LowReady+=(Run-Gait.LowReady)*(1.-FMath::Exp(-Dt*(Run>Gait.LowReady?13.:29.)));
+    const double LowerRate=OperatorView?ResponseProfile.LowerRate:13.;
+    const double ReadyRate=OperatorView?ResponseProfile.ReadyRate:29.;
+    Gait.LowReady+=(Run-Gait.LowReady)*(1.-FMath::Exp(-Dt*(Run>Gait.LowReady?LowerRate:ReadyRate)));
     if(T>0 || Dt==0.) Gait.LowReady=0.;
     // External carry has a longer travel than the viewmodel. Preserve its
     // velocity on reversals and keep it current across camera toggles.
@@ -201,7 +220,10 @@ void ARangeShooter::PoseWeapon(float Dt)
     const double Swing=Gait.ShoulderSwing;
     const FVector Tuck(-3.,-5.+2.*Swing,(Pistol?-6.:Carbine?-9.:-8.)+Swing*Swing);
     const FRotator Rest(Pistol?-17.:Carbine?-12.:-14.,(Pistol?-4.:Carbine?-18.:-25.)+6.*Swing,-9.+4.*Swing);
-    const FVector Sway=Locomotion.WeaponOffset*(1.-Ads);
+    // The sprint tuck already carries the stride. Fade out the walk offset
+    // as the weapon drops, with the same transition on returning to ready.
+    const double WalkWeight=OperatorView?1.-.72*Lower:1.;
+    const FVector Sway=Locomotion.WeaponOffset*((1.-Ads)*WalkWeight);
     FVector Origin=Base+Tuck*Lower+Sway;
     FQuat Pose=(Cant+Rest*Lower).Quaternion();
     // Keep the separate character pose and the authored sight, service
@@ -219,13 +241,19 @@ void ARangeShooter::PoseWeapon(float Dt)
         Origin=FMath::Lerp(Origin,Pivot-Aligned.RotateVector(Bore),HipWeight);
         Pose=FQuat::Slerp(Pose,Aligned,HipWeight);
     }
-    FQuat Rot=Recoil->WeaponOffset.GetRotation()*Pose;
+    // Keep the stock moving into the shoulder in ADS, but reduce sight
+    // rotation relative to the camera so the target stays visible in a burst.
+    const FQuat Deflection=Recoil->WeaponOffset.GetRotation();
+    FQuat Rot=(OperatorView?FQuat::Slerp(Deflection,FQuat::Identity,.62*Ads):Deflection)*Pose;
     FVector Position=Origin+Recoil->WeaponOffset.GetLocation();
     if (Pulses[0].Slot!=INDEX_NONE)
     {
         // A short rearward strike precedes the slower recoil spring. Follow
         // it with a smaller counterstroke as the action returns to battery.
         const double FlashAge=Pulses[0].Age;
+        const double End=OperatorView?ResponseProfile.StrikeEnd:(Pistol?.058:Carbine?.049:.074);
+        const double Battery=OperatorView?ResponseProfile.BatteryTime:(Pistol?.068:Carbine?.055:.091);
+        const double Width=OperatorView?ResponseProfile.BatteryWidth:(Pistol?.027:Carbine?.023:.037);
         double Strike=0., Settle=0., Twist=0.;
         for (auto& Pulse:Pulses)
         {
@@ -233,8 +261,8 @@ void ARangeShooter::PoseWeapon(float Dt)
             const double Age=Pulse.Age;
             Pulse.Age+=Dt;
             if (Pulse.Slot!=Caliber) continue;
-            const double Fast=1.-FMath::SmoothStep(.009,Pistol?.058:Carbine?.049:.074,Age);
-            const double Phase=(Age-(Pistol?.068:Carbine?.055:.091))/(Pistol?.027:Carbine?.023:.037);
+            const double Fast=1.-FMath::SmoothStep(OperatorView?.016:.009,End,Age);
+            const double Phase=(Age-Battery)/Width;
             const double Return=FMath::Exp(-Phase*Phase);
             Strike+=Fast*Pulse.Power;
             Settle+=Return*Pulse.Power;
@@ -244,9 +272,12 @@ void ARangeShooter::PoseWeapon(float Dt)
         if (!Inspection.Active)
         {
             const double Weight=(1.-.66*Ads)*(1.-Lift);
-            const double Travel=(Pistol?.82:Carbine?.95:1.36)*Weight;
-            Position+=FVector(-Travel*(Strike-.33*Settle),.10*Weight*Twist,.16*Travel*Strike);
-            Rot=FRotator((Pistol?1.65:Carbine?.74:1.05)*Weight*(Strike-.42*Settle),
+            const double SnapGain=CombatLab::Gain(GetWorld(),CombatLab::Snap,Caliber);
+            const double Travel=(OperatorView?ResponseProfile.Travel*SnapGain:(Pistol?.82:Carbine?.95:1.36))*Weight;
+            const double Pitch=OperatorView?ResponseProfile.Pitch*SnapGain:(Pistol?1.65:Carbine?.74:1.05);
+            const double Counter=OperatorView?.56:.33;
+            Position+=FVector(-Travel*(Strike-Counter*Settle),.10*Weight*Twist,.16*Travel*Strike);
+            Rot=FRotator(Pitch*Weight*(Strike-.42*Settle),
                 .26*Weight*Twist,1.36*Weight*Twist).Quaternion()*Rot;
         }
         const double Light=(Pistol?4600.:Carbine?6900.:8800.)*Pulses[0].Power;

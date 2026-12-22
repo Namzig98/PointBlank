@@ -1,4 +1,5 @@
 #include "DockSound.h"
+#include "CombatLab.h"
 #include "Dock04.h"
 #include "DockFruitMarkers.h"
 #include "Components/PointLightComponent.h"
@@ -13,7 +14,7 @@ namespace
 {
 // Original, short mono layers. The weapon report remains the primary sound.
 // Cache the waveforms so automatic fire never synthesizes on the audio thread.
-enum class EVoice { Stone, Steel, Fibre, Cloth, Chime, Horn, Motor, Bolt, Scanner, Count };
+enum class EVoice { Stone, Steel, Fibre, Cloth, Chime, Horn, Motor, Bolt, Scanner, Crack, Plate, Wound, Heart, Pressure, Whistle, Count };
 constexpr int Rate=24000;
 constexpr float Seconds=.26f;
 const TArray<int16>& Samples(EVoice Voice)
@@ -65,23 +66,72 @@ const TArray<int16>& Samples(EVoice Voice)
         case EVoice::Scanner:
             V=.29f*Ring(1240,28)+.15f*Ring(2480,31)+.34f*Ring(980,26,.12f);
             break;
+        case EVoice::Crack:
+            // Shock front, then falling air noise as the round passes.
+            V=.63f*Snap+.27f*Ring(3410,225)+(.85f*Low+.12f*Noise)
+                *FMath::Min(1.f,90*T)*FMath::Exp(-23*T)
+                +.14f*Ring(1780-4400*T,34,.008f);
+            break;
+        case EVoice::Plate:
+            V=.51f*Snap+.61f*Ring(167-415*T,28)+.14f*Ring(1802,73)
+                +.085f*Ring(2960,90)+.14f*Ring(710,58,.016f)+.67f*Low*FMath::Exp(-38*T);
+            break;
+        case EVoice::Wound:
+            V=.27f*Snap+.58f*Ring(152-395*T,29)+.76f*Low*FMath::Exp(-23*T)
+                +.2f*Ring(93,36,.028f);
+            break;
+        case EVoice::Heart:
+            V=.61f*Ring(71,35)+.2f*Ring(124,42)+.42f*Ring(86,39,.133f)
+                +.16f*Ring(141,48,.133f);
+            break;
+        case EVoice::Pressure:
+            V=.68f*Ring(132-298*T,30)+.23f*Ring(78,23)+.41f*Low*FMath::Exp(-58*T);
+            break;
+        case EVoice::Whistle:
+        {
+            // Quick lip whistle from the guard giving cover as his partner breaks.
+            const float A=T<.109f?T:T-.127f;
+            if (A<=0) break;
+            const float Open=FMath::SmoothStep(0.f,.012f,A)*(1.f-FMath::SmoothStep(.066f,.104f,A));
+            const float Tone=T<.109f?1440.f:1780.f;
+            const float Phase=2*PI*A*(Tone+940.f*A-9150.f*A*A);
+            V=Open*(.31f*FMath::Sin(Phase+.025f*Low)+.032f*Noise);
+            break;
+        }
         case EVoice::Count: checkNoEntry(); break;
         }
-        Wave.Add(int16(FMath::Clamp(V,-1.f,1.f)*30000*FMath::Clamp((Seconds-T)*150,0.f,1.f)));
+        // Keep hard transients below full scale without flattening the attack.
+        const float Excess=FMath::Max(0.f,FMath::Abs(V)-.8f);
+        V-=FMath::Sign(V)*Excess*Excess/(.2f+Excess);
+        Wave.Add(int16(V*30000*FMath::Clamp((Seconds-T)*150,0.f,1.f)));
     }
     return Wave;
 }
 
-void Play(UWorld& World,FVector Point,EVoice Voice,float Gain)
+void Play(UWorld& World,FVector Point,EVoice Voice,float Gain,bool Spatial=true,float Pitch=1.f)
 {
     if (!World.AllowAudioPlayback() || !World.GetGameState() || World.GetNetMode()==NM_DedicatedServer) return;
     auto* Audio=NewObject<UAudioComponent>(World.GetGameState());
     Audio->bAutoActivate=false;
     Audio->bAutoDestroy=true;
-    Audio->bAllowSpatialization=true;
-    Audio->bOverrideAttenuation=true;
+    Audio->bAllowSpatialization=Spatial;
+    Audio->bOverrideAttenuation=Spatial;
     Audio->AttenuationOverrides.AttenuationShapeExtents=FVector(480,0,0);
     Audio->AttenuationOverrides.FalloffDistance=2300;
+    if (Voice==EVoice::Crack)
+    {
+        Audio->AttenuationOverrides.AttenuationShapeExtents=FVector(85,0,0);
+        Audio->AttenuationOverrides.FalloffDistance=230;
+    }
+    else if (Voice==EVoice::Stone || Voice==EVoice::Steel || Voice==EVoice::Fibre || Voice==EVoice::Cloth)
+    {
+        Audio->AttenuationOverrides.AttenuationShapeExtents=FVector(180,0,0);
+        Audio->AttenuationOverrides.FalloffDistance=2700;
+        Audio->AttenuationOverrides.bAttenuateWithLPF=true;
+        Audio->AttenuationOverrides.LPFRadiusMin=650;
+        Audio->AttenuationOverrides.LPFRadiusMax=2600;
+        Audio->AttenuationOverrides.LPFFrequencyAtMax=2800;
+    }
     Audio->SetWorldLocation(Point);
     Audio->RegisterComponent();
     auto* Wave=NewObject<USoundWaveProcedural>(Audio);
@@ -93,17 +143,38 @@ void Play(UWorld& World,FVector Point,EVoice Voice,float Gain)
     Wave->QueueAudio(reinterpret_cast<const uint8*>(Data.GetData()),Data.Num()*sizeof(int16));
     Audio->SetSound(Wave);
     Audio->SetVolumeMultiplier(Gain);
-    Audio->SetPitchMultiplier(FMath::FRandRange(.94f,1.06f));
+    Pitch*=FMath::FRandRange(.94f,1.06f);
+    Audio->SetPitchMultiplier(Pitch);
     Audio->Play();
-    Audio->StopDelayed(Seconds+.035f);
+    Audio->StopDelayed(Seconds/Pitch+.035f);
 }
+}
+
+void Signal(UWorld& World,FVector Point)
+{
+    Play(World,Point,EVoice::Whistle,.15f);
+}
+
+void NearMiss(UWorld& World,FVector Point)
+{
+    Play(World,Point,EVoice::Crack,.42f*CombatLab::Gain(&World,CombatLab::Pass));
+}
+
+void Hurt(UWorld& World,bool Armor)
+{
+    Play(World,FVector::ZeroVector,Armor?EVoice::Plate:EVoice::Wound,.39f*CombatLab::Gain(&World,CombatLab::Damage),false);
+}
+
+void Pulse(UWorld& World)
+{
+    Play(World,FVector::ZeroVector,EVoice::Heart,.21f*CombatLab::Gain(&World,CombatLab::Pulse),false);
 }
 
 void Contact(UWorld& World,FVector Point,EDockSurface Surface,uint8 Slot)
 {
     const EVoice Voice=Surface==EDockSurface::Body?EVoice::Cloth:Surface==EDockSurface::Metal?
         EVoice::Steel:Surface==EDockSurface::Wood?EVoice::Fibre:EVoice::Stone;
-    Play(World,Point,Voice,.27f+.04f*Slot);
+    Play(World,Point,Voice,(.29f+.025f*Slot)*CombatLab::Gain(&World,CombatLab::Contact),true,1.09f-.09f*Slot);
 }
 }
 
@@ -148,14 +219,17 @@ bool ADock04State::PlayReport(const AActor& Shooter,uint8 Slot,int32 Sequence,bo
     if (!GetWorld()->AllowAudioPlayback() || GetNetMode()==NM_DedicatedServer) return true;
     FVector Source=Shooter.GetActorLocation();
     Source.Z+=Shooter.IsA<ACoopOperator>()?50:130;
-    const bool Yard=FMath::Abs(Source.X)>2700 || FMath::Abs(Source.Y)>2000;
-    const bool SmallRoom=Source.Y>1200 || (Source.X<-1700 && Source.Y>500) ||
+    const bool Yard=FMath::Abs(Source.X)>2700 || FMath::Abs(Source.Y)>2000 || Source.Z>=920;
+    // Control cab sits on its own elevated platform above the open floor.
+    const bool Cab=Source.Z>400 && Source.X>=360 && Source.X<900 && Source.Y>=-220 && Source.Y<200;
+    const bool SmallRoom=Cab || Source.Y>1200 || (Source.X<-1700 && Source.Y>500 && Source.Z<380) ||
         (Source.X>900 && Source.Z<380);
     const int Room=IsNightShift()?(Yard?0:SmallRoom?2:1):ReportRoom(Source);
     const int Take=uint32(Sequence)%Takes;
     const int Index=(Slot*Rooms+Room)*Takes+Take;
     if (!ShotGraph || !ShotBank.IsValidIndex(Index) || !ShotBank[Index]) return false;
 
+    float Distance=0.f;
     bool Blocked=false;
     if (!Local)
     {
@@ -164,6 +238,7 @@ bool ADock04State::PlayReport(const AActor& Shooter,uint8 Slot,int32 Sequence,bo
             FVector Listener;
             FRotator View;
             PC->GetPlayerViewPoint(Listener,View);
+            Distance=FVector::Dist(Listener,Source);
             FCollisionQueryParams Query(SCENE_QUERY_STAT(DockShot),false,&Shooter);
             Query.AddIgnoredActor(PC->GetViewTarget());
             Blocked=GetWorld()->LineTraceTestByChannel(Listener,Source,ECC_Visibility,Query);
@@ -181,11 +256,19 @@ bool ADock04State::PlayReport(const AActor& Shooter,uint8 Slot,int32 Sequence,bo
     Audio->RegisterComponent();
     Audio->SetSound(ShotGraph);
     Audio->SetObjectParameter(TEXT("Report"),ShotBank[Index]);
-    Audio->SetVolumeMultiplier(Local?.74f:Blocked?.21f:.43f);
-    if (Blocked)
+    const float ReportGain=CombatLab::Gain(GetWorld(),CombatLab::Shot);
+    Audio->SetVolumeMultiplier(ReportGain*(Local?.91f:Blocked?.19f:.42f));
+    if (Local)
+    {
+        // One close pressure transient per discharge. Keep the room tail in the bank.
+        const float Pitch=Slot==0?1.22f:Slot==1?1.f:.83f;
+        DockSound::Play(*GetWorld(),Source,DockSound::EVoice::Pressure,ReportGain*(Room==0?.205f:.225f),false,Pitch);
+    }
+    if (Blocked || Distance>900.f)
     {
         Audio->SetLowPassFilterEnabled(true);
-        Audio->SetLowPassFilterFrequency(1500.f);
+        Audio->SetLowPassFilterFrequency(Blocked?1500.f:FMath::GetMappedRangeValueClamped(
+            FVector2f(900,4700),FVector2f(18500,3300),Distance));
     }
     Audio->Play();
     if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Audio")))
@@ -242,3 +325,5 @@ void ADock04State::TickShiftCues()
     LastSignal=SecurityLevel;
     LastBarriers=ClosedRoutes;
 }
+
+#include "DockBreath.inl"

@@ -15,7 +15,7 @@ public:
     virtual void OnPossess(APawn* Pawn) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
     UPROPERTY(ReplicatedUsing=HealthChanged) int32 Health=100;
-    UFUNCTION() void HealthChanged();
+    UFUNCTION() void HealthChanged(int32 Previous);
     bool TryRevive();
     UPROPERTY(Replicated) int64 Balance=0;
     UPROPERTY(Replicated) int32 Stock=1;
@@ -48,7 +48,14 @@ public:
     UFUNCTION(Server,Reliable) void ServerHeal();
     UFUNCTION(Client,Reliable) void ClientNotice(const FString& Note);
     float LastDamage=-100;
-    void GuardHit();
+    // Owner-only sensory cues. An unreliable event never changes damage or aim.
+    UFUNCTION(Client,Unreliable) void ClientIncoming(uint8 Bearing,bool bPlate,bool bPass,FVector_NetQuantize Point);
+    void GuardHit(FVector Origin);
+    void CheckFlyby(FVector Origin,FVector End);
+    void TickDistress(const ACoopOperator& Op);
+    double NextBreath=0, NextFlyby=0, NextPulse=0, LastPulse=-100, LastFlyby=-100, LastStrike=-100;
+    float StrikeYaw=0, FlybyYaw=0;
+    bool bPlateHit=false;
     UFUNCTION(Server,Reliable) void ServerDrill();
     UPROPERTY(Replicated) int32 DialBox=-1;
     UPROPERTY(Replicated) float DialStart=0;

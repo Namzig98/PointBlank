@@ -1,4 +1,5 @@
 #include "Dock04.h"
+#include "CombatLab.h"
 #include "DockDevTuning.h"
 #include "Engine/Engine.h"
 #include "Camera/CameraActor.h"
@@ -199,6 +200,7 @@ bool BoxUnlocked(const ADock04State& State,int Index)
 #include "DockSafe.inl"
 #include "DockUITuning.inl"
 #if !UE_BUILD_SHIPPING
+#include "CombatLab.inl"
 #include "DockDevInput.inl"
 #endif
 #include "DockPack.inl"
@@ -234,10 +236,12 @@ void ADock04Controller::PlayerTick(float Dt)
             }
             return;
         }
+        if (!State->Outcome)
+            if (const auto* LocalOp=Cast<ACoopOperator>(GetPawn())) TickDistress(*LocalOp);
         if (!bPacking && WasInputKeyJustPressed(EKeys::H)) ServerHeal();
     }
     if (bSuppressShot && !IsInputKeyDown(EKeys::LeftMouseButton)) bSuppressShot=false;
-    if (PackInput()) return;
+    if (CombatLab::Active(GetWorld()) || PackInput()) return;
     if (State->Outcome)
     {
         if (HasAuthority() && GetWorld()->NextURL.IsEmpty() && WasInputKeyJustPressed(EKeys::F5))
@@ -670,8 +674,10 @@ void ADock04State::BeginPlay()
 #if !UE_BUILD_SHIPPING
 #include "DockSliceCheck.inl"
 #include "DockNightCheck.inl"
+#include "DockGunReview.inl"
 #include "DockDevActions.inl"
 #include "DockDevCheck.inl"
+#include "CombatLabCheck.inl"
 #endif
 #include "DockHUD.inl"
 void ADock04State::PresentStrike(const FHitResult& Hit,uint8 Slot)
@@ -698,6 +704,13 @@ void ADock04State::Tick(float Dt)
 #if !UE_BUILD_SHIPPING
     if (DockDev::Enabled(*this))
     {
+        if (FParse::Param(FCommandLine::Get(),TEXT("CombatLab")))
+        {
+            CombatLab::Tick(*this);
+            Impacts.Tick(Dt);
+            if (CombatLab::CheckMode()) CombatLab::Check(*this);
+            return;
+        }
         DockDev::Poll();
         if (FParse::Param(FCommandLine::Get(),TEXT("NightDevCheck"))) DockDev::Check(*this);
     }
@@ -707,6 +720,8 @@ void ADock04State::Tick(float Dt)
 #if !UE_BUILD_SHIPPING
     if (IsNightShift() && GetNetMode()==NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("NightContact")))
         NightContactCheck(*GetWorld());
+    if (IsNightShift() && FParse::Param(FCommandLine::Get(),TEXT("NightGunReview")))
+        NightGunReview(*GetWorld());
     if (FParse::Param(FCommandLine::Get(),TEXT("NightCheck")) && FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")))
     {
         if (IsNightShift() && HasAuthority()) TickEscape();

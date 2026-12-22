@@ -2,6 +2,7 @@ namespace DockDev
 {
 bool Handle(ADock04Controller& PC,ADock04State& S,const FInputKeyEventArgs& Event)
 {
+    if (CombatLab::Active(S.GetWorld())) return CombatLab::Input(PC,S,Event);
     const FKey K=Event.Key;
     const bool Press=Event.Event==IE_Pressed;
     if (K==EKeys::F5)

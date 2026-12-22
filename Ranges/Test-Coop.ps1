@@ -84,8 +84,8 @@ try {
             $kicks = @($lines -match 'PB07 kick number=' | ForEach-Object { ($_ -split 'number=')[1].Split(' ')[0] })
             if (($kicks -join ',') -ne ((1..75) -join ',')) { throw "Missing or duplicate recoil in $path" }
             if ($lines -match 'Fatal error|Assertion failed|LogNet: Error|Ensure condition failed|NetworkFailure' -or
-                @($lines -match 'PB07 weapon t=').Count -ne 11 -or
-                !($lines -match 'PB07 weapon t=23\..*slot=1 shots=75 ammo=30 busy=0 reloads=3')) {
+                @($lines -match 'PB07 weapon t=').Count -ne 12 -or
+                !($lines -match 'PB07 weapon t=25\..*slot=1 shots=75 ammo=30 busy=0 reloads=3')) {
                 throw "Weapon state mismatch in $path"
             }
         }

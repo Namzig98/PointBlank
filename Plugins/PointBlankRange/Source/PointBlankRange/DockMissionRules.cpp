@@ -36,6 +36,9 @@ FDockPreviewRules DockPreviewRules(const ADock04State& State,const FString& Slot
         !Slot.StartsWith(TEXT("PB_Dock04_NS01_")) || !FParse::Param(FCommandLine::Get(),TEXT("NightPreview")))
         return Rules;
     Rules.ExtraGear=HQ::PickKit;
+    // Optional solo gunplay review. Leave the regular starter kit and economy alone.
+    if (Local && FParse::Param(FCommandLine::Get(),TEXT("NightAllWeapons")))
+        Rules.ExtraGear|=7;
     Rules.bDisposable=Local && Slot.StartsWith(TEXT("PB_Dock04_NS01_Dev_")) &&
         FParse::Param(FCommandLine::Get(),TEXT("NightDev"));
     return Rules;

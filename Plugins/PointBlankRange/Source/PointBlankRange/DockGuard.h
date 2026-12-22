@@ -43,7 +43,12 @@ private:
     UPROPERTY(Replicated) FVector_NetQuantize10 Pace;
     UPROPERTY(Replicated) bool bAiming=false;
     int32 Played=0;
+    double NextGasp=0, SignalAt=-1;
+    bool bWasCover=false;
     float Hold=0, Scan=0, Memory=0, Windup=0, Cooldown=0, Hide=0, Decision=0;
+    // Server-only pressure decays between passes, including during cooldown.
+    float ShotPressure=0, RetreatDelay=0;
+    void UnderFire(float Amount);
     int32 Salvo=0;
     bool bSaw=false;
     // Server orders. The point guard breaks off to engage a visible attacker.

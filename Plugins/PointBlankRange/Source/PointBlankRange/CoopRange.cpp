@@ -1,4 +1,5 @@
 #include "CoopRange.h"
+#include "CombatLab.h"
 #include "Components/ChildActorComponent.h"
 #include "Components/AudioComponent.h"
 #include "Sound/SoundBase.h"
@@ -28,6 +29,16 @@
 
 namespace
 {
+    FCaliberBallisticsData OperatorProfile(const UWorld* World, uint8 Slot)
+    {
+        auto Profile=*UCombatCalibers::Resolve(nullptr,Slot);
+        Profile.Rotation.Pitch*=CombatLab::Gain(World,CombatLab::Lift,Slot);
+        Profile.Rotation.Yaw*=CombatLab::Gain(World,CombatLab::Drift,Slot);
+        Profile.Frequency*=CombatLab::Gain(World,CombatLab::Return,Slot);
+        Profile.CameraFraction*=CombatLab::Gain(World,CombatLab::Camera,Slot);
+        return Profile;
+    }
+
     constexpr int32 CrewSize = 4;
     const FVector TargetCenter(450.76, -216.36, 132);
 }
@@ -174,6 +185,7 @@ void ACoopOperator::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
     DOREPLIFETIME(ACoopOperator, Reserve);
     DOREPLIFETIME(ACoopOperator, Magazines);
     DOREPLIFETIME(ACoopOperator, LastShotSlot);
+    DOREPLIFETIME(ACoopOperator, SprayStep);
     DOREPLIFETIME(ACoopOperator, bReloading);
 }
 
@@ -235,7 +247,9 @@ void ACoopOperator::UpdatePresentation(float Dt)
     bViewReload = bReloading;
     if (!HasAuthority() && Shots != SeenShots)
     {
-        if (PredictedShot != Shots) PlayShot(Shots, LastShotSlot);
+        if (PredictedShot != Shots) PlayShot(Shots, LastShotSlot, SprayStep);
+        else if (Spring.Spray.Current() != SprayStep)
+            Spring.Spray.Begin(SprayStep, OperatorProfile(GetWorld(), LastShotSlot));
         PredictedShot = 0;
     }
     SeenShots = Shots;
@@ -522,11 +536,13 @@ void ACoopOperator::CheckWeapons(float Dt, APlayerController* PC)
         if (Cross(10.7f)) ServerReload();
         if (Cross(11.f)) ServerEquip(2);
         if (Cross(11.4f)) SetTrigger(true);
-        if (Cross(17.2f)) SetTrigger(false);
-        if (Cross(17.4f)) ServerReload();
-        if (Cross(19.7f)) ServerEquip(1);
+        if (Cross(12.1f)) SetTrigger(false);
+        for (int32 I=0; I<29; ++I)
+            if (Cross(12.3f+I*.21f)) { SetTrigger(true); SetTrigger(false); }
+        if (Cross(19.4f)) ServerReload();
+        if (Cross(21.7f)) ServerEquip(1);
         // Leave a stable observation window on each side of the switch.
-        if (Cross(20.9f)) ServerReload();
+        if (Cross(22.9f)) ServerReload();
     }
     else PC->SetControlRotation((Shooter->EyePosition()-EyePosition()).Rotation());
     if (FParse::Param(FCommandLine::Get(), TEXT("CoopWeaponImages")))
@@ -546,24 +562,25 @@ void ACoopOperator::CheckWeapons(float Dt, APlayerController* PC)
     Verify(5.3f,0,15,0,true);
     Verify(5.9f,0,15,15,false);
     Verify(10.4f,1,45,0,false);
-    Verify(17.f,2,75,0,false);
-    Verify(19.f,2,75,0,true);
-    Verify(19.6f,2,75,30,false);
-    Verify(20.3f,1,75,0,false);
-    Verify(22.5f,1,75,0,true);
-    Verify(23.4f,1,75,30,false);
+    Verify(11.95f,2,46,29,false); // Holding through multiple cooldowns fires once.
+    Verify(19.f,2,75,0,false);
+    Verify(21.f,2,75,0,true);
+    Verify(21.6f,2,75,30,false);
+    Verify(22.3f,1,75,0,false);
+    Verify(24.5f,1,75,0,true);
+    Verify(25.4f,1,75,30,false);
     if (Cross(7.6f) || Cross(13.f))
     {
         const double Kick = Shooter->Spring.Camera().Pitch;
         UE_LOG(LogTemp,Display,TEXT("PB07 firing slot=%d rounds=%d pitch=%.3f"),Shooter->WeaponSlot,Shooter->Ammo(),Kick);
         ensureAlways(Kick>0. && Shooter->Ammo()>0 && Shooter->Ammo()<30);
     }
-    if (Cross(23.5f))
+    if (Cross(25.5f))
     {
         ensureAlways(Shooter->Reloads==3 && Shooter->SeenShots==75 && Shooter->Spring.Camera().IsNearlyZero());
         UE_LOG(LogTemp,Display,TEXT("PB07 weapons complete"));
     }
-    if (!bCheck && T>(HasAuthority()?27.f:25.f)) PC->ConsoleCommand(TEXT("quit"));
+    if (!bCheck && T>(HasAuthority()?29.f:27.f)) PC->ConsoleCommand(TEXT("quit"));
 }
 
 void ACoopOperator::Tick(float Dt)
@@ -571,7 +588,7 @@ void ACoopOperator::Tick(float Dt)
     Super::Tick(Dt);
     Spring.Advance(Dt);
     if (Life && GetCharacterMovement()->IsMovingOnGround()) GetCharacterMovement()->DisableMovement();
-    if (HasAuthority() && bTriggerHeld && Spec().RepeatSeconds>0 && Ammo() && !bReloading
+    if (HasAuthority() && bTriggerHeld && Spec().bAutomatic && Ammo() && !bReloading
         && GetWorld()->GetTimeSeconds() > NextShot)
         Fire();
     UpdatePresentation(Dt);
@@ -804,7 +821,7 @@ void ACoopOperator::SetTrigger(bool Held)
         && (Spec().RepeatSeconds==0 || GetWorld()->GetTimeSeconds() >= NextShot))
     {
         PredictedShot = Shots + 1;
-        PlayShot(PredictedShot, WeaponSlot);
+        PlayShot(PredictedShot, WeaponSlot, WeaponSlot == 1 ? Spring.Spray.Next() : 0);
     }
     ServerTrigger(Held);
 }
@@ -817,14 +834,16 @@ void ACoopOperator::ServerTrigger_Implementation(bool Held)
     if (Held && (Spec().RepeatSeconds==0 || GetWorld()->GetTimeSeconds() >= NextShot)) Fire();
 }
 
-void ACoopOperator::PlayShot(int32 Number, uint8 Slot)
+void ACoopOperator::PlayShot(int32 Number, uint8 Slot, uint8 Step)
 {
-    // A common seed gives each peer the same random lateral kick.
+    // Carbine direction comes from the burst. Other weapons share a seeded kick.
     if (!HasAuthority()) NextShot = GetWorld()->GetTimeSeconds() + RangeWeapons::Slots[Slot].RepeatSeconds;
     if (FParse::Param(FCommandLine::Get(),TEXT("CoopWeaponCheck")))
         UE_LOG(LogTemp,Display,TEXT("PB07 kick number=%d slot=%d pitchBefore=%.4f"),Number,Slot,Spring.Camera().Pitch);
     FRandomStream Random(Number);
-    Spring.Kick(*UCombatCalibers::Resolve(nullptr, Slot), Random.FRandRange(-1.f,1.f));
+    const auto Profile=OperatorProfile(GetWorld(), Slot);
+    Spring.Spray.Begin(Step, Profile);
+    Spring.Kick(Profile, Slot == 1 ? 0.f : Random.FRandRange(-1.f,1.f));
     if (!Rig) return;
     Rig->SinceShot = 0;
     Rig->AddDischarge(Slot,Number);
@@ -852,7 +871,8 @@ void ACoopOperator::Fire()
     }
     --Magazines[WeaponSlot];
     LastShotSlot = WeaponSlot;
-    PlayShot(++Shots, WeaponSlot);
+    SprayStep = WeaponSlot == 1 ? Spring.Spray.Next() : 0;
+    PlayShot(++Shots, WeaponSlot, SprayStep);
     ForceNetUpdate();
     NextShot = Now + Spec().RepeatSeconds;
     const FVector Start = EyePosition();
@@ -860,7 +880,18 @@ void ACoopOperator::Fire()
     GetWorld()->LineTraceSingleByChannel(Hit, Start, Start + (GetControlRotation() + Spring.Camera()).Vector() * State->ShotDistance(),
         ECC_Visibility, FCollisionQueryParams(NAME_None, false, this));
     if (FParse::Param(FCommandLine::Get(),TEXT("CoopWeaponCheck")))
-        ensureAlways(FMath::Abs((Hit.TraceEnd-Hit.TraceStart).Rotation().Pitch - Spring.Camera().Pitch)<.1);
+    {
+        const auto Direction = (Hit.TraceEnd-Hit.TraceStart).Rotation();
+        ensureAlways(Direction.Equals(Spring.Camera(), .1));
+        if (WeaponSlot == 1)
+        {
+            ensureAlways(SprayStep == 30 - Ammo());
+            if (SprayStep == 1) ensureAlways(Direction.IsNearlyZero(.01));
+            if (SprayStep == 14) ensureAlways(Direction.Yaw > .4);
+            if (SprayStep == 24) ensureAlways(Direction.Yaw < -.4);
+            if (SprayStep == 30) ensureAlways(Direction.Yaw > .1);
+        }
+    }
     if (State->Strike(Hit, GetPlayerState() ? GetPlayerState()->GetPlayerId() : -1, WeaponSlot))
     {
         ++ConfirmedHits;

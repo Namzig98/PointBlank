@@ -104,12 +104,12 @@ void ADock04State::DevAction(ADock04Controller& PC,int32 Action)
         if (NextPost>=23) { Tell(TEXT("Extra guard limit / reset security")); return; }
 
         const FVector Origin=Op->GetActorLocation();
-        const FVector Eye=Op->GetPawnViewLocation();
+        const FVector Eye=Op->EyePosition();
         const FCollisionQueryParams Query(NAME_None,false,Op);
         // Restrict to a flat, visible landing in the player's part of the
         // warehouse. Never create a post inside cover or on moving shutters.
-        for (double Radius:{620.,410.,300.})
-            for (double Angle:{0.,-30.,30.,-60.,60.})
+        for (double Radius:{620.,410.,300.,230.,175.})
+            for (double Angle:{0.,-15.,15.,-30.,30.,-45.,45.,-60.,60.,-75.,75.,-85.,85.})
             {
                 const FVector At=Origin+FRotator(0,PC.GetControlRotation().Yaw+Angle,0).Vector()*Radius;
                 if (FMath::Abs(At.X)>2130 || FMath::Abs(At.Y)>1730 ||

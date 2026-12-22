@@ -1,4 +1,5 @@
 #include "PointBlankRange.h"
+#include "CombatLab.h"
 #include "Engine/World.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -146,7 +147,7 @@ FString ARangeDummy::Respond(const FHitResult& Hit,int32 Id,bool Armor,bool Forc
     const double Side=(Arm || Leg)?(Left?1.:-1.):(Local.X>=0?1.:-1.);
     if(Motion.Time<0) Motion.Sway=FImpactSway();
     if(bExternalOrders && SinceImpact>.34f && !Motion.Drop) Motion.Sway.CatchStep=FVector::ZeroVector;
-    Motion.Sway.Add(Incoming,Local,Velocity,Side,Damage*(Armor?.74:1.),
+    Motion.Sway.Add(Incoming,Local,Velocity,Side,Damage*(Armor?.74:1.)*CombatLab::Gain(GetWorld(),CombatLab::Flinch),
         Arm,Leg,Belly,Head,Stance.Knee || Stance.Grounded,bExternalOrders);
     // Score torso contacts independently of limb hits and missed rounds.
     // Keep the original animation clock so another round never delays a fall.

@@ -111,6 +111,15 @@ void ADock04HUD::DrawHUD()
         }
     }
     const float RightEdge=CombatRight/Scale,TopEdge=CombatTop/Scale;
+    auto Banner=[&](const FString& Message,FLinearColor Color,float Y)
+    {
+        const float Size=FMath::Clamp(20*Scale,14.f,24.f);
+        RWash(W*.5f,Y+Size*.55f,Size*FMath::Max(18,Message.Len()+8),Size*5,FLinearColor(0,0,0,.8f));
+        Redline->Label(Wide*.5f,Y/Scale,Message,Color,Size/Scale,false,false,true,true);
+    };
+    const bool LabMode=CombatLab::Active(GetWorld());
+    if (!LabMode)
+    {
     // A single clock for combat, open inventory and rummaging.
     const float ClockScale=CombatHudScale/LayoutScale;
     const float ClockX=CombatRight/LayoutScale,ClockY=CombatTop/LayoutScale;
@@ -149,12 +158,6 @@ void ADock04HUD::DrawHUD()
     }
     #include "DockPackHUD.inl"
 
-    auto Banner=[&](const FString& Message,FLinearColor Color,float Y)
-    {
-        const float Size=FMath::Clamp(20*Scale,14.f,24.f);
-        RWash(W*.5f,Y+Size*.55f,Size*FMath::Max(18,Message.Len()+8),Size*5,FLinearColor(0,0,0,.8f));
-        Redline->Label(Wide*.5f,Y/Scale,Message,Color,Size/Scale,false,false,true,true);
-    };
     const bool Aboard=State->AtVan(*Op) && !Op->Life;
     const bool Loaded=(State->Progress&Delivered)!=0;
     RText(CombatRight,CombatTop+66*CombatHudScale,FString(TEXT("VAN    "))+Money(State->CargoValue()),
@@ -322,14 +325,23 @@ void ADock04HUD::DrawHUD()
             }
         }
     }
-    const float Age=GetWorld()->GetTimeSeconds()-PC->LastDamage;
-    if (Age<.36f) ScreenRect(FLinearColor(1,0,0,.38f*(.36f-Age)),0,0,W,H);
+    }
+#if !UE_BUILD_SHIPPING
+    else
+    {
+#include "CombatLabPanel.inl"
+    }
+#endif
+#include "DockIncoming.inl"
     if (Op->Life==1)
     {
-        ScreenRect(FLinearColor(.16f,0,0,.32f),0,0,W,H);
         if (GetNetMode()!=NM_Standalone)
-            Banner(FString::Printf(TEXT("DOWN    %ds     Waiting for rescue"),
-                FMath::Clamp(FMath::CeilToInt32(Op->BleedEnd-Now),0,25)),Red,H*.63f);
+        {
+            const float Left=FMath::Clamp(float(Op->BleedEnd-Now),0.f,25.f);
+            Banner(FString::Printf(TEXT("DOWN    %ds     Waiting for rescue"),FMath::CeilToInt32(Left)),Red,H*.63f);
+            ScreenRect(Ink,W*.39f,H*.68f,W*.22f,4*Scale);
+            if (Left>0) ScreenRect(Red,W*.39f,H*.68f,W*.22f*(Left/25),4*Scale);
+        }
         return;
     }
     if (Op->Life==2)
@@ -350,8 +362,11 @@ void ADock04HUD::DrawHUD()
         Redline->Image(TickArt,X,Base+34,Step,12,FLinearColor(.08f,.085f,.09f,.82f));
         if (Fill>0) Redline->Image(TickArt,X,Base+34,Step*Fill,12,HealthColor);
     }
+    if (!LabMode)
+    {
     Redline->Label(HealthX,Base+55,FString::Printf(TEXT("[I]   STASH   %d / %d"),PackLoad(*State,*Op),PackCapacity(*Op)),CombatCream,16);
     Redline->Label(HealthX+FMath::Max(200.f,Step*10),Base+53,Money(StashValue(*State,*Op)),CombatAmber,18,false,true);
+    }
     const TCHAR* CombatWeaponName=View->bReloading?TEXT("RELOADING"):View->WeaponSlot==0?TEXT("PISTOL"):
         View->WeaponSlot==1?TEXT("5.56   /   CARBINE"):TEXT("7.62   /   RIFLE");
     Redline->Label(RightEdge,Base-7,CombatWeaponName,CombatAmber,18,false,true,false,false,55);
@@ -359,9 +374,15 @@ void ADock04HUD::DrawHUD()
     Redline->Label(RightEdge,Base+43,FString::Printf(TEXT("/  %d"),View->GearMask()?View->ReserveRounds():View->Spec().Capacity),CombatCream,23,false,true);
     // Aim feedback uses physical pixels, independent of the four scalable corner groups.
     if (View->HitTime>0)
+    {
+        const float Flash=FMath::Clamp(View->HitTime/.18f,0.f,1.f);
+        const float Gap=(7+4*Flash*Flash)*ViewScale;
+        const float Arm=(6+4*Flash)*ViewScale;
+        const FLinearColor Mark=FLinearColor::LerpUsingHSV(CombatAmber,White,Flash*Flash).CopyWithNewOpacity(FMath::Min(1.f,Flash*3));
         for (int X : {-1,1}) for (int Y : {-1,1})
-            Redline->Image(nullptr,(W*.5f+X*7.5f-3.5f)/Scale,(H*.5f+Y*7.5f-1)/Scale,
-                7/Scale,2/Scale,CombatAmber,X*Y*45.f);
+            Redline->Image(nullptr,(W*.5f+X*Gap-Arm*.5f)/Scale,(H*.5f+Y*Gap-ViewScale)/Scale,
+                Arm/Scale,2*ViewScale/Scale,Mark,X*Y*45.f);
+    }
     if (View->Sight()<.65f && !View->bReloading)
     {
         ScreenRect(FLinearColor(0,0,0,.5f),W*.5f-3,H*.5f-3,6,6);
@@ -369,6 +390,7 @@ void ADock04HUD::DrawHUD()
     }
     DrawTunePanel();
 #if !UE_BUILD_SHIPPING
+    if (!LabMode)
 #include "DockDevPanel.inl"
 #endif
 }

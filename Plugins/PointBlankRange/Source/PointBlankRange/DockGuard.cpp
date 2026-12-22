@@ -1,4 +1,6 @@
 #include "DockGuard.h"
+#include "CombatLab.h"
+#include "DockSound.h"
 #include "Dock04.h"
 #include "DockDevTuning.h"
 #include "Camera/CameraActor.h"
@@ -213,13 +215,21 @@ void ADockGuard::Hear(const FHitResult& Hit,uint8 Slot,bool Suppressed)
     if (bDown) return;
     const FVector Here=GetActorLocation()+Eyes;
     const FVector End=Hit.bBlockingHit?Hit.ImpactPoint:Hit.TraceEnd;
-    const bool Near=FMath::PointDistToSegment(Here,Hit.TraceStart,End)<155;
+    const FVector LocalPass=FMath::ClosestPointOnSegment(Here,Hit.TraceStart,End);
+    const double Miss=FVector::Distance(Here,LocalPass);
+    const bool Near=Miss<155 && Hit.GetActor()!=this;
     React(FDockStimulus::Shot(Hit.TraceStart,Slot,Suppressed));
     if (Hit.bBlockingHit && LastVisual>2 && Memory<=0)
         React({EDockCue::Impact,End,1150,520});
-    if (Near && Hit.GetActor()!=this && Hide<=0 && Cooldown<=0)
+    if (Near && bWarehouse && Alert==EDockAlert::Combat)
     {
-        const FVector LocalPass=FMath::ClosestPointOnSegment(Here,Hit.TraceStart,End);
+        // Test just short of the closest point, which can be the cover itself.
+        if (Clear(Here,LocalPass+(Here-LocalPass).GetSafeNormal()*2.))
+            UnderFire(float(.24+.46*(1.-Miss/155.)));
+        return;
+    }
+    if (Near && Hide<=0 && Cooldown<=0)
+    {
         if (Vigilance<=0 && !bSaw && LastVisual>2 && Deaf<=0 && ContactAge>1.1f && (!bWarehouse || Clear(Here,LocalPass)))
         {
             Focus=(bWarehouse || Suppressed)?LocalPass.GridSnap(150.):Hit.TraceStart.GridSnap(150.);
@@ -229,6 +239,22 @@ void ADockGuard::Hear(const FHitResult& Hit,uint8 Slot,bool Suppressed)
         Hide=1.65f;
         Decision=0;
     }
+}
+
+void ADockGuard::UnderFire(float Amount)
+{
+    ShotPressure=FMath::Min(1.f,ShotPressure+Amount*CombatLab::Gain(GetWorld(),CombatLab::Pressure));
+    // Only break for real shelter against a known threat. Leave stair links,
+    // paired manoeuvres and an ongoing retreat under their existing orders.
+    if (ShotPressure<.48f+.34f*Boldness || RetreatDelay>0 || Hide>0 || LastVisual>.8f ||
+        Duty!=EDockDuty::Defend || UsingGantry() || DrillOrderUntil>0 ||
+        (!Route.IsEmpty() && Travel!=EDockMove::Fire)) return;
+    RetreatDelay=Temper.FRandRange(2.8f,4.6f);
+    if (!Navigate(EDockMove::Shelter,Focus)) return;
+    ++CoverMoves;
+    Hide=Temper.FRandRange(1.f,1.65f);
+    Decision=Hide;
+    Salvo=0;
 }
 
 bool ADockGuard::ReceiveShot(const FHitResult& Hit,uint8 Slot)
@@ -247,9 +273,15 @@ bool ADockGuard::ReceiveShot(const FHitResult& Hit,uint8 Slot)
             const auto& Region=FRegionProfile::Get(Contact);
             const FVector Local=Mesh.InverseTransformPosition(Hit.ImpactPoint);
             const bool Left=(Region.Arm() || Region.Leg()) ? (int32(Contact)%2==0) : Local.X>=0;
-            const float Force=Slot==0?.68f:Slot==1?1.f:1.22f;
+            // Use the actual spring load, including grazing angle and limb leverage.
+            const float Force=float(Motion.Sway.ContactLoad);
             ShowImpact(Mesh.InverseTransformVectorNoScale((Hit.ImpactPoint-Hit.TraceStart).GetSafeNormal()),
-                Local,Hit.BoneName,uint8(Region.Zone),Left?1.f:-1.f,Force*Region.Kick);
+                Local,Hit.BoneName,uint8(Region.Zone),Left?1.f:-1.f,Force);
+            if (bWarehouse)
+            {
+                Windup=FMath::Max(Windup,.12f);
+                UnderFire(FMath::Clamp(.32f+.48f*Force,.5f,1.f));
+            }
         }
         ForceNetUpdate();
         UE_LOG(LogTemp,Display,TEXT("Dock guard %d hit %s down=%d"),Post,*Effect,bDown);
@@ -260,6 +292,12 @@ bool ADockGuard::ReceiveShot(const FHitResult& Hit,uint8 Slot)
 void ADockGuard::ShowImpact_Implementation(FVector_NetQuantizeNormal LocalRay,FVector_NetQuantize LocalPoint,
     FName Bone,uint8 Zone,float Side,float Strength)
 {
+    const double Now=GetWorld()->GetTimeSeconds();
+    if (Now>=NextGasp && Strength>.35f)
+    {
+        NextGasp=Now+1.35;
+        DockSound::Gasp(*GetWorld(),GetActorLocation()+Eyes);
+    }
     // Remote proxies already receive the physical impulse. Mirror just
     // the pose springs here, never apply damage or move their roots.
     if (HasAuthority() || bDown || Reaction->State==ECombatReaction::Collapsed) return;
@@ -268,16 +306,20 @@ void ADockGuard::ShowImpact_Implementation(FVector_NetQuantizeNormal LocalRay,FV
     {
         Motion.Time=0;
         Motion.Sway.CatchStep=FVector::ZeroVector;
+        // As on the server, keep the first contact's captured motion through
+        // a burst. New contacts still redirect the independent springs.
+        Motion.Zone=ERangeZone(Zone);
+        Motion.Side=Side;
+        Motion.Strength=Strength;
+        Motion.Bone=Bone;
+        Motion.LocalContact=Body->GetSocketTransform(Bone).InverseTransformPosition(
+            Body->GetComponentTransform().TransformPosition(LocalPoint));
     }
     SinceImpact=0;
-    Motion.Zone=ERangeZone(Zone);
-    Motion.Side=Side;
-    Motion.Strength=Strength;
-    Motion.Bone=Bone;
     const FTransform Mesh=Body->GetComponentTransform();
-    Motion.LocalContact=Body->GetSocketTransform(Bone).InverseTransformPosition(Mesh.TransformPosition(LocalPoint));
     Motion.Sway.Add(LocalRay,LocalPoint,Mesh.InverseTransformVectorNoScale(Pace),Side,Strength,
-        Motion.Zone==ERangeZone::Arm,Motion.Zone==ERangeZone::Leg,Motion.Zone==ERangeZone::Belly,false,false,true);
+        ERangeZone(Zone)==ERangeZone::Arm,ERangeZone(Zone)==ERangeZone::Leg,
+        ERangeZone(Zone)==ERangeZone::Belly,false,false,true);
     Motion.Sway.bAnchorFeet=UsingGantry();
 }
 
@@ -658,6 +700,10 @@ void ADockGuard::Advance(float Dt)
     if (bCoverExit && Step<.01 && FVector::Dist2D(Here,DrillGoal)<65) Look=FVector::ForwardVector;
     if (!PageGoal.IsZero() && Step<.01 && FVector::Dist2D(PageGoal,Here)<45)
         Look=Post<2?FVector(-1,0,0):FVector(0,1,0);
+    // Give the captured catch sole control of yaw on initial contact.
+    // Restore tracking as weight returns to the support leg.
+    if (Motion.Time>=0 && SinceImpact<.48f)
+        BearingSpeed*=FMath::SmoothStep(.14f,.48f,SinceImpact);
     if (!Look.IsNearlyZero())
     {
         const double Yaw=FMath::FixedTurn(GetActorRotation().Yaw,Look.Rotation().Yaw-180.,Dt*BearingSpeed);
@@ -672,11 +718,15 @@ void ADockGuard::Advance(float Dt)
         if (Urgent && Alerted() && Alert!=EDockAlert::Return)
         {
             const double Forward=(-GetActorForwardVector()).Dot(Dir);
-            const double Cruise=FMath::Lerp(170.,double(GuardTune(*this).Run),FMath::SmoothStep(.05,.72,Forward));
+            const double Backpedal=Travel==EDockMove::Shelter?185.+28.*ShotPressure:170.;
+            const double Cruise=FMath::Lerp(Backpedal,double(GuardTune(*this).Run),FMath::SmoothStep(.05,.72,Forward));
             const double Speed=FMath::FInterpConstantTo(Pace.Size2D(),Cruise,double(Dt),1850.);
             Step=FMath::Min(FVector::Dist2D(Here,Goal),Dt*Speed);
         }
     }
+    // Accelerate out of the collision-checked catch after root travel ends.
+    if (Motion.Time>=0 && SinceImpact<.73f)
+        Step=FMath::Min(Step,Dt*(75.+1150.*FMath::Max(0.f,SinceImpact-.48f)));
     if (Step<.01) Step=0;
     const FVector Delta=Stair ? (Goal-Here)*(Step/FMath::Max(.01,FVector::Dist2D(Here,Goal))) : Dir*Step;
     if (Step>0)
@@ -701,6 +751,8 @@ void ADockGuard::Engage(float Dt)
     Deaf=FMath::Max(0.f,Deaf-Dt);
     RadioDelay-=Dt;
     LastShot+=Dt;
+    ShotPressure=FMath::Max(0.f,ShotPressure-Dt*.46f);
+    RetreatDelay=FMath::Max(0.f,RetreatDelay-Dt);
     Scan-=Dt;
     Memory-=Dt;
     Hold-=Dt;
@@ -840,8 +892,8 @@ void ADockGuard::Engage(float Dt)
     }
     if (Route.IsEmpty()) Goal=GetActorLocation();
     Advance(Dt);
-    if (bWarehouse && bSaw) AimPoint=FMath::VInterpTo(AimPoint,Focus,Dt,6.5f);
-    const bool Pin=Duty==EDockDuty::Cover && !bSaw && LastVisual<1.f && Salvo>0;
+    if (bWarehouse && bSaw) AimPoint=FMath::VInterpTo(AimPoint,Focus,Dt,(6.5f-3.5f*ShotPressure)*CombatLab::Gain(GetWorld(),CombatLab::Tracking));
+    const bool Pin=ShotPressure<.6f && Duty==EDockDuty::Cover && !bSaw && LastVisual<1.f && Salvo>0;
     const float Shock=AimShock();
     // A direct hit can spoil an aimed burst without cancelling it. Blind
     // suppression still requires recovery.
@@ -852,7 +904,7 @@ void ADockGuard::Engage(float Dt)
     bAiming=Blind<=0 && (CanShoot || CoverAngle) &&
         !DroppedGun && Function.Hand && Function.Grip()>=Function.MinimumGrip && !Stance.Grounded &&
         !Dead && !Motion.Drop && !bDown && Reaction->State!=ECombatReaction::Collapsed;
-    if (!CanShoot || !bAiming || Windup>0 || Ready<.9f || Cooldown>0 || !Pace.IsNearlyZero()) return;
+    if (Transfer>=0 || !CanShoot || !bAiming || Windup>0 || Ready<.9f || Cooldown>0 || !Pace.IsNearlyZero()) return;
     auto* Victim=Threat.Get();
     const FVector Origin=Muzzle->GetComponentLocation();
     // When contact breaks, finish only the current burst at the last sighting.
@@ -870,7 +922,7 @@ void ADockGuard::Engage(float Dt)
         const float Unsettled=FMath::Clamp(1.f-SeenTime*.48f,0.f,1.f);
         NormalSpread=(Pin?5.3f:3.2f)+Unsettled*1.6f+.55f*Salvo;
     }
-    const float Spread=FMath::Lerp(NormalSpread,Motion.Zone==ERangeZone::Arm?25.f:19.f,Shock);
+    const float Spread=FMath::Lerp(NormalSpread*CombatLab::Gain(GetWorld(),CombatLab::Spread),Motion.Zone==ERangeZone::Arm?25.f:19.f,Shock);
     const FVector Axis=FMath::Lerp(Ray.GetSafeNormal(),PistolAim.Vector(),double(Shock)).GetSafeNormal();
     const FVector Direction=FMath::VRandCone(Axis,FMath::DegreesToRadians(Spread));
     GetWorld()->LineTraceSingleByChannel(H,Origin,Origin+Direction*4600,ECC_Visibility,FCollisionQueryParams(NAME_None,false,this));
@@ -887,8 +939,15 @@ void ADockGuard::Engage(float Dt)
         UE_LOG(LogTemp,Display,TEXT("Impact shot post=%d age=%.3f spread=%.2f deviation=%.2f hit=%d"),
             Post,SinceImpact,Spread,FMath::RadiansToDegrees(FMath::Acos(Direction.Dot(Ray.GetSafeNormal()))),H.GetActor()==Victim);
     Coordinate();
-    if (auto* HitPlayer=Cast<ACoopOperator>(H.GetActor()))
-        if (auto* PC=Cast<ADock04Controller>(HitPlayer->GetController())) PC->GuardHit();
+    // A guard's actual blocked trace owns the hit and nearby passes. Include
+    // bystanders even if the intended target ducked away during the burst.
+    const FVector End=H.bBlockingHit?H.ImpactPoint:Origin+Direction*4600;
+    for (auto Player=GetWorld()->GetPlayerControllerIterator();Player;++Player)
+        if (auto* PC=Cast<ADock04Controller>(Player->Get()))
+        {
+            if (PC->GetPawn() && H.GetActor()==PC->GetPawn()) PC->GuardHit(Origin);
+            else PC->CheckFlyby(Origin,End);
+        }
     if (++Salvo>=(Duty==EDockDuty::Cover?(bWarehouse?3:4):2+Post%2))
     {
         Salvo=0;
@@ -947,6 +1006,18 @@ void ADockGuard::Tick(float Dt)
     RunSpeed=FMath::Abs(Pace.Dot(GetActorForwardVector()));
     JogWeight=FMath::FInterpTo(JogWeight,FMath::Clamp(RunSpeed/125.f,0.f,1.f),Dt,9.f);
     Ready=FMath::FInterpConstantTo(Ready,bAiming?1.f:0.f,Dt,3.f);
+    if (bWarehouse && GetNetMode()!=NM_DedicatedServer)
+    {
+        const double LocalTime=GetWorld()->GetTimeSeconds();
+        if (Duty!=EDockDuty::Cover) SignalAt=-1;
+        else if (!bWasCover) SignalAt=LocalTime+.26;
+        else if (SignalAt>=0 && LocalTime>=SignalAt)
+        {
+            DockSound::Signal(*GetWorld(),GetActorLocation()+Eyes);
+            SignalAt=-1;
+        }
+        bWasCover=Duty==EDockDuty::Cover;
+    }
     ShotAge+=Dt;
     PistolAim=FRotator(0,GetActorRotation().Yaw+180,0);
     if (Alerted()) PistolAim.Pitch=FMath::Clamp((Focus-GetActorLocation()-Eyes).Rotation().Pitch,-40.,40.);
@@ -995,17 +1066,19 @@ void ADock04Controller::OnPossess(APawn* PawnToOwn)
         Op->GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
 }
 
-void ADock04Controller::HealthChanged()
+void ADock04Controller::HealthChanged(int32 Previous)
 {
-    LastDamage=GetWorld()->GetTimeSeconds();
+    if (Health<Previous) LastDamage=GetWorld()->GetTimeSeconds();
 }
 
-void ADock04Controller::GuardHit()
+void ADock04Controller::GuardHit(FVector Origin)
 {
     auto* Op=Cast<ACoopOperator>(GetPawn());
     auto* State=GetWorld()->GetGameState<ADock04State>();
     if (!HasAuthority() || !Op || Op->Life || !State || State->Outcome || Safe(Op->GetActorLocation(),State->IsNightShift())) return;
-    HealthChanged();
+    LastDamage=GetWorld()->GetTimeSeconds();
+    const bool bPlate=!State->IsTraining() && (Kit&16);
+    ClientIncoming(FRotator::CompressAxisToByte((Origin-Op->EyePosition()).Rotation().Yaw),bPlate,false,FVector::ZeroVector);
     Health=FMath::Max(0,Health-(State->IsTraining()?6:(Kit&16)?8:12));
     UE_LOG(LogTemp,Display,TEXT("Dock guard damage remaining=%d"),Health);
     if (Health<=0 && (Kit&64))

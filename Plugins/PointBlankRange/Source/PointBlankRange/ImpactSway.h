@@ -40,11 +40,13 @@ struct FImpactSway
     FVector Travel=FVector::ZeroVector;
     double GuardAfter=.34;
     double ReactionScale=1.;
+    double ContactLoad=1.; // Unclipped-by-travel spring input for remote pose playback.
 
     void Add(FVector Incoming,FVector Point,FVector TravelVelocity,double Side,
              double Strength,bool Arm,bool Leg,bool Belly,bool Head,bool Low,bool GuardResponse=false)
     {
         const double Scale=FMath::Clamp(Strength,.16,1.55)*(Low?.62:1.);
+        ContactLoad=Scale;
         const FVector Direction=Incoming.GetSafeNormal2D();
         const double Across=FMath::Clamp(Point.X/25.,-1.,1.);
         const double Lever=FMath::Clamp((Point.X*Direction.Y-Point.Y*Direction.X)/24.,-1.,1.);
@@ -60,10 +62,14 @@ struct FImpactSway
             // A short, local jolt precedes the broader swing. Carry remaining
             // velocity into another strike even during the reaction cooldown.
             const double Depth=FMath::Clamp((Point.Z-80.)/60.,.2,1.);
-            const double Load=Scale*(Leg?.60:Arm?.74:1.);
-            Flinch.Kick(FVector(Forward*(Belly?-185.:275.)*Depth,
-                Direction.X*248.+Across*62.,Lever*285.)*Load,460.);
-            Compression.Kick(FVector(0,0,-(Belly?134.:94.)*Load),185.);
+            // Off-centre rounds twist the shoulder before the pelvis turns.
+            // Hits below the belt take more support out of the leg instead.
+            const double Load=Scale*(Leg?.54:Arm?.94:1.);
+            Flinch.Kick(FVector(Forward*(Belly?-228.:322.)*Depth,
+                Direction.X*270.+Across*81.,Lever*(Arm?354.:305.))*Load,460.);
+            Compression.Kick(FVector(0,0,-(Leg?133.:Belly?142.:Arm?70.:102.)*Scale),185.);
+            if (Arm)
+                ArmLag.Kick(FVector(Forward*56.,Across*88.,-Lever*94.)*Scale,172.);
             // Commit to a foot until it lands. Redirect the upper body on
             // subsequent hits rather than switching the support leg midair.
             if(CatchStep.IsNearlyZero())
@@ -73,7 +79,7 @@ struct FImpactSway
                 if(FMath::Abs(CatchStep.X)<4.) CatchStep.X=Side*5.;
             }
         }
-        Trunk.Kick(Rotation*Scale,385.);
+        Trunk.Kick(Rotation*Scale*(GuardResponse && !Leg?1.14:1.),385.);
         // The slower correction starts as weight arrives on the catching
         // leg. A second hit redirects the remaining effort without resetting it.
         const double FootSide=FMath::Abs(Direction.X)>.56?FMath::Sign(Direction.X):Side;

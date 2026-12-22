@@ -242,11 +242,12 @@ namespace RangeWeapons
     {
         int32 Capacity;
         float ReloadSeconds, RepeatSeconds, SoundPitch;
+        bool bAutomatic;
     };
     inline constexpr FSpec Slots[] = {
-        {15, 1.56f, 0.f,   1.3f},
-        {30, 1.98f, .095f, 1.f},
-        {30, 1.86f, .14f,  .8f}
+        {15, 1.56f, 0.f,   1.3f, false},
+        {30, 1.98f, .095f, 1.f,  true},
+        {30, 1.86f, .14f,  .8f, false}
     };
     inline constexpr double TraceLength = 3000.;
 }
