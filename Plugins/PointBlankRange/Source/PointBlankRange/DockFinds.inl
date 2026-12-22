@@ -27,7 +27,8 @@ constexpr FFindSpec Catalog[]={
     {TEXT("Stolen jewels"),TEXT("Jewels"),3600,2,2},
     {TEXT("Sealed kilo"),TEXT("Kilo"),3600,2,2},
     {TEXT("Bearer bonds"),TEXT("Bonds"),3600,2,2},
-    {TEXT("Cipher kit"),TEXT("Kit"),3600,2,2}
+    {TEXT("Cipher kit"),TEXT("Kit"),3600,2,2},
+    {TEXT("Traced parcel"),TEXT("Traced"),3000,2,2}
 };
 // Random bins use 2x2 quadrants. Only safes have room for the two oversized finds.
 bool UsesSafeLayout(const ADock04State& State,int I)
@@ -69,7 +70,7 @@ constexpr FSource Sources[]={
     {TEXT("MANAGER"),    TEXT("OFFICE SAFE"),   {3,4,5,7,9},0},
     {TEXT("ROOF"),       TEXT("SERVICE CASE"),  {1,5,6,10,20},25}
 };
-static_assert(UE_ARRAY_COUNT(Sources)==NightShift::SafeBox && UE_ARRAY_COUNT(Catalog)==25);
+static_assert(UE_ARRAY_COUNT(Sources)==NightShift::SafeBox && UE_ARRAY_COUNT(Catalog)==26);
 static_assert(UE_ARRAY_COUNT(Trim)==NightShift::SafeBox);
 constexpr bool IsSpecial(uint8 Type) { return Type>=21 && Type<=25; }
 const TCHAR* Room(int Box)
@@ -157,6 +158,7 @@ TArray<EJob,TInlineAllocator<4>> NearbyFinds(const ADock04State& State,const ACo
     }
     return Result;
 }
+#include "DockRisk.inl"
 void BuildLockboxes(FDockBuilder& Map,ADock04State& State)
 {
     using namespace Dock04;
@@ -254,6 +256,7 @@ void BuildLockboxes(FDockBuilder& Map,ADock04State& State)
     }
     if (PremiumBox!=INDEX_NONE)
     {
+        TraceParcel::Assign(State,PremiumBox);
         ensureAlways(Freight::SpecialBox(State)==PremiumBox && State.Finds[OffBooks::Index].Type==OffBooks::Live);
         UE_LOG(LogTemp,Display,TEXT("NS05 consignment assigned to %s"),Freight::Room(PremiumBox));
     }

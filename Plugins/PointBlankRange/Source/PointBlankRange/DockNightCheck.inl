@@ -99,6 +99,25 @@ void ADock04State::CheckNightShift()
                 Observed|=Bit;
             }
         }
+        if (IsNightShift() && FParse::Param(FCommandLine::Get(),TEXT("NightYard")))
+        {
+            if (ReviewIndex!=74)
+            {
+                int Arrivals=0,Shots=0;
+                for (TActorIterator<ADockGuard> G(GetWorld());G;++G)
+                    if (G->YardPost() && FDockNavigation::InCourt(G->GetActorLocation()))
+                    {
+                        ++Arrivals;
+                        Shots+=G->Reports;
+                    }
+                if (Arrivals==2 && Shots>0)
+                {
+                    UE_LOG(LogTemp,Display,TEXT("NS12 guest yard verified"));
+                    ReviewIndex=74;
+                }
+            }
+            return;
+        }
         if (IsNightShift() && Stairs && ReviewIndex!=72)
         {
             int Seen=0;
@@ -114,6 +133,12 @@ void ADock04State::CheckNightShift()
             ensureAlways(DeliveryUntil>0 && !LoadingBeams.IsEmpty() && !LoadingBeams[0]->IsVisible());
             UE_LOG(LogTemp,Display,TEXT("NS02 guest quiet verified"));
             ReviewIndex=73;
+        }
+        if (IsNightShift() && SecurityLevel==2 && bSecurityOff && OpenSafes && !ClosedRoutes && ReviewIndex!=72)
+        {
+            ensureAlways(!EscalateAt && !RouteShutters[0]->IsCollisionEnabled() && !RouteShutters[1]->IsCollisionEnabled());
+            UE_LOG(LogTemp,Display,TEXT("NS12 guest alert without lockdown verified"));
+            ReviewIndex=72;
         }
         if (IsNightShift() && ClosedRoutes==3 && ReviewIndex!=71)
         {
@@ -287,11 +312,180 @@ void ADock04State::CheckNightShift()
         // Isolate one defender. The operator stays in the alley until the
         // defender reaches a window, then exposes a real firing target.
         if (Now<1.3) return;
+        if (FParse::Param(FCommandLine::Get(),TEXT("NightYard")))
+        {
+            int Outside=0,ReadyPosts=0,Shots=0;
+            for (TActorIterator<ADockGuard> G(GetWorld());G;++G)
+            {
+                if (!G->YardPost())
+                {
+                    if (ReviewIndex<0) G->SetActorTickEnabled(false);
+                    continue;
+                }
+                ++Outside;
+                Shots+=G->Reports;
+                const FVector Position=G->GetActorLocation();
+                ensureAlways(FDockNavigation::InCourt(Position) && FVector::Dist2D(Position,FruitCo::VanLoading)>=1745);
+                if (G->bAiming && FVector::Dist(Position,G->DrillGoal)<65) ++ReadyPosts;
+            }
+            if (ReviewIndex<0)
+            {
+                ensureAlways(!Outside && !bYardCalled);
+                // A crew at the stack vetoes the whole call, including retries.
+                const FVector Home=Op->GetActorLocation();
+                ensureAlways(Op->TeleportTo({-4860,-650,-28},FRotator::ZeroRotator));
+                SecurityLevel=2;
+                CallYardGuards();
+                ensureAlways(bYardCalled);
+                ensureAlways(Op->TeleportTo(Home,FRotator::ZeroRotator));
+                CallYardGuards();
+                for (TActorIterator<ADockGuard> G(GetWorld());G;++G) ensureAlways(!G->YardPost());
+                // Independent loud run with the panel already cut.
+                bYardCalled=false;
+                SecurityLevel=0;
+                bSecurityOff=true;
+                RaiseSecurity(NightShift::Payroll,true);
+                TickSecurity(.25f);
+                ReviewIndex=0;
+                Until=Now+22;
+            }
+            else if (!ReviewIndex)
+            {
+                if (!ensureAlways(Outside==2 && Now<Until && Shots==0)) return;
+                if (ReadyPosts<2) return;
+                ensureAlways(Op->TeleportTo({-3330,800,-28},FRotator(0,180,0)));
+                Host->SetControlRotation(FRotator(0,195,0));
+                ReviewIndex=1;
+                Until=Now+6;
+            }
+            else if (ReviewIndex==1)
+            {
+                if (!ensureAlways(Now<Until && Outside==2)) return;
+                if (!Shots) return;
+                if (Count==1) FScreenshotRequest::RequestScreenshot(TEXT("NS12_Court.png"),true,false);
+                ReviewIndex=2;
+                Until=Now+.3;
+            }
+            else if (ReviewIndex==2 && Now>Until)
+            {
+                ensureAlways(Op->TeleportTo(FruitCo::VanLoading+FVector(-122,0,96),FRotator::ZeroRotator));
+                ReviewTime=Shots;
+                ReviewIndex=3;
+                Until=Now+4;
+            }
+            else if (ReviewIndex==3 && Now>Until)
+            {
+                ensureAlways(Outside==2 && Shots==ReviewTime && !ClosedRoutes);
+                UE_LOG(LogTemp,Display,TEXT("NS12 yard verified guards=%d shots=%d van clear"),Outside,Shots);
+                ReviewIndex=4;
+            }
+            return;
+        }
+        if (FParse::Param(FCommandLine::Get(),TEXT("NightRisk")))
+        {
+            if (ReviewIndex<0)
+            {
+                ensureAlways(FMath::IsNearlyEqual(Deadline-RaidStartedAt,600.f,.01f));
+                const int Index=Finds.IndexOfByPredicate([](const FDockFind& F){return F.Type==TraceParcel::Type;});
+                if (!ensureAlways(Index>=0 && TraceParcel::Source(*this)!=Freight::SpecialBox(*this))) return;
+                // Exercise transfer validation in the safe alley using the real rolled parcel.
+                const uint8 Item=FirstFind+Index;
+                auto& Package=Finds[Index];
+                Package.Drop=Op->GetActorLocation();
+                Host->ServerPack(Item,false);
+                ensureAlways(!Package.Holder && !SecurityLevel);
+                Host->ServerRummage(Item);
+                Until=Now+1.7;
+                ReviewIndex=0;
+            }
+            else if (!ReviewIndex && Now>Until)
+            {
+                const int Index=Finds.IndexOfByPredicate([](const FDockFind& F){return F.Type==TraceParcel::Type;});
+                if (!ensureAlways(Index>=0)) return;
+                ensureAlways(!SecurityLevel);
+                Host->ServerPack(FirstFind+Index,false,3); // A 2x2 cannot start in column four.
+                ensureAlways(!Finds[Index].Holder && !SecurityLevel);
+                Host->ServerPack(FirstFind+Index,false);
+                ensureAlways(Finds[Index].Holder==Op && SecurityLevel==2 && PackLoad(*this,*Op)==4);
+                // Check the rotated 2x3 payroll fit beside a 2x2 parcel.
+                ensureAlways(PlaceCargo(*this,*Op,EJob::Cash,AutoCell) && (CashCell&Rotated));
+                // Exercise a banked extra and a separate payroll pickup.
+                ensureAlways(Op->TeleportTo(FruitCo::VanLoading+FVector(-145,0,96),FRotator::ZeroRotator));
+                Host->SetControlRotation(FRotator(-8,0,0));
+                Host->ServerUse();
+                ensureAlways(CargoValue()==3000 && !LoadedCount());
+                OpenSafes|=NightShift::Unlocked;
+                DropPoint=Op->GetActorLocation();
+                Host->ServerPack(uint8(EJob::Cash),false);
+                ensureAlways(Carrier==Op);
+                // Simulate a cleared lower floor. The two loft guards must
+                // use stairs, never warp to the exit or replace the fallen.
+                for (TActorIterator<ADockGuard> G(GetWorld());G;++G)
+                    if (G->GetActorLocation().Z<400)
+                    {
+                        G->bDown=true;
+                        G->SetActorTickEnabled(false);
+                        G->SetActorEnableCollision(false);
+                    }
+                TickSecurity(.25f);
+                ensureAlways(bWestOrdered);
+                Until=Now+48;
+                ReviewIndex=1;
+            }
+            else if (ReviewIndex==1)
+            {
+                if (!ensureAlways(Now<Until)) return;
+                for (TActorIterator<ADockGuard> G(GetWorld());G;++G)
+                    if (G->bCoverExit && G->bAiming && G->DrillGoal.X< -2000 &&
+                        FVector::Dist(G->GetActorLocation(),G->DrillGoal)<65)
+                    {
+                        UE_LOG(LogTemp,Display,TEXT("NS12 west arrival post=%d"),G->Post);
+                        Deadline=Now+59;
+                        Until=Now+.6;
+                        ReviewIndex=2;
+                        break;
+                    }
+            }
+            else if (ReviewIndex==2 && Now>Until)
+            {
+                ensureAlways(DriverEvents&128);
+                Host->ServerUse();
+                ensureAlways(CargoValue()==7500 && LoadedCount());
+                ensureAlways(Op->TeleportTo(FruitCo::VanLoading+FVector(-385,0,96),FRotator::ZeroRotator));
+                Until=Now+.6;
+                ReviewIndex=3;
+            }
+            else if (ReviewIndex==3 && Now>Until)
+            {
+                FScreenshotRequest::RequestScreenshot(TEXT("NS12_Load.png"),true,false);
+                Until=Now+.4;
+                ReviewIndex=4;
+            }
+            else if (ReviewIndex==4 && Now>Until)
+            {
+                Deadline=Now+9;
+                Host->ServerDepart();
+                ensureAlways(bLeaving && Deadline<=Now+9.01);
+                Until=Now+.55;
+                ReviewIndex=5;
+            }
+            else if (ReviewIndex==5 && Now>Until)
+            {
+                FScreenshotRequest::RequestScreenshot(TEXT("NS12_Depart.png"),true,false);
+                ReviewIndex=6;
+            }
+            else if (ReviewIndex==6 && Outcome)
+            {
+                ensureAlways(Outcome==1 && Host->Payout==8100 && Host->StyleBonus==600);
+                UE_LOG(LogTemp,Display,TEXT("NS12 risk verified 600s parcel alarm west arrival payout=%d"),Host->Payout);
+                ReviewIndex=7;
+            }
+            return;
+        }
         if (FParse::Param(FCommandLine::Get(),TEXT("NightPressure")))
         {
             if (ReviewIndex<0)
             {
-                const FVector Home=Op->GetActorLocation();
                 ensureAlways(Op->TeleportTo({-1870,950,96},FRotator::ZeroRotator));
                 Host->ServerUse();
                 ensureAlways(bSecurityOff && !SecurityLevel && Finds[OffBooks::Index].Type==OffBooks::Clean);
@@ -299,26 +493,41 @@ void ADock04State::CheckNightShift()
                 Host->ServerDrill();
                 ensureAlways(SecurityLevel==2 && DrillEnds[0]>Now+21);
                 Until=DrillEnds[0]+29;
-                ensureAlways(Op->TeleportTo(Home,FRotator::ZeroRotator));
                 ReviewIndex=0;
             }
-            else if (!ReviewIndex && OpenSafes)
+            else if (!ReviewIndex && !OpenSafes)
             {
-                ensureAlways(SecurityLevel==3 && ClosedRoutes==3 && bBackupSent && bServiceOpen && DrillPushes[0]==2);
+                // Remain at payroll until a redirected guard actually fires.
+                for (TActorIterator<ADockGuard> G(GetWorld());G;++G)
+                    if (G->bAnsweredDrill && G->Reports>0)
+                    {
+                        UE_LOG(LogTemp,Display,TEXT("NS12 drill fire post=%d remaining=%.2f"),G->Post,DrillEnds[0]-Now);
+                        ensureAlways(Op->TeleportTo(Dock04::NightSpawn(0),FRotator::ZeroRotator));
+                        ReviewIndex=1;
+                        break;
+                    }
+            }
+            else if (ReviewIndex<2 && OpenSafes)
+            {
+                ensureAlways(ReviewIndex==1 && SecurityLevel==2 && !ClosedRoutes && !EscalateAt &&
+                    bBackupSent && bServiceOpen && DrillPushes[0]==3);
                 ensureAlways(!DyeAt && Finds[OffBooks::Index].Type==OffBooks::Clean);
                 ensureAlways(bExitOrdered);
-                bool Posted=false;
+                if (!Carrier) Carrier=Op;
+                TickSecurity(.25f);
+                int Posted=0;
                 for (TActorIterator<ADockGuard> G(GetWorld());G;++G)
-                    if (G->bCoverExit && G->bAiming && FVector::Dist(G->GetActorLocation(),G->DrillGoal)<65 &&
+                    if (!G->YardPost() && G->bCoverExit && G->bAiming && FVector::Dist(G->GetActorLocation(),G->DrillGoal)<65 &&
                         -G->GetActorForwardVector().X>.90)
                     {
-                        Posted=true;
-                        UE_LOG(LogTemp,Display,TEXT("NS04 exit covered post=%d at %s"),G->Post,*G->GetActorLocation().ToString());
+                        ++Posted;
                     }
-                if (!Posted && Now<Until) return;
-                if (!ensureAlways(Posted)) return;
-                UE_LOG(LogTemp,Display,TEXT("NS02 pressure verified cameras cut, drill, lockdown, two responders and dispatch"));
-                ReviewIndex=1;
+                if (Posted<2 && Now<Until) return;
+                ensureAlways(Posted>=2);
+                UE_LOG(LogTemp,Display,TEXT("NS12 exit guards in position=%d"),Posted);
+                ensureAlways(bWestChecked && bWestOrdered && !TraceParcel::Armed(*this));
+                UE_LOG(LogTemp,Display,TEXT("NS02 pressure verified alert without lockdown, three responders and exit cover"));
+                ReviewIndex=2;
             }
             return;
         }
@@ -558,6 +767,9 @@ void ADock04State::CheckNightShift()
                         for (int Sample=0;Sample<12;++Sample) Upper.Sense();
                     }
                     ensureAlways(Upper.bSaw && Upper.Threat.Get()==Op);
+                    SecurityLevel=0;
+                    TickSecurity(.25f);
+                    ensureAlways(bSecurityOff && SecurityLevel==2 && !EscalateAt && !ClosedRoutes);
                     UE_LOG(LogTemp,Display,TEXT("NS11 clear rail contact side=%d sight=%d"),Side,Upper.bSaw);
                 }
                 // Replay the lane from the Loading fight. Losing and regaining
@@ -866,8 +1078,16 @@ void ADock04State::CheckNightShift()
         }
         else
         {
-            ensureAlways(bSecurityOff && SecurityLevel==3 && ClosedRoutes==3 && !LoadingBeams[0]->IsVisible());
-            UE_LOG(LogTemp,Display,TEXT("NS04 panel verified alarm, lockdown, sensor cut, dye and repeat use"));
+            ensureAlways(bSecurityOff && SecurityLevel==2 && !EscalateAt && !ClosedRoutes && !LoadingBeams[0]->IsVisible());
+            // Simulate another run starting with the panel already cut.
+            SecurityLevel=0;
+            AlarmSeconds=-1;
+            FHitResult Round;
+            Round.TraceStart=Op->EyePosition();
+            Round.TraceEnd=Round.TraceStart+FVector(250,0,0);
+            ResolveShot(Round,1,false);
+            ensureAlways(SecurityLevel==2 && !EscalateAt && !ClosedRoutes && AlarmSeconds>=0);
+            UE_LOG(LogTemp,Display,TEXT("NS04 panel verified active lockdown released and loud shot alerted without shutters"));
             Step=90;
         }
         return;
@@ -1052,7 +1272,7 @@ void ADock04State::CheckNightShift()
                 ensureAlways(Guards==7+2*(PatrolScale-1) && !SecurityLevel && !ClosedRoutes);
                 UE_LOG(LogTemp,Display,TEXT("NS02 quiet verified patrols=%d shots=0"),Guards);
             }
-            else UE_LOG(LogTemp,Display,TEXT("NS02 loud verified lockdown drill"));
+            else UE_LOG(LogTemp,Display,TEXT("NS02 loud verified drill"));
             Host->ServerUse();
             const auto& Cut=Finds[OffBooks::Index];
             ensureAlways(Cut.Type==((Trip || CheckCut)?OffBooks::Clean:OffBooks::Stained));
@@ -1098,12 +1318,12 @@ void ADock04State::CheckNightShift()
             if (ClosedRoutes==3 && ReviewIndex!=88) { Shot(TEXT("After"),-74,-28); ReviewIndex=88; }
             return;
         }
-        ensureAlways(Shipment->IsVisible() && ClosedRoutes==(Trip?0:3));
-        ensureAlways(Trip?(!SecurityLevel && bSecurityOff && !(Host->Kit&HQ::PickKit)):SecurityLevel==3);
+        ensureAlways(Shipment->IsVisible() && ClosedRoutes==(Trip || bSecurityOff?0:3));
+        ensureAlways(Trip?(!SecurityLevel && bSecurityOff && !(Host->Kit&HQ::PickKit)):SecurityLevel==(bSecurityOff?2:3));
         for (const FVector& Door : {NightShift::Loading,NightShift::Counting,FVector(-2700,850,160)})
         {
             const FVector Span=Door==NightShift::Counting?FVector(0,85,0):FVector(85,0,0);
-            ensureAlways(GetWorld()->LineTraceTestByChannel(Door-Span,Door+Span,ECC_Visibility)==(!Trip && Door.Y<0));
+            ensureAlways(GetWorld()->LineTraceTestByChannel(Door-Span,Door+Span,ECC_Visibility)==(!Trip && !bSecurityOff && Door.Y<0));
         }
         if (!Trip) Host->ServerUse();
         ensureAlways(Host->bPacking && FPackView(*this,*Op).Nearby.Contains(EJob::Cash));

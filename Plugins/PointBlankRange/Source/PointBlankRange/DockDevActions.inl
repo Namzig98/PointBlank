@@ -61,7 +61,7 @@ void ADock04State::DevAction(ADock04Controller& PC,int32 Action)
             AlarmSeconds=-1;
             DyeAt=DeliveryUntil=EscalateAt=SecurityPoll=CameraPoll=0;
             SecurityPoint=FVector::ZeroVector;
-            bExitOrdered=bSecurityOff=bBackupSent=bServiceOpen=false;
+            bYardCalled=bWestChecked=bWestOrdered=bExitOrdered=bSecurityOff=bBackupSent=bServiceOpen=false;
             Smoke.Reset();
             ApplyProgress();
             NightShift::Deploy(*GetWorld(),1);
@@ -98,7 +98,7 @@ void ADock04State::DevAction(ADock04Controller& PC,int32 Action)
     }
     if (Action==9)
     {
-        int NextPost=15;
+        int NextPost=17;
         for (TActorIterator<ADockGuard> It(GetWorld());It;++It)
             NextPost=FMath::Max(NextPost,int(It->Post)+1);
         if (NextPost>=23) { Tell(TEXT("Extra guard limit / reset security")); return; }

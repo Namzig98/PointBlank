@@ -7,7 +7,6 @@
 namespace
 {
 constexpr uint8 ShipmentLoaded=8;
-constexpr float JobSeconds=20.f*60.f;
 constexpr float DepartureSeconds=15.f;
 
 // A single premium per passenger. Cargo and the death share stay independent.
@@ -77,7 +76,8 @@ void ADock04State::TickEscape()
     {
         RaidId=FGuid::NewGuid();
         RaidStartedAt=Now;
-        Deadline=Now+(IsTraining()?300.f:JobSeconds);
+        Deadline=Now+(IsTraining()?300.f:NightSeconds);
+        UE_LOG(LogTemp,Display,TEXT("NS12 raid clock seconds=%.0f training=%d"),Deadline-Now,IsTraining());
         ForceNetUpdate();
     }
     if (Passengers!=Aboard)

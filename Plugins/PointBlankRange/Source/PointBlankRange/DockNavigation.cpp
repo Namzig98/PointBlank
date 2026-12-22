@@ -7,6 +7,7 @@
 void FDockNavigation::AddBox(FVector Center,FVector Size)
 {
     if (Upper) Upper->AddBox(Center,Size);
+    if (Yard) Yard->AddBox(Center,Size);
     const FVector Low=Center-Size*.5, High=Center+Size*.5;
     if (Walls.IsEmpty())
     {
@@ -36,6 +37,13 @@ bool FDockNavigation::Find(const AActor& Guard,EDockMove Move,FVector Target,FVe
 {
     Out.Reset();
     const FVector Start=Guard.GetActorLocation();
+    if (Yard && A.Z< -100 && InCourt(A))
+    {
+        if (Move==EDockMove::Overwatch) return false;
+        if ((Move==EDockMove::Return || Move==EDockMove::Patrol) &&
+            (!InCourt(Target) || FMath::Abs(Target.Z-Yard->Origin.Z)>1)) return false;
+        return Yard->FloorPath(Guard,Start,Move,Target,Anchor,A,B,Avoid,Out,Preference);
+    }
     if (Upper) return WarehousePath(Guard,Move,Target,Anchor,A,B,Avoid,Out,Preference);
     return FloorPath(Guard,Start,Move,Target,Anchor,A,B,Avoid,Out,Preference);
 }

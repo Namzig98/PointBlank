@@ -72,7 +72,7 @@ if (PC->bPacking && !Op->Life)
             EArt::Ingot,EArt::Cash,EArt::Cigars,EArt::Sapphire,EArt::Chip,EArt::GoldBars,EArt::LongCase,
             EArt::Manager,EArt::OffBooksCash,EArt::Stained,
             EArt::CustomsSeal,EArt::CashTips,EArt::ColdShipment,EArt::Manifest,EArt::Relay,
-            EArt::SilverBars,EArt::StolenJewels,EArt::SealedKilo,EArt::Bonds,EArt::CipherKit};
+            EArt::SilverBars,EArt::StolenJewels,EArt::SealedKilo,EArt::Bonds,EArt::CipherKit,EArt::Freight};
         static_assert(UE_ARRAY_COUNT(FindArt)==UE_ARRAY_COUNT(Catalog));
         EArt Icon=EArt::Cash;
         if (IsFind(K))
@@ -132,6 +132,12 @@ if (PC->bPacking && !Op->Life)
         }
         LootArt(K,X,Y,DX,DY);
         Print(X+6,Y+3,LabelFor(K,DX),Required?Mint:White,DX<100?14:16);
+        if (IsFind(K) && State->Finds[uint8(K)-FirstFind].Type==TraceParcel::Type)
+        {
+            const bool Armed=TraceParcel::Armed(*State);
+            Frame(X,Y,DX,DY,Armed?Gold:Mint);
+            Print(X+6,Y+DY-19,Armed?TEXT("ALARM"):TEXT("CLEAR"),Armed?Gold:Mint,13,true);
+        }
         if (IsFind(K) && State->Finds[uint8(K)-FirstFind].Type==OffBooks::Live)
         {
             const int LeftSeconds=FMath::Max(0,FMath::CeilToInt(State->DyeAt-State->GetServerWorldTimeSeconds()));
@@ -247,7 +253,9 @@ if (PC->bPacking && !Op->Life)
         const auto D=ShapeOf(*State,Focus,Dragging?PC->bRotateItem:
             (Pack.Contents.Contains(Focus)?(PositionOf(*State,Focus)&Rotated)!=0:
             InBox && IsFind(Focus) && (State->Finds[uint8(Focus)-FirstFind].BoxCell&Rotated)));
-        Print(VX,InfoY+65,FString::Printf(TEXT("%s    %d x %d    %s"),*ItemName(Focus),D.X,D.Y,*Money(ValueOf(Focus))),Gold,17);
+        if (IsFind(Focus) && State->Finds[uint8(Focus)-FirstFind].Type==TraceParcel::Type && TraceParcel::Armed(*State))
+            Print(VX,InfoY+65,TEXT("Pickup trips alarm. Cut sensors first."),Gold,16);
+        else Print(VX,InfoY+65,FString::Printf(TEXT("%s    %d x %d    %s"),*ItemName(Focus),D.X,D.Y,*Money(ValueOf(Focus))),Gold,17);
     }
     else if (PC->Searching && Known<Total)
     {

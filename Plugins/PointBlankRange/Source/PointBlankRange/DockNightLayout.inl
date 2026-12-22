@@ -98,6 +98,14 @@ void Build(FDockBuilder& Map)
     using namespace Dock04;
     if (auto Nav=Map.Owner->Navigation)
     {
+        // Yard slab is 120 cm below the sill. Rasterize the same solid
+        // partitions as the warehouse, without connecting through its wall.
+        Nav->Yard=MakeShared<FDockNavigation>();
+        auto& Court=*Nav->Yard;
+        Court.Origin=FVector(-5125,-2125,-118);
+        Court.Width=48;
+        Court.Height=56;
+        Court.Walls.Init(0,Court.Width*Court.Height);
         Nav->Upper=MakeShared<FDockNavigation>();
         Nav->Upper->AddBox({0,0,387.5},{5400,4000,25});
         // Mask atriums, stair cutouts and the open hatch from the actual slab pieces.

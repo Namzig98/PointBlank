@@ -171,7 +171,7 @@
             else
             {
             Redline->Label(InfoX,GM-108,Job==6?TEXT("NIGHT SHIFT"):Job==5?TEXT("TUTORIAL"):TEXT("DISPATCH"),Paper,32,false,false,false,true);
-            Redline->Label(InfoX,GM-56,Job==6?TEXT("NIGHT CREW   /   PAYROLL"):Job==5?TEXT("BASIC TRAINING"):Brief?Brief->Name:Mission,Gold,21);
+            Redline->Label(InfoX,GM-56,Job==6?TEXT("PAYROLL   /   10 MIN"):Job==5?TEXT("BASIC TRAINING"):Brief?Brief->Name:Mission,Gold,21);
             Redline->Label(InfoX,GM+5,Brief?Brief->Brief:TEXT("Choose a job at the planning table."),Paper,19);
             Redline->Label(InfoX,GM+44,Brief?Brief->Access:TEXT("No active job"),Paper,19);
             if (Job==6 && !Planning)

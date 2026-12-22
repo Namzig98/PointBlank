@@ -91,7 +91,7 @@ void ADock04HUD::DrawHUD()
     // Under the interface, including when looting. Keep the reticle readable.
     if (View==Op && !Op->Life)
         Redline->Suppression(W/LayoutScale,H/LayoutScale,PC->NearMissBlink(GetWorld()->GetTimeSeconds()));
-    const int Seconds=FMath::Clamp(FMath::CeilToInt32(State->Deadline-Now),0,State->bLeaving?15:1200);
+    const int Seconds=FMath::Clamp(FMath::CeilToInt32(State->Deadline-Now),0,State->bLeaving?15:ADock04State::NightSeconds);
     const float Edge=Tune[FDockUI::Inset];
     const float CombatBase=H-(80+42*Edge)*CombatHudScale;
     const float CombatMargin=48*CombatHudScale*Edge,CombatRight=W-CombatMargin,CombatTop=42*CombatHudScale*Edge;
@@ -136,6 +136,7 @@ void ADock04HUD::DrawHUD()
         const float CX=W/(2*LayoutScale);
         const auto Status=
             State->SecurityLevel==3?FString((State->IsNightShift()?TEXT("LOCKDOWN   /   STAFF EXIT"):State->IsTraining()?TEXT("LOCKDOWN   /   SIDE EXIT"):TEXT("LOCKDOWN   /   CHECK SIDE EXITS"))):
+            State->SecurityLevel==2 && State->bSecurityOff?FString(TEXT("ALERT   /   LOCKDOWN DISABLED")):
             State->SecurityLevel==2?FString::Printf(TEXT("ALARM   /   LOCKDOWN %ds"),FMath::Max(0,FMath::CeilToInt32(State->EscalateAt-Now))):
             State->SecurityLevel==1?FString(TEXT("SUSPICIOUS   /   GO QUIET")):
             State->bSecurityOff?FString(State->IsNightShift()?TEXT("SENSORS OFFLINE"):TEXT("SECURITY OFFLINE")):FString();
@@ -159,6 +160,14 @@ void ADock04HUD::DrawHUD()
             Redline->Label(CX,99,FString::Printf(TEXT("CAMERA   /   MOVE OUT   %.1fs"),FMath::Max(0.,DockDev::For(*State).Camera+PC->WatchedSince-Now)),Gold,17,false,false,true,true);
         }
     }
+    if (State->IsNightShift() && State->DriverUntil>Now && !State->Outcome && !Packing)
+    {
+        const float Alpha=FMath::Clamp(float(State->DriverUntil-Now)*3.f,0.f,1.f);
+        const float Y=High*.87f;
+        Redline->Image(nullptr,Wide*.5f-258,Y,516,34,FLinearColor(.008f,.011f,.014f,.8f*Alpha));
+        Redline->Label(Wide*.5f-244,Y+6,TEXT("DRIVER"),CombatAmber.CopyWithNewOpacity(Alpha),16,true);
+        Redline->Label(Wide*.5f-160,Y+5,State->DriverLine,CombatCream.CopyWithNewOpacity(Alpha),17);
+    }
     #include "DockPackHUD.inl"
 
     const bool Aboard=State->AtVan(*Op) && !Op->Life;
@@ -173,7 +182,7 @@ void ADock04HUD::DrawHUD()
     };
     if (Loaded || State->bLeaving)
     {
-        CombatDetail(Aboard?(State->bLeaving?TEXT("ON BOARD   /   Stay here"):State->IsTraining()?TEXT("[V]   Depart in 5s"):TEXT("[V]   Depart in 15s")):
+        CombatDetail(Aboard?(State->bLeaving?TEXT("ON BOARD   /   Stay here"):State->IsTraining()?TEXT("[V]   Depart in 5s"):FString::Printf(TEXT("[V]   Depart in %ds"),FMath::Min(15,Seconds))):
             TEXT("Return to the van"),Aboard?Mint:Gold);
         if (State->PlayerArray.Num()>1)
             CombatDetail(FString::Printf(TEXT("ABOARD    %d / %d"),State->Passengers,State->PlayerArray.Num()),White);
@@ -250,16 +259,16 @@ void ADock04HUD::DrawHUD()
         else if (Safes::AtPanel(*State,*Op))
         {
             const TCHAR* PanelText=!State->IsNightShift()?TEXT("[E]   Cut cameras and alarm"):
-                State->SecurityLevel<2?TEXT("[E]   Cut sensors and dye pack"):
-                State->DyeAt>Now?TEXT("[E]   Cut sensors and dye pack   /   Alarm stays active"):
-                TEXT("[E]   Cut sensors   /   Alarm stays active");
+                State->SecurityLevel<2?TEXT("[E]   Disable sensors, dye and lockdown"):
+                State->DyeAt>Now?TEXT("[E]   Disable lockdown and dye   /   Guards stay alert"):
+                TEXT("[E]   Disable lockdown   /   Guards stay alert");
             Banner(PanelText,Mint,H*.68f);
             Prompt=true;
         }
         else if (State->IsNightShift() && State->bSecurityOff &&
             InReach(*Op,{EJob::Power,FruitCo::SecurityPanel,{}}))
         {
-            Banner(State->SecurityLevel>=2?TEXT("Sensors offline   /   Alarm stays active"):TEXT("Sensors offline"),Mint,H*.68f);
+            Banner(State->SecurityLevel>=2?TEXT("Lockdown disabled   /   Guards on alert"):TEXT("Sensors offline"),Mint,H*.68f);
             Prompt=true;
         }
         else if (Freight::AtBoard(*State,*Op))
@@ -268,7 +277,7 @@ void ADock04HUD::DrawHUD()
             if (Box!=INDEX_NONE)
             {
                 const bool Read=(State->Progress&Freight::Clearance)!=0;
-                Banner(Read?FString::Printf(TEXT("Priority freight   /   %s   /   Crew cleared"),Freight::Room(Box)):
+                Banner(Read?FString::Printf(TEXT("Priority  /  %s     +     Traced parcel  /  %s"),Freight::Room(Box),TraceParcel::Room(*State)):
                     FString(TEXT("[E]   Read manifest and claim crew pass")),Mint,H*.68f);
                 Prompt=true;
             }

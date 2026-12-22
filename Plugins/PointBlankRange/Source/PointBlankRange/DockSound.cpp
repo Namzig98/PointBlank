@@ -281,6 +281,52 @@ void ADock04State::TickShiftCues()
 {
     using namespace DockSound;
     const float Now=GetServerWorldTimeSeconds();
+    // Local, edge-triggered captions follow replicated events. A late join
+    // hears the latest relevant cue once. No additional AI hearing events.
+    if (Deadline>Now)
+    {
+        const float Left=Deadline-Now;
+        const bool Loaded=LoadedCount()>0;
+        const bool Taken=Loaded || Carrier!=nullptr;
+        const bool Late=Left<=60;
+        const bool Final=Left<=15;
+        const uint16 Events=1 | (bSecurityOff<<1) | ((SecurityLevel>=2)<<2) | ((SecurityLevel==3)<<3)
+            | (Taken<<4) | (bWestOrdered<<5) | (Loaded<<6) | (Late<<7) | (Final<<8) | (bLeaving<<9);
+        const uint16 NewEvents=Events & ~DriverEvents;
+        DriverEvents|=Events;
+        if (NewEvents)
+        {
+            const TCHAR* Line=nullptr;
+            if (bLeaving) Line=TEXT("Rolling out. Stay in the van!");
+            else if (Final) Line=Loaded?TEXT("Last call. Get aboard!"):TEXT("Last call. I need that payroll!");
+            else if (NewEvents&64) Line=Late?TEXT("Payroll secure. Time to go!") : TEXT("Payroll secure. Call it or go back?");
+            else if (NewEvents&32) Line=TEXT("They're covering the exits.");
+            else if (NewEvents&128) Line=Loaded?TEXT("One minute. Get back to the van."):TEXT("One minute. Bring me the payroll.");
+            else if (NewEvents&16) Line=SecurityLevel>=2?TEXT("Case is out. Watch the exits."):TEXT("No alarm. Keep it clean on the way out.");
+            else if (NewEvents&8) Line=TEXT("Shutters down. Staff exit is open.");
+            else if (NewEvents&4) Line=bSecurityOff?TEXT("Guards alerted. Shutters offline."):TEXT("They've hit the alarm. Shutters next.");
+            else if (NewEvents&2) Line=SecurityLevel>=2?TEXT("Shutters released. Guards still alert."):TEXT("Sensors and lockdown disabled.");
+            else if (NewEvents&1) Line=TEXT("Ten minutes. Keep it quiet for a bonus.");
+            if (Line)
+            {
+                DriverLine=Line;
+                DriverUntil=Now+3.6f;
+                Play(*GetWorld(),FVector::ZeroVector,EVoice::Scanner,.22f,false,Final?1.25f:.8f);
+                UE_LOG(LogTemp,Display,TEXT("NS12 driver %s"),Line);
+            }
+        }
+        if (Loaded || bLeaving || Late)
+        {
+            const float Period=(bLeaving || Final)?.72f:1.6f;
+            const float Glow=.5f+.5f*FMath::Cos(2.f*PI*Left/Period);
+            for (const auto& Lamp:TailLamps) Lamp->SetIntensity(1.4f+12.f*Glow*Glow);
+            if (Now>=NextEngineBeat)
+            {
+                Play(*GetWorld(),FruitCo::VanLoading,EVoice::Motor,bLeaving?.42f:.23f,true,bLeaving?.85f:.63f);
+                NextEngineBeat=Now+.23f;
+            }
+        }
+    }
     const float End=DrillEnds.IsEmpty()?0.f:DrillEnds[0];
     const FVector Safe=FruitCo::Objective_Payroll+FVector(0,0,112);
     if (DeliveryUntil>Now && !bHeardCall) Play(*GetWorld(),FruitCo::Intercom,EVoice::Chime,.65f);
@@ -300,11 +346,11 @@ void ADock04State::TickShiftCues()
     if (Changed) NextShiftCue=Now;
     if (Changed || SecurityLevel==2)
     {
-        const float Power=SecurityLevel==2?480.f+300.f*FMath::Sin(6.f*Now):
+        const float Power=bSecurityOff?0.f:SecurityLevel==2?480.f+300.f*FMath::Sin(6.f*Now):
             SecurityLevel==3?230.f:0.f;
         for (const auto& Lamp:WarningLights) Lamp->SetIntensity(Power);
     }
-    if (Now>=NextShiftCue)
+    if (Now>=NextShiftCue && !(bSecurityOff && SecurityLevel>=2))
     {
         if (SecurityLevel==2)
         {

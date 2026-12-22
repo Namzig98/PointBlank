@@ -14,6 +14,12 @@ struct FDockNavigation
     TArray<uint8> Walls;
     // Night Shift assigns its upstairs patrols an independent walkable slab.
     TSharedPtr<FDockNavigation> Upper;
+    // Only the container court, ending before the turn into the van alley.
+    TSharedPtr<FDockNavigation> Yard;
+    static bool InCourt(const FVector& P)
+    {
+        return P.X>=-5150 && P.X<=-2775 && P.Y>=-2125 && P.Y<=625;
+    }
     TArray<FBox> Shutters;
     FBox Gate=FBox(ForceInit);
 

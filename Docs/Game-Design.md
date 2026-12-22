@@ -233,7 +233,7 @@ Test finite ammunition, persistent injuries and carrying downed teammates. Heavy
 
 **Rift proposal.** A strange object among confiscated goods could pull the crew into a separate space when handled. Explore for saleable items or take a breach back early. An automatic return keeps the original robbery moving. Test this after the grounded route works. The existing Dollhouse uses the shared laboratory and scan mechanic.
 
-**Heist pacing.** Aim for an 8–12 minute first robbery. Keep the current 20-minute deadline as a ceiling. The [earlier district study](Dock04.md#twenty-minute-heist-target) documents the longer route.
+**Heist pacing.** Night Shift allows ten minutes from deployment through departure. A second attempt is optional during the slice. The [earlier district study](Dock04.md#twenty-minute-heist-target) documents the longer route.
 
 ### Original prototype checklist
 

@@ -469,6 +469,7 @@ void ADock04State::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
     DOREPLIFETIME(ADock04State,bLeaving);
     DOREPLIFETIME(ADock04State,Passengers);
     DOREPLIFETIME(ADock04State,SecurityLevel);
+    DOREPLIFETIME(ADock04State,bWestOrdered);
     DOREPLIFETIME(ADock04State,EscalateAt);
     DOREPLIFETIME(ADock04State,bSecurityOff);
     DOREPLIFETIME(ADock04State,DeliveryUntil);
@@ -626,6 +627,9 @@ void ADock04State::BeginPlay()
                 Beam->SetCollisionEnabled(ECollisionEnabled::NoCollision);
                 LoadingBeams.Add(Beam);
             }
+            if (GetNetMode()!=NM_DedicatedServer)
+                for (double Side:{-1.,1.})
+                    TailLamps.Add(Map.Light(FruitCo::VanLoading+FVector(-30,Side*99,126),0,118,0xff280c));
             ServiceDoor=Prop(TEXT("ServiceShutter"),NightShift::ServiceEntry,{280,26,300},Dock04::Iron);
             RouteShutters.Add(Prop(TEXT("LoadingShutter"),NightShift::Loading,{30,400,420},Dock04::Red));
             RouteShutters.Add(Prop(TEXT("PayrollShutter"),NightShift::Counting,{260,24,280},Dock04::Red));

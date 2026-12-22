@@ -47,6 +47,7 @@ bool ADockGuard::ChooseCover()
         {
             const FVector Direction=Away.RotateAngleAxis(I*22.5,FVector::UpVector);
             const FVector Candidate=Here+Direction*Range;
+            if (YardPost() && !FDockNavigation::InCourt(Candidate)) continue;
             const double Alignment=Direction.Dot(Away);
             if (Range<=170 && Range*(.4+Alignment)>Gain && PathClear(Here,Candidate))
             {
@@ -55,7 +56,7 @@ bool ADockGuard::ChooseCover()
             }
             if (!Protected(Candidate)) continue;
             FVector Turn;
-            if (!RouteTo(Candidate,Turn)) continue;
+            if (!RouteTo(Candidate,Turn) || (YardPost() && !FDockNavigation::InCourt(Turn))) continue;
             const double Cost=FVector::Dist2D(Here,Turn)+FVector::Dist2D(Turn,Candidate)+50.*(1.-Alignment);
             if (Cost>=Best) continue;
             Best=Cost;

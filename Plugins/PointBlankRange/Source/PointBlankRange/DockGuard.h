@@ -46,6 +46,7 @@ public:
     UPROPERTY() TArray<TObjectPtr<UAnimSequence>> NightCycles;
     int32 CoverMoves=0;
     FVector A,B;
+    bool YardPost() const { return bWarehouse && (Post==15 || Post==16); }
     friend class ADock04HUD;
     uint8 VisibleParts=0;
     FString SenseReason, SoundReason;
@@ -89,6 +90,7 @@ private:
     FVector Goal, Watch;
     TWeakObjectPtr<ACoopOperator> Threat;
     bool bWarehouse=false;
+    bool bRaidAlert=false;
     TWeakObjectPtr<ACoopOperator> Glimpse;
     float SeenTime=0,Blind=0,Deaf=0,RadioDelay=0,LastShot=100;
     FVector AimPoint=FVector::ZeroVector;

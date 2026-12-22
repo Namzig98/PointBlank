@@ -5,7 +5,7 @@
     const TCHAR* Advice[]={TEXT("Intercom entry. Cut sensors before crossing."),
         TEXT("Live beams raise the alarm. Cover the drill."),
         TEXT("North stairs to roof. The drop is one way.")};
-    Redline->Label(InfoX,GM-116,TEXT("NIGHT SHIFT"),Paper,21,false,false,false,true);
+    Redline->Label(InfoX,GM-116,TEXT("NIGHT SHIFT   /   10 MIN"),Paper,21,false,false,false,true);
     Redline->Label(GC+290,GM-112,TEXT("[ Q / R ]    STUDY ENTRY"),Gold,16);
     for (int N=0;N<3;++N)
     {

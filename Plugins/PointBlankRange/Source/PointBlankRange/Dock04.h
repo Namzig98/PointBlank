@@ -193,8 +193,17 @@ public:
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> EscapeDoor;
     void UpdateShutters();
     bool bBackupSent=false;
+    bool bYardCalled=false;
+    void CallYardGuards();
     bool bExitOrdered=false;
-    void CoverDispatch();
+    bool bWestChecked=false;
+    UPROPERTY(Replicated) bool bWestOrdered=false;
+    static constexpr int32 NightSeconds=600;
+    UPROPERTY(Transient) TArray<TObjectPtr<class UPointLightComponent>> TailLamps;
+    FString DriverLine;
+    float DriverUntil=0, NextEngineBeat=0;
+    uint16 DriverEvents=0;
+    bool PostDefender(FVector PostPoint);
     UPROPERTY(ReplicatedUsing=ApplyProgress) bool bServiceOpen=false;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ServiceDoor;
     void CallNightBackup();

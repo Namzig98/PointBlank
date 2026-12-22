@@ -86,9 +86,51 @@ void ADock04State::PageReceiving()
     UE_LOG(LogTemp,Display,TEXT("NS02 receiving call staff=%d"),PagedStaff);
 }
 
+// Dispatch once from behind the stacked freight. Never retry a veto when
+// someone turns away, even if a later lockdown or pickup follows.
+void ADock04State::CallYardGuards()
+{
+    if (bYardCalled || !IsNightShift() || SecurityLevel<2 || !DockSecurity::Enabled(*this)) return;
+    bYardCalled=true;
+    UWorld& World=*GetWorld();
+    const FVector Starts[]={{-4860,-525,-118},{-4930,-930,-118}};
+    const FVector Lanes[]={{-4160,590,-118},{-3880,-230,-118}};
+    for (const FVector& P:Starts)
+    {
+        if (World.OverlapBlockingTestByChannel(P+FVector(0,0,90),FQuat::Identity,
+            ECC_Visibility,FCollisionShape::MakeCapsule(42,87))) return;
+        for (TActorIterator<ACoopOperator> It(&World);It;++It)
+        {
+            if (FVector::Dist2D(It->GetActorLocation(),P)<1550.) return;
+            const FCollisionQueryParams Query(NAME_None,false,*It);
+            for (double Z:{55.,165.})
+                if (!World.LineTraceTestByChannel(It->GetPawnViewLocation(),P+FVector(0,0,Z),ECC_Visibility,Query)) return;
+        }
+    }
+    for (int I=0;I<2;++I)
+    {
+        const int Index=15+I;
+        ADockGuard::SpawnPost(World,Index,Starts[I],Lanes[I],90);
+        for (TActorIterator<ADockGuard> G(&World);G;++G)
+        {
+            if (G->Post!=Index) continue;
+            G->A=Lanes[I];
+            G->B=Lanes[I]+FVector(-110,0,0);
+            G->DrillGoal=Lanes[I];
+            G->DrillOrderUntil=GetWorld()->GetTimeSeconds()+600.f;
+            G->bCoverExit=true;
+            G->Goal=G->GetActorLocation();
+            G->Hold=0;
+            G->Navigate(EDockMove::Patrol,Lanes[I]);
+            UE_LOG(LogTemp,Display,TEXT("NS12 court response post=%d lane=%s"),Index,*Lanes[I].ToCompactString());
+            break;
+        }
+    }
+}
+
 void ADock04State::CallNightBackup()
 {
-    if (!HasAuthority() || !IsNightShift() || !ServiceDoor || bBackupSent || SecurityLevel!=3) return;
+    if (!HasAuthority() || !IsNightShift() || !ServiceDoor || bBackupSent || SecurityLevel<2) return;
     // Consume the one dispatch even on a veto. A crew checking the door
     // must never cause a delayed spawn when they turn their backs.
     bBackupSent=true;
@@ -129,7 +171,7 @@ void ADock04State::CallNightBackup()
     bServiceOpen=true;
     ApplyProgress();
     ForceNetUpdate();
-    UE_LOG(LogTemp,Display,TEXT("NS01 lockdown service dispatch guards=2"));
+    UE_LOG(LogTemp,Display,TEXT("NS01 alert service dispatch guards=2"));
 }
 
 void ADock04State::RaiseSecurity(FVector Point,bool Loud)
@@ -142,7 +184,7 @@ void ADock04State::RaiseSecurity(FVector Point,bool Loud)
     SecurityLevel=(Loud || (SecurityLevel==1 && Now<EscalateAt))?2:1;
     if (IsNightShift() && SecurityLevel==2 && AlarmSeconds<0)
         AlarmSeconds=FMath::Max(0,FMath::FloorToInt(Now-RaidStartedAt));
-    EscalateAt=Now+(SecurityLevel==1?6.f:DockDev::For(*this).Alarm);
+    EscalateAt=SecurityLevel==2 && bSecurityOff ? 0.f : Now+(SecurityLevel==1?6.f:DockDev::For(*this).Alarm);
     if (SecurityLevel==2 && IsNightShift() && !bSecurityOff &&
         Finds.IsValidIndex(OffBooks::Index) && Finds[OffBooks::Index].Type==OffBooks::Live) DyeAt=Now+90.f;
     if (SecurityLevel==2)
@@ -198,7 +240,27 @@ void ADock04State::TickSecurity(float Dt)
         }
         return;
     }
-    if (SecurityLevel==2 && Now>=EscalateAt)
+    if (IsNightShift() && !bYardCalled)
+    {
+#if !UE_BUILD_SHIPPING
+        // Legacy fixtures isolate the interior roster and payout route.
+        if (!FParse::Param(FCommandLine::Get(),TEXT("NightCheck")) ||
+            FParse::Param(FCommandLine::Get(),TEXT("NightPressure")) || FParse::Param(FCommandLine::Get(),TEXT("NightYard")))
+#endif
+            CallYardGuards();
+    }
+    // A loud crew can use the panel to keep Loading open. Staff can still
+    // run to either exit. Assign positions once, never a carrier coordinate.
+    if (IsNightShift() && !bWestChecked && IsValid(Carrier.Get()))
+    {
+        bWestChecked=true;
+        const bool Staff=PostDefender(FVector(-2375,1075,2));
+        const bool Second=PostDefender(bSecurityOff?FVector(-2220,-200,2):FVector(-1260,1640,2));
+        bWestOrdered=Staff || Second;
+        ForceNetUpdate();
+        UE_LOG(LogTemp,Display,TEXT("NS12 exit posts staff=%d second=%d panelOff=%d"),Staff,Second,bSecurityOff);
+    }
+    if (SecurityLevel==2 && !bSecurityOff && Now>=EscalateAt)
     {
         SecurityLevel=3;
         EscalateAt=0;
@@ -206,37 +268,48 @@ void ADock04State::TickSecurity(float Dt)
         UE_LOG(LogTemp,Display,TEXT("Dock security lockdown"));
     }
     if (IsNightShift() && FParse::Param(FCommandLine::Get(),TEXT("NightCheck")) && !FParse::Param(FCommandLine::Get(),TEXT("NightPressure"))) return;
+    if (IsNightShift())
+    {
+        // The same single pair can answer a drill even with shutters disabled.
+        if (!bBackupSent && (SecurityLevel==3 || OpenSafes || (!DrillEnds.IsEmpty() && DrillEnds[0]>Now)))
+            CallNightBackup();
+        return;
+    }
     if (SecurityLevel!=3 || bBackupSent || (IsTraining() && TrainingDoor<3)) return;
-    if (IsNightShift()) { CallNightBackup(); return; }
     bBackupSent=DockSecurity::CallTrainingBackup(*GetWorld(),SecurityPoint);
     SecurityPoll=1.f;
 }
 
-// A single radio order when the safe opens under lockdown. Surviving staff
-// have to reach the corridor on foot. Clearing it first can buy a clean exit.
-void ADock04State::CoverDispatch()
+// Only reassign available guards. A service responder still on the way
+// into the building can divert to a checkpoint once payroll is open.
+bool ADock04State::PostDefender(FVector PostPoint)
 {
-    bExitOrdered=true;
-    const FVector PostPoint(-350,1290,2);
     TArray<ADockGuard*> Available;
     for (TActorIterator<ADockGuard> It(GetWorld());It;++It)
     {
-        if (It->Post>=13 || It->bDown || It->Dead || It->bSaw || It->Duty!=EDockDuty::Defend ||
-            It->Alert==EDockAlert::Combat || It->UsingGantry() || It->DrillOrderUntil>0 ||
-            It->DroppedGun || It->Stance.Grounded || It->Stance.Knee || It->bAnsweredDrill) continue;
+        if (It->YardPost() || It->bDown || It->Dead || It->bSaw || It->Duty!=EDockDuty::Defend || It->bCoverExit ||
+            It->Alert==EDockAlert::Combat || (It->UsingGantry() && It->GetActorLocation().Z<401) || It->Blind>0 || It->Deaf>0 ||
+            It->DroppedGun || It->Stance.Grounded || It->Stance.Knee || It->DeadLeg() ||
+            It->PostSeconds>0 || It->SeekingCover() || It->IncomingLook>0 || It->ContactAge<2.f ||
+            (It->Post<13 && It->DrillOrderUntil>GetWorld()->GetTimeSeconds())) continue;
         Available.Add(*It);
     }
     Available.Sort([PostPoint](const ADockGuard& L,const ADockGuard& R)
     {
-        return FVector::DistSquared(L.GetActorLocation(),PostPoint)<FVector::DistSquared(R.GetActorLocation(),PostPoint);
+        const auto Cost=[PostPoint](const FVector& At)
+        {
+            return FVector::Dist(At,PostPoint)+(At.Z>400?2500.:0.);
+        };
+        return Cost(L.GetActorLocation())<Cost(R.GetActorLocation());
     });
     for (auto* G:Available)
     {
         if (!G->Navigate(EDockMove::Patrol,PostPoint)) continue;
         G->DrillGoal=PostPoint;
-        G->DrillOrderUntil=GetWorld()->GetTimeSeconds()+32.f;
+        G->DrillOrderUntil=GetWorld()->GetTimeSeconds()+55.f;
         G->bCoverExit=true;
-        UE_LOG(LogTemp,Display,TEXT("NS04 dispatch cover post=%d"),G->Post);
-        return;
+        UE_LOG(LogTemp,Display,TEXT("NS12 cover exit post=%d goal=%s"),G->Post,*PostPoint.ToCompactString());
+        return true;
     }
+    return false;
 }

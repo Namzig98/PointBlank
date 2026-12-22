@@ -1,8 +1,13 @@
-param([switch]$Panel,[switch]$Cut,[switch]$Crew,[switch]$High,[switch]$Failures,[switch]$Contact,[switch]$Stairs,[switch]$Roster,[switch]$Awareness,[switch]$Pressure,[switch]$FullRoster,[switch]$FixedCrew=$true,[ValidateRange(1,4)][int]$Players=1,[int]$Port=18130)
+param([switch]$Yard,[switch]$Risk,[switch]$Panel,[switch]$Cut,[switch]$Crew,[switch]$High,[switch]$Failures,[switch]$Contact,[switch]$Stairs,[switch]$Roster,[switch]$Awareness,[switch]$Pressure,[switch]$FullRoster,[switch]$FixedCrew=$true,[ValidateRange(1,4)][int]$Players=1,[int]$Port=18130)
 if ($Panel -and ($Crew -or $Players -ne 1 -or $Stairs -or $Contact -or $Roster -or $Awareness -or $Failures -or $Pressure -or $FullRoster -or $Cut -or $High)) { throw "Run -Panel separately" }
 if ($Failures -and ($FullRoster -or $Contact -or $Stairs -or $Pressure -or $Awareness -or $Roster)) { throw "Run -Failures separately" }
 if ($FullRoster -and ($Crew -or $Players -ne 1 -or $Stairs -or $Awareness -or $Pressure -or $Contact -or $Roster)) { throw "Run -FullRoster separately" }
 if ($Pressure -and ($Crew -or $Players -ne 1 -or $Roster -or $Awareness)) { throw "Run -Pressure separately" }
+if ($Risk -and $Yard) { throw "Run -Yard separately" }
+if ($Risk -or $Yard) {
+    if ($Panel -or $Pressure -or ($Risk -and ($Crew -or $Players -ne 1)) -or $Failures -or $Contact -or $Awareness -or $Roster -or $FullRoster) { throw "Run -Risk or -Yard separately" }
+    $Stairs=$true
+}
 if ($Pressure) { $Stairs=$true }
 if ($Awareness -and ($Crew -or $Players -ne 1 -or $Roster)) { throw "Run -Awareness separately" }
 if ($Awareness -or $Roster) { $Stairs=$true }
@@ -28,6 +33,8 @@ function Start-NightParticipant([int]$slot,[string]$url) {
     if ($Failures) { $flags+=" -NightFailures" }
     if ($Stairs) { $flags+=" -NightStairs -NightCrew=$Players -Dock04Guards" }
     if ($FullRoster) { $flags+=" -NightFullRoster" }
+    if ($Yard) { $flags+=" -NightYard"; if (!$Crew) { $flags+=" -UseFixedTimeStep -FPS=30" } }
+    if ($Risk) { $flags+=" -NightRisk -UseFixedTimeStep -FPS=30" }
     if ($Pressure) { $flags+=" -NightPressure -UseFixedTimeStep -FPS=30 -Dock04Guards" }
     if ($Awareness) { $flags+=" -NightAwareness -UseFixedTimeStep -FPS=30" }
     if ($Roster) { $flags+=" -NightRoster" }
@@ -88,11 +95,19 @@ foreach ($pass in 0,1) {
             break
         }
         if ($Stairs) {
-            if ($Pressure) { Wait-NightEvent "NS02 pressure verified" }
+            if ($Yard) { Wait-NightEvent "NS12 yard verified" }
+            elseif ($Risk) { Wait-NightEvent "NS12 risk verified" }
+            elseif ($Pressure) { Wait-NightEvent "NS02 pressure verified" }
             elseif ($Awareness) { Wait-NightEvent "NS01 awareness verified" }
             elseif ($Roster) { Wait-NightEvent "NS01 roster verified players=$Players" }
             else { Wait-NightEvent "NS01 stairs verified players=$Players" }
             for ($i=1;$i -lt $Players;$i++) {
+                if ($Yard) {
+                    if (!(Select-String -Path "$root/Saved/Logs/${tag}_0_$i.log" -Pattern "NS12 guest yard verified" -Quiet)) {
+                        throw "Missing yard response or shot on guest $i"
+                    }
+                    continue
+                }
                 if (!(Select-String -Path "$root/Saved/Logs/${tag}_0_$i.log" -Pattern "NS01 replicated patrols=$($Players*2+5)" -Quiet)) {
                     throw "Missing replicated guard count on guest $i"
                 }
@@ -134,7 +149,8 @@ foreach ($pass in 0,1) {
                     if (!(Select-String -Path "$root/Saved/Logs/${tag}_0_$i.log" -Pattern 'NS02 guest quiet verified' -Quiet)) {
                         throw "Missing guest quiet evidence $i"
                     }
-                    if (!(Select-String -Path "$root/Saved/Logs/${tag}_0_$i.log" -Pattern 'NS01 guest shutters verified' -Quiet)) {
+                    $expected = if ($Cut -and !$High) { 'NS12 guest alert without lockdown verified' } else { 'NS01 guest shutters verified' }
+                    if (!(Select-String -Path "$root/Saved/Logs/${tag}_0_$i.log" -Pattern $expected -Quiet)) {
                         throw "Missing guest shutter evidence $i"
                     }
                 }

@@ -8,6 +8,24 @@
 
 Integration owns the [player and mission boundaries](Technical-Standards.md#player-and-mission-boundaries). Level design owns the Night Shift layout separately. Keep the current playable layout available through review of the Blender pass.
 
+## NS-12 · Ten-minute Night Shift | VS-01 · Session review
+
+Integration, Gameplay 01 and Systems 09 on 9b32736. Decide whether the crew should risk a traced parcel or leave with payroll. [Rules](Payroll-Night-Shift.md#ns-12--one-more-stop) · [QA 12 baseline and retest](VS-01.md). One armed pickup should sound the alarm. Cutting the panel should keep both shutters open. Confirmed contact or drilling still brings armed defenders. Leave with $7,500 aboard and check for $8,100 solo including premium. No extension when calling departure late.
+
+Win64 Development Editor, architecture and whitespace checks passed. Solo 17d629e51d42 verified the parcel, guard arrival, late departure and payout. Inspected the van and caption captures after reducing lamp intensity. Driver uses captions and synthesized cues. Anthony reviews tension from entry through boarding. QA still needs uninterrupted solo and four-person human runs, plus a shared parcel pickup under network latency.
+
+### NS-12 · Container yard
+
+Gameplay and integration. After the alarm, clear the yard or use the containers to break sight before the alley. One extra pair can enter from behind the stacks. No wave repeats. Navigation keeps them at least 17.45 m from the van rear. Anthony reviews the outdoor fight and retreat.
+
+Development build, architecture and whitespace passed. Solo -Yard c007b9ca3dbd and four local peers -Yard -Crew 4b08ccf96d72 verified occupied spawn veto, two arrivals, shots in the yard and no further shots at the van. All three guests observed both guards and fire. Reviewed NS12_Court. Pressure 68f4711ecc08 verified the outdoor call alongside three drill responders and two indoor posts. These checks isolate combat and use scripted exposures. Full crew pacing remains open.
+
+### NS-12 playtest revision · Escape under pressure
+
+Gameplay and integration. Anthony found the return too easy. Choose whether to spend time cutting power to preserve the Loading route. The cut also releases a lockdown in progress. It never returns alerted staff to quiet patrol. Live inventory, the ten-minute clock and the single service dispatch cap remain in force.
+
+Win64 Development Editor and architecture passed. Panel 30f47a6722cd verified release and gunfire after the cut. Awareness 8d7cae9c2ced verified confirmed sight under the cut. Pressure 5efbbafa310c recorded fire with 18.33 seconds on the drill and two defenders in position after payroll pickup. Risk 502fdb3f00d8 isolated the loft guards and recorded post 9 arriving at Security from upstairs. Anthony reviews live pressure and readability. QA owns full human sessions.
+
 ## NS-11 · Accepted for the slice
 
 Anthony playtested Night Shift with learned cover and search and accepted guard behavior for now. Animation owns a later pass on more responsive, believable guard reactions. Multiplayer verification remains open for QA.
@@ -190,11 +208,11 @@ Compare [two ways into Night Shift](Payroll-Night-Shift.md#ns-02-route-experimen
 
 **Decision after review** — Keep if players understand the job and choose different approaches for a reason. If they get lost, change one sightline or landmark and replay. If both routes play identically, change the route before adding rooms. Write down the result even if the layout is discarded.
 
-## Next · waiting on evidence
+## Current session review
 
 | ID | Owner | Starts when | Deliverable |
 | --- | --- | --- | --- |
-| VS-01 | QA | The three spaces are ready for pacing review | Run the [session acceptance checks](Roadmap.md#session-review) solo and with four players. |
+| VS-01 | QA | Scripted baseline complete, human review pending | Run the [session acceptance checks](Roadmap.md#session-review) solo and with four players. |
 
 ## Regression scope
 

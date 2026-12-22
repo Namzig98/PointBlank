@@ -12,7 +12,7 @@ The receiving support was shifted and two props shortened for door clearance. A 
 
 **Quiet** — Bring a $600 slim pick. At the last bend before the court, press E on the receiving intercom to fake a delivery. Let the staff move, crouch through Staff and use E at Security to disable the beams, safe contact and camera. At payroll, press E to start the pick and E again on green. Success spends one pick. Pack the 3 × 2 payroll and leave while the detour holds. The call is shared, lasts 180 seconds and cannot be renewed. Guards can see and hear you while responding.
 
-**Loud** — Break the red beams at Loading or fire an unsuppressed weapon in the building. A confirmed sighting, drilling or opening a wired safe also triggers the alarm. The shutters close after 12 seconds when clear. Race the ripening room shutter or circle through the packing rooms and bonded cage. Press F at payroll and defend the drill for 22 seconds. Surviving guards can respond even after a sensor cut. Return via the service corridor and Staff or use the parked reefer. The Security panel still accepts E during the alarm and lockdown. Its display changes from ONLINE to OFFLINE. Cutting power disables sensors and any live dye pack. It cannot cancel the response, reopen shutters or restore stained bills.
+**Loud** — Break the red beams at Loading or fire an unsuppressed weapon in the building. A confirmed sighting, drilling or opening a wired safe also triggers the alarm. With power on, the shutters close after 12 seconds when clear. Race the ripening room shutter or circle through the packing rooms and bonded cage. Press F at payroll and defend the drill for 22 seconds. Surviving guards can respond even after a sensor cut. Return via the service corridor and Staff or use the parked reefer. The Security panel still accepts E during the alarm and lockdown. Its display changes from ONLINE to OFFLINE. Cutting power disables sensors and any live dye pack, cancels a pending lockdown and opens closed shutters. Guards remain on alert. Stained bills stay stained.
 
 **High** — Climb the side steps into the reefer at Dock 02. Cross the rear of the rack hall to the north stair and take the condenser deck. The yellow rail marks a one-way drop into the counting room. Use `Ranges/Test-NightShift.ps1 -High` to test this entrance.
 
@@ -30,7 +30,7 @@ The front packs taped parcels under produce and counts cash in the back. Calm gu
 
 Dispatch has a clue to the manager’s upstairs lockbox. Its optional 2 × 2 bundle is worth $4,200 at default settings. Packing it removes the dye pack, even if the bundle is dropped later. Cutting security before the dye fires also disarms it. Otherwise 90 seconds after the alarm the bills stain and fall to $250. Rummaging or trying to cram it into a full bag does not stop the clock. Leave two adjacent columns free for a rotated payroll in the basic bag. Load both at the van. Only the payroll completes the job.
 
-During the alarm, lights pulse and warning horns accelerate before the shutters close. If payroll opens during lockdown, one free defender can leave a post to cover Dispatch for up to 32 seconds including travel. The order targets a fixed corridor, never a hidden player. It does not spawn anyone. Cleared defenders, occupied responders and closed routes can prevent interception.
+With power on, lights pulse and warning horns accelerate before the shutters close. Confirmed contact, unsuppressed shots and drilling still alert guards after a cut. Alerted guards react faster, move faster to investigate and pause less between bursts. Up to three available guards can take routes to the drill. The service entrance can send its single pair on lockdown or an alerted payroll breach, subject to the same distance, occupancy and visibility checks.
 
 ## Route checks
 
@@ -76,4 +76,14 @@ Build the warehouse as a separate greybox with existing props. Start with the al
 1. Run solo through loading with a drill. Confirm the player sees the score early, hears approaching guards and finds staff without a waypoint.
 2. Send four players through different entrances. Trigger lockdown with one outside. Verify everyone can rejoin and carry the haul out.
 3. Compare a clean exit, an early breach return and a forced return with dimensional loot. Verify no duplicate payouts, stranded players or resurrected guards.
-4. Record time to the first decision, longest stretch without a choice, and the moment the crew decided to leave. Aim for an 8–12 minute first robbery. Keep the 20-minute deadline as a ceiling. If players are bored between rooms, shorten the walk before adding enemies.
+4. Record time to the first decision, longest stretch without a choice, and the moment the crew decided to leave. The ten-minute deadline includes extraction. If players are bored between rooms, shorten the walk before adding enemies.
+
+## NS-12 · One more stop?
+
+The crew has ten minutes including extraction. Dispatch reveals a traced parcel in Reefer, Lockers, Cold Store or Roof, separate from priority freight. The crew pass opens seals but leaves the tracker armed. Searching is safe. Packing the parcel with live sensors raises the alarm. Cut the panel first to protect the quiet run.
+
+The parcel takes a 2×2 space and adds $3,000 when stowed. Payroll takes 3×2. Turn payroll upright beside the parcel to fit both in the basic 4×3 bag, leaving only two cells free. Stow valuables early or split the load with a teammate to keep space for other finds. The existing $600 premium pays once per boarded operator for a quiet win or at least $3,000 extra cargo.
+
+After an alert, available staff can cover Dispatch when the safe opens. On pickup, two more can cover Security and either Loading if the panel is cut or the Staff corridor under lockdown. These orders last up to 55 seconds including travel and break on contact. No player coordinates are shared. The van alley stays outside the intercept.
+
+The first full alert can also bring one pair into the container yard, even if the panel has been cut. They enter from behind the stacked containers, moving to lanes facing Staff and Loading. The call is skipped permanently if either spawn point is occupied, exposed or within 15.5 metres of any operator. Their navigation ends at least 17.45 metres from the rear of the van and they break off fire before the alley bend. Quiet and suspicious states leave the yard empty. Watch for the rear lamps and listen for the driver’s signal. Calling departure shortens the remaining clock to at most 15 seconds.

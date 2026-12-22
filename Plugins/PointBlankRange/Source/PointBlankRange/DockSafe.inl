@@ -102,6 +102,13 @@ bool Interact(ADock04State& State,ADock04Controller& PC,ACoopOperator& Op,bool D
     if (!Drill && AtPanel(State,Op))
     {
         State.bSecurityOff=true;
+        if (State.IsNightShift() && State.SecurityLevel>=2)
+        {
+            // Power controls the shutters, not the crew's knowledge of a raid.
+            State.SecurityLevel=2;
+            State.EscalateAt=0;
+            State.UpdateShutters();
+        }
         OffBooks::Update(State);
         if (!State.IsNightShift())
         {
@@ -171,7 +178,7 @@ void ADock04State::UpdateShutters()
     // The two leaves of the training exit exchange together. Wait for
     // anyone in the opening, including a downed crew member, to clear it.
     uint8 Next=ClosedRoutes;
-    const bool Lock=SecurityLevel==3 && (IsNightShift() || !bSecurityOff) && (!IsTraining() || TrainingDoor==3);
+    const bool Lock=SecurityLevel==3 && !bSecurityOff && (!IsTraining() || TrainingDoor==3);
     for (int I=0;I<RouteShutters.Num();++I)
     {
         if (bool(Next&(1<<I))==Lock) continue;
@@ -198,37 +205,43 @@ void ADock04State::UpdateShutters()
 void ADock04State::SendDrillGuard(int Slot)
 {
     constexpr float Wave[]={1.f,6.f,12.5f};
+    constexpr float RaidWave[]={.35f,3.5f,7.f};
     auto& PushCount=DrillPushes[Slot];
     const float Now=GetServerWorldTimeSeconds();
     if (PushCount>=UE_ARRAY_COUNT(Wave) || Now<PushRetry[Slot] ||
-        DrillEnds[Slot]-Now>DevDrillSeconds-Wave[PushCount]*(DevDrillSeconds/Safes::DrillSeconds) || bLeaving || Deadline<=Now) return;
+        DrillEnds[Slot]-Now>DevDrillSeconds-(IsNightShift()?RaidWave[PushCount]:Wave[PushCount])*(DevDrillSeconds/Safes::DrillSeconds) || bLeaving || Deadline<=Now) return;
     PushRetry[Slot]=Now+.5f;
     const FVector Points[]={{-1510,-1460,2},{-1700,-2370,2},{-2220,-1630,2},{-2400,-2110,2}};
     const int Box=Safes::Sites(*this)[Slot].Box;
     const FVector Site=BoxLocation(*this,Box);
     if (IsNightShift())
     {
-        // The drill redirects up to two available defenders. A dead post
-        // stays empty. Avoid pulling a guard away from an active firefight.
-        if (PushCount>=2) return;
-        ADockGuard* Closest=nullptr;
-        double Best=MAX_dbl;
+        // Stage the entry in depth. Verify a path before counting the
+        // responder and let sight interrupt the order at any point.
+        const FVector Goals[]={{2390,-30,2},{2340,335,2},{2530,110,2}};
+        TArray<ADockGuard*> Candidates;
         for (TActorIterator<ADockGuard> It(GetWorld());It;++It)
         {
-            if (It->Post>=13 || It->bDown || It->Dead || It->bSaw || It->Alert==EDockAlert::Combat ||
-                It->Duty!=EDockDuty::Defend || It->UsingGantry() || It->DrillOrderUntil>0 ||
-                It->bAnsweredDrill || It->DroppedGun || It->Stance.Grounded) continue;
-            const double Range=FVector::Dist2D(It->GetActorLocation(),Site);
-            if (Range<Best) { Best=Range; Closest=*It; }
+            if (It->bDown || It->Dead || It->bSaw || It->Alert==EDockAlert::Combat ||
+                It->Duty!=EDockDuty::Defend || It->UsingGantry() || It->bCoverExit || It->PostSeconds>0 ||
+                It->bAnsweredDrill || It->DroppedGun || It->Stance.Grounded || It->Stance.Knee ||
+                It->DeadLeg() || It->Blind>0 || It->Deaf>0 || It->Post==14 || It->YardPost()) continue;
+            Candidates.Add(*It);
         }
-        if (Closest)
+        Candidates.Sort([Site](const ADockGuard& L,const ADockGuard& R)
         {
-            Closest->bAnsweredDrill=true;
-            Closest->Route.Reset();
-            Closest->DrillGoal=PushCount?FVector(2330,340,2):FVector(2390,-30,2);
-            Closest->DrillOrderUntil=GetWorld()->GetTimeSeconds()+DrillEnds[Slot]-Now;
+            return FVector::DistSquared(L.GetActorLocation(),Site)<FVector::DistSquared(R.GetActorLocation(),Site);
+        });
+        for (auto* G:Candidates)
+        {
+            const FVector Target=Goals[PushCount];
+            if (!G->Navigate(EDockMove::Patrol,Target)) continue;
+            G->bAnsweredDrill=true;
+            G->DrillGoal=Target;
+            G->DrillOrderUntil=GetWorld()->GetTimeSeconds()+DrillEnds[Slot]-Now;
             ++PushCount;
-            UE_LOG(LogTemp,Display,TEXT("NS01 drill redirected post=%d"),Closest->Post);
+            UE_LOG(LogTemp,Display,TEXT("NS01 drill redirected post=%d wave=%d"),G->Post,PushCount);
+            break;
         }
         return;
     }
@@ -284,8 +297,12 @@ void ADock04State::TickHeist(float Dt)
         ForceNetUpdate();
         UE_LOG(LogTemp,Display,TEXT("Drill finished box=%d now=%.2f"),Box,GetServerWorldTimeSeconds());
     }
-    if (IsNightShift() && SecurityLevel==3 && (OpenSafes&NightShift::Unlocked) && !bExitOrdered &&
-        !bLeaving && !LoadedCount() && DockSecurity::Enabled(*this)) CoverDispatch();
+    if (IsNightShift() && SecurityLevel>=2 && (OpenSafes&NightShift::Unlocked) && !bExitOrdered &&
+        !bLeaving && !LoadedCount() && DockSecurity::Enabled(*this))
+    {
+        bExitOrdered=true;
+        PostDefender(FVector(-350,1290,2));
+    }
     for (TActorIterator<ADock04Controller> It(GetWorld());It;++It)
     {
         auto* Op=Cast<ACoopOperator>(It->GetPawn());

@@ -377,9 +377,11 @@ void ADock04Controller::ServerPack_Implementation(uint8 Item,bool Drop,uint8 Pla
         F.DroppedBy.Reset();
         F.Holder=PlayerOp;
         F.Drop=FVector::ZeroVector;
+        const bool Tripped=TraceParcel::Pickup(*RaidState,I);
         RaidState->ApplyProgress();
         RaidState->ForceNetUpdate();
-        ClientPackNotice(Disarmed?TEXT("Dye pack removed. Unload at the van."):
+        ClientPackNotice(Tripped?TEXT("Tracker tripped. Security alerted."):
+            Disarmed?TEXT("Dye pack removed. Unload at the van."):
             F.Type==OffBooks::Stained?TEXT("Ink-stained. Salvage value only."):TEXT("Packed. Unload at the van."));
         return;
     }
