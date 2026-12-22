@@ -19,13 +19,13 @@ void ADock04State::DevAction(ADock04Controller& PC,int32 Action)
         // sensors. Otherwise a reset can immediately set off another alarm.
         struct FStop { FVector Point; double Yaw; const TCHAR* Label; };
         const FStop Stops[]={
-            {Dock04::VanRear+Dock04::NightOffset+FVector(300,0,96),0,TEXT("Van")},
-            {{-3400,-1580,96},0,TEXT("Receiving call")},
-            {{-2590,-1150,96},0,TEXT("Staff entrance")},
-            {{-2590,100,96},0,TEXT("Loading entrance")},
-            {{-1160,-1580,96},-15,TEXT("Security panel")},
-            {{1810,50,96},0,TEXT("Payroll")},
-            {{-765,-1460,472},90,TEXT("Upper records")}
+            {Dock04::NightSpawn(0),180,TEXT("Van")},
+            {{-4750,1660,-24},0,TEXT("Receiving call")},
+            {{-3190,850,-24},0,TEXT("Staff entrance")},
+            {{-3020,-200,54},0,TEXT("Loading entrance")},
+            {{-1870,960,96},-15,TEXT("Security panel")},
+            {{2480,-240,96},-78,TEXT("Payroll")},
+            {{-620,1440,496},0,TEXT("Upper records")}
         };
         const auto& Stop=Stops[Action==7?0:Action];
         const FRotator Facing(0,Stop.Yaw,0);
@@ -112,11 +112,11 @@ void ADock04State::DevAction(ADock04Controller& PC,int32 Action)
             {
                 const FVector At=Origin+FRotator(0,PC.GetControlRotation().Yaw+Angle,0).Vector()*Radius;
                 if (FMath::Abs(At.X)>2130 || FMath::Abs(At.Y)>1730 ||
-                    (FMath::Abs(At.X-1100)<85 && FMath::Abs(At.Y-100)<240)) continue;
+                    (FMath::Abs(At.X-1990)<185 && FMath::Abs(At.Y+500)<70)) continue;
                 FHitResult Ground;
                 if (!GetWorld()->LineTraceSingleByChannel(Ground,At+FVector(0,0,35),At-FVector(0,0,135),ECC_Visibility,Query) ||
                     Ground.ImpactNormal.Z<.98) continue;
-                const double Floor=Origin.Z>390?376.:0.;
+                const double Floor=Origin.Z>390?400.:0.;
                 if (FMath::Abs(Ground.ImpactPoint.Z-Floor)>3) continue;
                 const FVector Location(At.X,At.Y,Floor+2.);
                 if (GetWorld()->OverlapBlockingTestByChannel(Location+FVector(0,0,95),FQuat::Identity,

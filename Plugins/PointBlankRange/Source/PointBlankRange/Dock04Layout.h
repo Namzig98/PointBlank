@@ -1,13 +1,18 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "DockFruitMarkers.h"
 
 // Shared van geometry and crew start positions in centimetres.
 namespace Dock04
 {
 inline constexpr double SpawnYaw = 0.;
 inline const FVector VanRear(-4140,-1900,0);
-inline const FVector NightOffset(-2900,-1000,0);
+
+inline FVector NightSpawn(int Slot)
+{
+    return FruitCo::CrewSpawn+FVector(145*(Slot/2),Slot%2?100:-100,96);
+}
 inline FVector LoadingPoint() { return VanRear+FVector(140,0,92); }
 inline FVector Spawn(int32 Slot)
 {
@@ -20,12 +25,12 @@ inline constexpr uint32 Amber=0xF2A52E, Clay=0xAD5636, Tile=0x8B8B7F, Red=0xEB3E
 inline constexpr uint32 Wood=0xB98854, Paper=0xD4B280, Band=0x795336, Lamp=0xFFEDBF;
 
 template<class T>
-void BuildVan(T& Map,FVector Offset=FVector::ZeroVector)
+void BuildVan(T& Map,FVector Offset=FVector::ZeroVector,double Facing=1)
 {
     auto Body=[&](double X,double Y,double Z,double DX,double DY,double DZ,uint32 Color)
-    { Map.Box(VanRear+Offset+FVector(X+1500,Y,Z),{DX,DY,DZ},Color); };
+    { Map.Box(VanRear+Offset+FVector(Facing*(X+1500),Y,Z),{DX,DY,DZ},Color); };
     auto Detail=[&](double X,double Y,double Z,double DX,double DY,double DZ,uint32 Color)
-    { Map.Box(VanRear+Offset+FVector(X+1500,Y,Z),{DX,DY,DZ},Color,0,false); };
+    { Map.Box(VanRear+Offset+FVector(Facing*(X+1500),Y,Z),{DX,DY,DZ},Color,0,false); };
     auto VanStripe=[&](double X,double Y,double DX,double DY,uint32 Color)
     { Detail(X,Y,.5,DX,DY,.6,Color); };
     // White van, facing out to -X. Open rear cargo slot and twin tail lamps.
@@ -52,7 +57,7 @@ void BuildVan(T& Map,FVector Offset=FVector::ZeroVector)
         VanStripe(-1250,S*250,500,8,Amber);
     }
     VanStripe(-1500,0,8,380,Amber);
-    Map.Light(VanRear+Offset+FVector(290,0,335),720,560,0xE7F6FF);
+    Map.Light(VanRear+Offset+FVector(Facing*290,0,335),Facing<0?220:720,560,0xE7F6FF);
     Detail(-1510,0,225,9,104,15,Iron);
     for (double S : {-1.,1.})
     {

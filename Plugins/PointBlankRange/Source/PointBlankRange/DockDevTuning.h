@@ -13,7 +13,7 @@ namespace DockDev
 struct FTuning
 {
     float Patrol=116, Run=350, Sight=6000, Hearing=1, Reaction=1;
-    float Alarm=12, Drill=22, Delivery=150, Camera=4, Loot=1;
+    float Alarm=12, Drill=22, Delivery=180, Camera=4, Loot=1;
 };
 
 inline FTuning& Values()

@@ -12,6 +12,10 @@ Integration owns the [player and mission boundaries](Technical-Standards.md#play
 
 Systems owns the [personal loadout](Garage.md#personal-loadout) and server transaction rules. Level design owns replacement geometry and the [station anchors](Garage.md#replacement-garage-handoff). Both current layouts stay playable while the maps are in development.
 
+## NS-03 Fruit Co. integration
+
+[Dock 04 Fruit Co.](Payroll-Night-Shift.md) is the Night Shift playtest. Layout source and conversion live under `ArtSource/Environment/NightShift`. Level design owns layout revisions. Integration owns gameplay markers, traversal, collision and regression routes. Earlier greybox room names and timings below are historical.
+
 ## Now · DEV-01 and slice polish
 
 Anthony approved the security mechanics for iteration. Limit the public loop to Garage, Tutorial and Night Shift. Park RF-01 and the original district. Next review covers navigation, teaching the loop and the loud versus quiet payoff in a timed run.

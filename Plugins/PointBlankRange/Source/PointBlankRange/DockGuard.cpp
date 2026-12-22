@@ -28,8 +28,9 @@ const DockDev::FTuning& GuardTune(const ADockGuard& G)
     auto* S=G.GetWorld()->GetGameState<ADock04State>();
     return S?DockDev::For(*S):Defaults;
 }
-bool Safe(const FVector& P)
+bool Safe(const FVector& P,bool Night)
 {
+    if (Night) return P.Y>2030 && P.X< -2200;
     return P.X < -2700 && FMath::Abs(P.Y-Dock04::VanRear.Y)<1200;
 }
 }
@@ -123,7 +124,7 @@ void ADockGuard::Transition(EDockAlert Next)
 {
     if (Next==Alert) return;
     const FVector At=GetActorLocation();
-    const bool Crossing=bWarehouse && At.Z>3 && (At.Z<377 || At.Y>-635) && !Route.IsEmpty();
+    const bool Crossing=bWarehouse && At.Z>3 && At.Z<402 && !Route.IsEmpty();
     if (!Crossing && Duty!=EDockDuty::Flank && !(Travel==EDockMove::Overwatch && Next!=EDockAlert::Return))
     {
         Route.Reset();
@@ -333,7 +334,7 @@ void ADockGuard::Sense()
     FDockStimulus Footfall{EDockCue::Footstep,FVector::ZeroVector,0};
     for (TActorIterator<ACoopOperator> It(GetWorld()); It; ++It)
     {
-        if (It->Life || !It->GetController() || Safe(It->GetActorLocation())) continue;
+        if (It->Life || !It->GetController() || Safe(It->GetActorLocation(),bWarehouse)) continue;
         const FVector To=It->GetActorLocation()-Origin;
         const double D=To.Size();
         if (D>FMath::Max(double(Tune.Sight),2150.*Tune.Hearing)) continue;
@@ -556,7 +557,7 @@ bool ADockGuard::FollowPath(float Dt)
             // A stopped flight keeps its current waypoint and floor. The
             // live sweep retries as soon as the blocking body clears.
             const FVector At=GetActorLocation();
-            if (bWarehouse && At.Z>3 && (At.Z<377 || At.Y>-635)) return true;
+            if (bWarehouse && At.Z>3 && At.Z<402) return true;
             if (!Navigate(Travel,Destination,Partner.IsValid()?Partner->GetActorLocation():GetActorLocation()))
             {
                 if (Flank) ReleasePair();
@@ -582,15 +583,15 @@ void ADockGuard::ConsiderGantry()
     if (State && State->IsNightShift())
     {
         const FVector Here=GetActorLocation();
-        const bool Upstairs=Here.Z>370;
+        const bool Upstairs=Here.Z>=401;
         if (RadioDelay>0 || Blind>0 || ContactAge>2 || NextClimb>0 || Duty!=EDockDuty::Defend || DroppedGun || Stance.Knee ||
             Stance.Grounded || Hide>0 || DrillOrderUntil>0 || Post>=13 ||
-            (Here.Z>3 && !Upstairs) || (Upstairs && ContactPoint.Z>376)) return;
+            (Here.Z>3 && !Upstairs) || (Upstairs && ContactPoint.Z>400)) return;
         NextClimb=Temper.FRandRange(4.f,8.f);
         // A confirmed upper contact deserves a response. On the floor,
         // keep a useful firing lane and send at most one nearby mover up.
         const bool Open=bSaw && Clear(Here+FVector(0,0,125),ContactPoint,Threat.Get());
-        if (Open || (!Upstairs && ContactPoint.Z<376 && (ContactPoint.Y<0 || FVector::Dist2D(Here,ContactPoint)<570))) return;
+        if (Open || (!Upstairs && ContactPoint.Z<400 && FVector::Dist2D(Here,ContactPoint)<570)) return;
         for (TActorIterator<ADockGuard> It(GetWorld());It;++It)
         {
             if (*It==this || It->bDown) continue;
@@ -658,7 +659,7 @@ void ADockGuard::Advance(float Dt)
     if (Step>0)
     {
         // Allow one tread plus toe clearance on a stair link only.
-        const FVector Height(0,0,Stair?103:88);
+        const FVector Height(0,0,Stair && bWarehouse?118:Stair?103:88);
         FHitResult H;
         if (GetWorld()->SweepSingleByChannel(H,Here+Height,Here+Height+Delta,FQuat::Identity,
             ECC_Visibility,FCollisionShape::MakeCapsule(31,Stair?68:83),FCollisionQueryParams(NAME_None,false,this)))
@@ -710,7 +711,7 @@ void ADockGuard::Engage(float Dt)
             {
                 // Commit to a flight before reconsidering the target. At a
                 // landing, do not cancel until clear of the stair opening.
-                if ((Here.Z<3 || (Here.Z>377 && Here.Y<-662)) && bSaw &&
+                if ((Here.Z<3 || Here.Z>=402) && bSaw &&
                     Clear(Here+FVector(0,0,125),Focus,Threat.Get()))
                 {
                     Route.Reset();
@@ -824,7 +825,7 @@ void ADockGuard::Engage(float Dt)
     const FVector Target=Pin?LastVisualPoint:bWarehouse?AimPoint:FVector(Focus);
     if (bWarehouse && (Crowded(Victim) || !Clear(Origin,Target,Victim))) return;
     const FVector Ray=Target-Origin;
-    if (Safe(Target) || Ray.Size()>4500 || (-GetActorForwardVector()).Dot(Ray.GetSafeNormal2D())<.97 ||
+    if (Safe(Target,bWarehouse) || Ray.Size()>4500 || (-GetActorForwardVector()).Dot(Ray.GetSafeNormal2D())<.97 ||
         !Clear(GetActorLocation()+Eyes,Origin) || (!Pin &&
         (!Clear(GetActorLocation()+Eyes,Target,Victim) || !Clear(Origin,Target,Victim)))) return;
     FHitResult H;
@@ -968,7 +969,7 @@ void ADock04Controller::GuardHit()
 {
     auto* Op=Cast<ACoopOperator>(GetPawn());
     auto* State=GetWorld()->GetGameState<ADock04State>();
-    if (!HasAuthority() || !Op || Op->Life || !State || State->Outcome || Safe(Op->GetActorLocation())) return;
+    if (!HasAuthority() || !Op || Op->Life || !State || State->Outcome || Safe(Op->GetActorLocation(),State->IsNightShift())) return;
     HealthChanged();
     Health=FMath::Max(0,Health-(State->IsTraining()?6:(Kit&16)?8:12));
     UE_LOG(LogTemp,Display,TEXT("Dock guard damage remaining=%d"),Health);

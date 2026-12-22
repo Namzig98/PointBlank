@@ -2,7 +2,7 @@ namespace Safes
 {
 constexpr float Cycle=2.4f, Detection=4.f;
 struct FSite { int Box; FVector SwitchPoint; };
-const FSite Warehouse[]={{NightShift::SafeBox,{-1010,-1620,138}}};
+const FSite Warehouse[]={{NightShift::SafeBox,FruitCo::SecurityPanel}};
 const FSite Practice[]={{0,{-1942,-2160,138}}};
 
 TConstArrayView<FSite> Sites(const ADock04State& State)
@@ -221,7 +221,7 @@ void ADock04State::SendDrillGuard(int Slot)
         {
             Closest->bAnsweredDrill=true;
             Closest->Route.Reset();
-            Closest->DrillGoal=PushCount?FVector(1560,-205,2):FVector(1460,185,2);
+            Closest->DrillGoal=PushCount?FVector(2330,340,2):FVector(2390,-30,2);
             Closest->DrillOrderUntil=GetWorld()->GetTimeSeconds()+DrillEnds[Slot]-Now;
             ++PushCount;
             UE_LOG(LogTemp,Display,TEXT("NS01 drill redirected post=%d"),Closest->Post);
@@ -287,7 +287,7 @@ void ADock04State::TickHeist(float Dt)
         if (Op && !Op->Life && !bSecurityOff && !bLeaving && SecurityLevel<2 && DockSecurity::Enabled(*this))
         {
             const FVector At=Op->GetActorLocation();
-            if (IsNightShift() && FMath::Abs(At.X+2234)<98 && FMath::Abs(At.Y-100)<280 && At.Z<360)
+            if (IsNightShift() && FMath::Abs(At.X-FruitCo::Beams_Dock04.X)<98 && FMath::Abs(At.Y-FruitCo::Beams_Dock04.Y)<200 && At.Z<360)
             {
                 RaiseSecurity(At,true);
                 UE_LOG(LogTemp,Display,TEXT("NS02 loading beam crossed"));

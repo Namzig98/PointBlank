@@ -10,8 +10,9 @@ bool Enabled(const ADock04State& State)
 }
 
 // The van alley is never a destination for a security response.
-bool InAlley(const FVector& P)
+bool InAlley(const FVector& P,bool Night)
 {
+    if (Night) return P.Y>2030 && P.X< -2200;
     return P.X < -2700 && FMath::Abs(P.Y-Dock04::VanRear.Y)<1200;
 }
 
@@ -68,10 +69,11 @@ void ADock04State::PageReceiving()
         if (It->bDown || It->Alerted() || It->Duty!=EDockDuty::Defend) continue;
         switch (It->Post)
         {
-            case 0: It->PageGoal={-1510,-95,2}; break;
-            case 1: It->PageGoal={-235,600,2}; break;
-            case 6: It->PageGoal={1750,1400,2}; break;
-            case 12: It->PageGoal={1980,1030,2}; break;
+            case 0: It->PageGoal=FruitCo::Guard00_DeliveryCall+FVector(0,0,2); break;
+            case 4: It->PageGoal=FruitCo::Guard04_DeliveryCall+FVector(0,0,2); break;
+            // Round the corner into Receiving so the delivery post does not watch the locker exit.
+            case 6: It->PageGoal=FruitCo::Guard06_DeliveryCall+FVector(380,-440,2); break;
+            case 12: It->PageGoal=FruitCo::Guard12_DeliveryCall+FVector(0,0,2); break;
             default: continue;
         }
         It->Route.Reset();
@@ -90,7 +92,7 @@ void ADock04State::CallNightBackup()
     // Consume the one dispatch even on a veto. A crew checking the door
     // must never cause a delayed spawn when they turn their backs.
     bBackupSent=true;
-    const FVector Starts[]={{295,2430,2},{850,2710,2}};
+    const FVector Starts[]={FruitCo::Reinforcement_1+FVector(0,0,2),FruitCo::Reinforcement_2+FVector(0,0,2)};
     for (TActorIterator<ACoopOperator> It(GetWorld());It;++It)
     {
         const FVector At=It->GetActorLocation();
@@ -111,7 +113,7 @@ void ADock04State::CallNightBackup()
 
     for (int I=0;I<2;++I)
     {
-        const FVector Goal=I?FVector(-980,820,2):FVector(-128,660,2);
+        const FVector Goal=I?FVector(1650,1320,2):FVector(1910,1050,2);
         ADockGuard::SpawnPost(*GetWorld(),13+I,Starts[I],Goal,180);
         for (TActorIterator<ADockGuard> It(GetWorld());It;++It)
         {
@@ -132,7 +134,7 @@ void ADock04State::CallNightBackup()
 
 void ADock04State::RaiseSecurity(FVector Point,bool Loud)
 {
-    if (!DockSecurity::Enabled(*this) || (bSecurityOff && !IsNightShift()) || DockSecurity::InAlley(Point) || SecurityLevel>=2) return;
+    if (!DockSecurity::Enabled(*this) || (bSecurityOff && !IsNightShift()) || DockSecurity::InAlley(Point,IsNightShift()) || SecurityLevel>=2) return;
     const float Now=GetServerWorldTimeSeconds();
     SecurityPoint=Point;
     // A lone sound gives the crew a chance to go quiet. Confirmed contact

@@ -56,7 +56,7 @@ struct FDockBuilder
     const TCHAR* Prefix;
     explicit FDockBuilder(ADock04State* InOwner,const TCHAR* InPrefix=TEXT("Dock04")) : Owner(InOwner),Prefix(InPrefix) {}
 
-    void Box(FVector Center, FVector Size, uint32 RGB, double Yaw=0, bool Solid=true)
+    void Box(FVector Center, FVector Size, uint32 RGB, double Yaw=0, bool Solid=true, double Pitch=0)
     {
         if (!ensure(Size.GetMin()>0 && !Center.ContainsNaN())) return;
         if (Solid && Owner->Navigation) Owner->Navigation->AddBox(Center,Size);
@@ -83,7 +83,7 @@ struct FDockBuilder
             Mat->SetVectorParameterValue(TEXT("Color"), FLinearColor::FromSRGBColor(Paint(RGB)));
             Group->SetMaterial(0, Mat);
         }
-        Group->AddInstance(FTransform(FRotator(0,Yaw,0), Center, Size/100.), false);
+        Group->AddInstance(FTransform(FRotator(Pitch,Yaw,0), Center, Size/100.), false);
         ++Boxes;
     }
 
@@ -135,14 +135,6 @@ struct FDockBuilder
 }
 
 #include "DockNightLayout.inl"
-namespace NightShift
-{
-constexpr int SafeBox=6;
-constexpr uint16 Unlocked=1u<<SafeBox;
-const FVector Boxes[]={{-1170,-800,86},{-735,-1650,86},{550,-750,86},{2000,1200,86},{-740,-1620,462},{1660,-1560,462},{1970,50,86}};
-const FVector Payroll=Boxes[SafeBox]+FVector(0,0,11);
-const FVector ServiceEntry(-400,1800,150);
-}
 #include "DockKillhouse.inl"
 #include "DockSecurity.inl"
 #include "DockGarageLayout.inl"
@@ -173,7 +165,7 @@ TArray<FTask,TInlineAllocator<2>> Tasks(const ADock04State& State,const ACoopOpe
             if (!IsValid(State.Carrier.Get()))
                 Result.Add(FTask{EJob::Cash,State.DropPoint.IsZero()?NightShift::Payroll:FVector(State.DropPoint),TEXT("Take payroll")});
             else if (State.Carrier==&Player)
-                Result.Add(FTask{EJob::Load,Van+Dock04::NightOffset,TEXT("Load payroll")});
+                Result.Add(FTask{EJob::Load,FruitCo::VanLoading+FVector(-12,0,108),TEXT("Load payroll")});
         }
     }
     return Result;
@@ -504,9 +496,9 @@ void ADock04Mode::InitGame(const FString& MapName, const FString& Options, FStri
         else if (UGameplayStatics::HasOption(Options,TEXT("Killhouse"))) GameStateClass=ADockTrainingState::StaticClass();
     }
     const bool Garage=GameStateClass==ADockGarageState::StaticClass();
-    const FVector Offset=GameStateClass==ADockNightShiftState::StaticClass()?Dock04::NightOffset:FVector::ZeroVector;
+    const bool Night=GameStateClass==ADockNightShiftState::StaticClass();
     for (int32 I=0; I<4; ++I)
-        if (auto* Spot = GetWorld()->SpawnActor<APlayerStart>(Garage?FVector(-620,-225+150*I,92):Dock04::Spawn(I)+Offset, FRotator(0,Dock04::SpawnYaw,0)))
+        if (auto* Spot = GetWorld()->SpawnActor<APlayerStart>(Garage?FVector(-620,-225+150*I,92):Night?Dock04::NightSpawn(I):Dock04::Spawn(I), FRotator(0,Night?180.:Dock04::SpawnYaw,0)))
             Spot->PlayerStartTag = TEXT("Crew");
 }
 
@@ -558,13 +550,13 @@ void ADock04State::BeginPlay()
         {
             for (int I=0;I<3;++I)
             {
-                auto* Beam=Prop(*FString::Printf(TEXT("LightCurtain%d"),I),{-2234,100,40.+56*I},{3,555,3},Dock04::Red);
+                auto* Beam=Prop(*FString::Printf(TEXT("LightCurtain%d"),I),FruitCo::Beams_Dock04+FVector(0,0,40.+56*I),{3,400,3},Dock04::Red);
                 Beam->SetCollisionEnabled(ECollisionEnabled::NoCollision);
                 LoadingBeams.Add(Beam);
             }
-            ServiceDoor=Prop(TEXT("ServiceShutter"),NightShift::ServiceEntry,{340,32,300},Dock04::Iron);
-            RouteShutters.Add(Prop(TEXT("LoadingShutter"),{-2200,100,180},{30,560,360},Dock04::Red));
-            RouteShutters.Add(Prop(TEXT("PayrollShutter"),{1100,100,150},{30,340,300},Dock04::Red));
+            ServiceDoor=Prop(TEXT("ServiceShutter"),NightShift::ServiceEntry,{280,26,300},Dock04::Iron);
+            RouteShutters.Add(Prop(TEXT("LoadingShutter"),NightShift::Loading,{30,400,420},Dock04::Red));
+            RouteShutters.Add(Prop(TEXT("PayrollShutter"),NightShift::Counting,{260,24,280},Dock04::Red));
             for (int I=0;I<RouteShutters.Num();++I)
             {
                 auto* Door=RouteShutters[I].Get();

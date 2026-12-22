@@ -49,53 +49,48 @@ bool FDockNavigation::WarehousePath(const AActor& Guard,EDockMove Move,FVector T
     const double Deck=Upper->Origin.Z;
     const bool Above=Start.Z>=Deck-.1;
     const bool Steps=!Above && Start.Z>2.1;
-    const bool Landing=Above && Start.Y>-620;
+
     const bool Shift=Move==EDockMove::Overwatch;
     const bool Transit=Move==EDockMove::Return || Move==EDockMove::Patrol;
     const bool ContactUp=Target.Z>Deck;
     // Preference < 0 requests the lower approach when no window works.
     const bool Up=Shift ? (ContactUp || Preference>=0) : Target.Z>=Deck-.1;
-    if (!Steps && !Landing && !Shift && (!Transit || Up==Above))
+    if (!Steps && !Shift && (!Transit || Up==Above))
         return (Above?*Upper:*this).FloorPath(Guard,Start,Move,Target,Anchor,A,B,Avoid,Out,Preference);
     if (!Shift && !Transit) return false;
 
     auto& World=*Guard.GetWorld();
     const FCollisionQueryParams Query(NAME_None,false,&Guard);
     double Best=MAX_dbl;
-    for (double Side:{-1.,1.})
+    struct FFlight { FVector Foot,Crest,Landing; };
+    const FFlight Flights[]={
+        {{-1610,1900,2},{-920,1900,Deck},{-855,1900,Deck}},
+        {{986,1900,2},{1680,1900,Deck},{1736,1900,Deck}},
+        {{800,-1920,2},{800,-1230,Deck},{808,-1165,Deck}}};
+    for (const auto& Flight:Flights)
     {
-        if ((Steps || Landing) && ((Start.X < -550)!=(Side<0))) continue;
-        const double Base=Side<0?-1100.:0.;
-        // Leave passing room on both flights, including the landing turn.
-        const double Lane=Up?-445.:-335.;
-        const FVector Foot(Base-Side*52,Lane,2);
-        const FVector Crest(Base+Side*780,Lane,Deck),Turn(Base+Side*(Up?880:992),Lane,Deck);
-        const FVector Door(Turn.X,-720,Deck);
+        const auto& [Foot,Crest,Landing]=Flight;
+        if (Steps && FMath::PointDistToSegment(Start,Foot,Crest)>100) continue;
         TArray<FVector> Path;
-        if (Steps || Landing || Above!=Up)
+        if (Steps || Above!=Up)
         {
-            if (!Steps && !Landing)
+            if (!Steps)
             {
                 const auto& From=Above?*Upper:*this;
-                if (!From.FloorPath(Guard,Start,EDockMove::Return,Above?Door:Foot,Anchor,A,B,Avoid,Path,0)) continue;
+                if (!From.FloorPath(Guard,Start,EDockMove::Return,Above?Landing:Foot,Anchor,A,B,Avoid,Path,0)) continue;
             }
             if (Up)
             {
-                if (!Landing) Path.Add(Crest);
-                if (!Landing || (Start.X-Turn.X)*Side < -5) Path.Add(Turn);
-                Path.Add(Door);
+                Path.Add(Crest);
+                Path.Add(Landing);
             }
             else
             {
-                if (!Steps)
-                {
-                    if (!Landing || Start.Y<-400) Path.Add(Turn);
-                    Path.Add(Crest);
-                }
+                if (!Steps) Path.Add(Crest);
                 Path.Add(Foot);
             }
         }
-        else if (Side>0) break;
+        else if (&Flight!=Flights) break;
         const FVector Entry=Path.IsEmpty()?Start:Path.Last();
         auto Try=[&](FVector End,EDockMove Intent)
         {
@@ -118,9 +113,8 @@ bool FDockNavigation::WarehousePath(const AActor& Guard,EDockMove Move,FVector T
         }
         else
         {
-            for (double X:{-773.,-670.,250.,414.})
+            for (FVector P:{FVector(-750,1080,Deck),FVector(340,1080,Deck),FVector(655,-132,Deck),FVector(470,86,Deck),FVector(975,-650,Deck)})
             {
-                const FVector P(X,-670,Deck);
                 const FVector End=Target+(P-Target).GetSafeNormal()*90;
                 if (World.LineTraceTestByChannel(P+FVector(0,0,154),End,ECC_Visibility,Query) ||
                     World.LineTraceTestByChannel(P+FVector(0,0,120),End,ECC_Visibility,Query)) continue;
@@ -146,7 +140,7 @@ bool FDockNavigation::FloorPath(const AActor& Guard,FVector Start,EDockMove Move
     FRandomStream Picks(Preference);
     const int SideBias=Picks.FRand()<.5f?-1:1;
     const FVector Up(0,0,88);
-    const float Limit=Transit?4400.f:Flank?2900.f:Shelter?650.f:Fire?800.f:1150.f;
+    const float Limit=Transit?7800.f:Flank?2900.f:Shelter?650.f:Fire?800.f:1150.f;
     const FCollisionQueryParams Query(SCENE_QUERY_STAT(DockPath),false,&Guard);
     auto& World=*Guard.GetWorld();
     const auto Body=FCollisionShape::MakeCapsule(32,83);

@@ -10,7 +10,7 @@ static void NightContactCheck(UWorld& World)
     {
         ++Guards;
         Shots+=It->Reports;
-        if (It->GetActorLocation().Z>370 && FMath::Abs(It->GetActorLocation().Y-(It->Post==8?-1380.:-735.))>75) ++UpperPatrols;
+        if (It->GetActorLocation().Z>370 && FVector::Dist2D(It->GetActorLocation(),It->A)>75) ++UpperPatrols;
     }
     static int SeenMoving=0;
     if (UpperPatrols>SeenMoving)
@@ -23,8 +23,8 @@ static void NightContactCheck(UWorld& World)
         UE_LOG(LogTemp,Display,TEXT("NS01 contact spawn guards=%d shots=%d"),Guards,Shots);
         ensureAlways(Guards==7 && !Shots);
         // The enlarged slab must not expose its outer edge behind loading.
-        for (double X:{-3000.,-2700.,-2350.})
-            ensureAlways(World.LineTraceTestByChannel({X,-2250,130},{X,-2630,130},ECC_Visibility));
+        for (double X:{-3450.,-3800.,-4200.})
+            ensureAlways(World.LineTraceTestByChannel({X,2270,40},{X,1400,40},ECC_Visibility));
         Point=0;
     }
     APawn* Pawn=PC->GetPawn();
@@ -35,7 +35,7 @@ static void NightContactCheck(UWorld& World)
         Point=99;
         return;
     }
-    const FVector Path[]={{-5580,-2900,0},{-5580,-1130,0},{-4660,-1130,0},{-4660,-1780,0},{-3610,-1780,0},{-3610,-1000,0},{-2870,-1090,0},{-1470,-1150,0}};
+    const FVector Path[]={{-3720,2340,0},{-4350,2350,0},{-4800,2280,0},{-4840,2030,0},{-4830,1770,0},{-4760,1660,0},{-4840,1510,0},{-4860,1160,0},{-4570,435,0},{-4200,180,0},{-3810,-160,0},{-3000,-200,0},{-2540,-200,0},{-2030,-200,0}};
     if (Point>=int(UE_ARRAY_COUNT(Path))) return;
     const FVector To=Path[Point]-Pawn->GetActorLocation();
     PC->SetControlRotation(To.GetSafeNormal2D().Rotation());
@@ -150,7 +150,7 @@ void ADock04State::CheckNightShift()
             auto* Member=Crew[I];
             auto* Pawn=CastChecked<ACoopOperator>(Member->GetPawn());
             ensureAlways(Member->Kit==(Trip?1:3));
-            ensureAlways(Pawn->TeleportTo(Dock04::Spawn(I)+Dock04::NightOffset+FVector(820,0,0),FRotator::ZeroRotator));
+            ensureAlways(Pawn->TeleportTo(Dock04::NightSpawn(I)+FVector(-510,0,0),FRotator::ZeroRotator));
             ensureAlways(!AtVan(*Pawn));
             if (!Trip)
             {
@@ -188,10 +188,10 @@ void ADock04State::CheckNightShift()
             if (ReviewIndex<0)
             {
                 const FVector Home=Op->GetActorLocation();
-                ensureAlways(Op->TeleportTo({-1160,-1580,96},FRotator::ZeroRotator));
+                ensureAlways(Op->TeleportTo({-1870,950,96},FRotator::ZeroRotator));
                 Host->ServerUse();
                 ensureAlways(bSecurityOff && !SecurityLevel);
-                ensureAlways(Op->TeleportTo({1810,50,96},FRotator::ZeroRotator));
+                ensureAlways(Op->TeleportTo({2470,-240,96},FRotator::ZeroRotator));
                 Host->ServerDrill();
                 ensureAlways(SecurityLevel==2 && DrillEnds[0]>Now+21);
                 ensureAlways(Op->TeleportTo(Home,FRotator::ZeroRotator));
@@ -222,7 +222,7 @@ void ADock04State::CheckNightShift()
             if (!ensureAlways(Team[0] && Team[1] && Team[2] && Team[4])) return;
             auto& Victim=*Team[0];
             auto& Scout=*Team[1];
-            const FVector Door(-975,-1330,140);
+            const FVector Door(-2080,500,140);
             static FVector PreviousScout;
             static double LastSample=0,PeakSpeed=0,DistanceMoved=0;
             static int Captures=0;
@@ -252,11 +252,17 @@ void ADock04State::CheckNightShift()
             }
             if (ReviewIndex<0)
             {
-                Victim.SetActorLocationAndRotation({-1380,-970,2},FRotator::ZeroRotator);
+                for (auto* Member:{Team[1],Team[2]})
+                {
+                    Member->Route.Reset();
+                    Member->Hold=Member->Decision=0;
+                    Member->Checks=0;
+                }
+                Victim.SetActorLocationAndRotation({-2280,650,2},FRotator::ZeroRotator);
                 Victim.SetActorEnableCollision(true);
-                Scout.SetActorLocationAndRotation({-530,-940,2},FRotator(0,180,0));
-                Team[2]->SetActorLocationAndRotation({-180,-1130,2},FRotator(0,180,0));
-                ensureAlways(Op->TeleportTo({-1770,-970,96},FRotator::ZeroRotator));
+                Scout.SetActorLocationAndRotation({-2200,-530,2},FRotator(0,180,0));
+                Team[2]->SetActorLocationAndRotation({-2340,-230,2},FRotator(0,180,0));
+                ensureAlways(Op->TeleportTo({-2590,650,96},FRotator::ZeroRotator));
                 Until=Now+.6;
             }
             else if (ReviewIndex==0)
@@ -277,16 +283,18 @@ void ADock04State::CheckNightShift()
                 ensureAlways(Victim.bDown);
                 // Take cover behind the solid end of the divider. A defender
                 // checking the doorway can see the original firing position.
-                ensureAlways(Op->TeleportTo({-1130,-875,96},FRotator::ZeroRotator));
+                ensureAlways(Op->TeleportTo({-2530,765,96},FRotator::ZeroRotator));
                 for (auto* G:{Team[1],Team[2]})
                 {
                     ensureAlways(G->Vigilance>23 && FVector::Dist2D(G->Focus,Door)<5);
                     G->SetActorEnableCollision(true);
                     G->SetActorTickEnabled(true);
                 }
+                // Let the scout take the single investigation slot before the second sentry.
+                Team[2]->Decision=1.6f;
                 PreviousScout=Scout.GetActorLocation();
                 LastSample=Now;
-                auto* Observer=GetWorld()->SpawnActor<ACameraActor>(FVector(-170,-1550,135),FRotator(-5,137,0));
+                auto* Observer=GetWorld()->SpawnActor<ACameraActor>(FVector(-1750,-635,135),FRotator(-5,110,0));
                 // The operator normally restores its own view every tick.
                 Op->SetActorTickEnabled(false);
                 Host->SetViewTarget(Observer);
@@ -308,7 +316,7 @@ void ADock04State::CheckNightShift()
                     Op->SetActorTickEnabled(true);
                     Team[2]->InspectFallen();
                     ensureAlways(!Team[2]->KnownBodies.Contains(&Victim));
-                    ensureAlways(Op->TeleportTo({-1160,-1330,96},FRotator::ZeroRotator));
+                    ensureAlways(Op->TeleportTo({-2080,605,96},FRotator::ZeroRotator));
                     Host->SetControlRotation(FRotator(-7,5,0));
                     Until=Now+.12;
                 }
@@ -327,7 +335,7 @@ void ADock04State::CheckNightShift()
                 ensureAlways(Scout.Reports+Team[2]->Reports>0);
                 UE_LOG(LogTemp,Display,TEXT("NS01 attention after exposure shots=%d"),Scout.Reports+Team[2]->Reports);
                 auto& Witness=*Team[4];
-                Witness.SetActorLocationAndRotation({-1910,-1100,2},FRotator(0,180,0));
+                Witness.SetActorLocationAndRotation({-2590,650,2},FRotator(0,180,0));
                 Witness.Transition(EDockAlert::Patrol);
                 Witness.Vigilance=0;
                 Witness.BodyScan=0;
@@ -348,7 +356,7 @@ void ADock04State::CheckNightShift()
             for (TActorIterator<ADockGuard> G(GetWorld());G;++G)
             {
                 ++Live;
-                if (G->Post>=13 && G->GetActorLocation().Y<1710) ++Entered;
+                if (G->Post>=13 && G->GetActorLocation().Y<1420) ++Entered;
             }
             if (ReviewIndex==8)
             {
@@ -358,10 +366,10 @@ void ADock04State::CheckNightShift()
                 ensureAlways(DrillPushes[0]==1);
                 DrillEnds[0]=0;
                 SecurityLevel=3;
-                ensureAlways(Op->TeleportTo({-370,1490,96},FRotator::ZeroRotator));
+                ensureAlways(Op->TeleportTo({2260,1320,96},FRotator::ZeroRotator));
                 CallNightBackup();
                 ensureAlways(bBackupSent && !bServiceOpen);
-                ensureAlways(Op->TeleportTo(Dock04::VanRear+Dock04::NightOffset+FVector(300,0,96),FRotator::ZeroRotator));
+                ensureAlways(Op->TeleportTo(Dock04::NightSpawn(0),FRotator::ZeroRotator));
                 CallNightBackup();
                 ensureAlways(!bServiceOpen);
                 ++ReviewIndex;
@@ -423,7 +431,7 @@ void ADock04State::CheckNightShift()
             // Test independent cues on a quiet post. All actors are frozen
             // here so no outside sound or vision can promote suspicion.
             auto& Probe=*Posts[0];
-            Probe.SetActorLocationAndRotation({-1600,80,2},FRotator(0,180,0));
+            Probe.SetActorLocationAndRotation({-1100,30,2},FRotator(0,180,0));
             const FVector Eye=Probe.GetActorLocation()+FVector(0,0,154);
             const FVector Front=Eye+FVector(275,0,0);
             const FVector Far=Eye+FVector(0,1200,0);
@@ -436,7 +444,7 @@ void ADock04State::CheckNightShift()
             ensureAlways(Probe.Alert==EDockAlert::Suspicious && !Probe.Threat.IsValid());
             Probe.React({EDockCue::Impact,Front,650,150});
             ensureAlways(Probe.Alert==EDockAlert::Investigate && !Probe.bSaw);
-            Probe.React({EDockCue::Flash,Eye+FVector(0,-920,0),1600,0,3});
+            Probe.React({EDockCue::Flash,Eye+FVector(0,920,0),1600,0,3});
             ensureAlways(Probe.Blind==0);
             Probe.React({EDockCue::Flash,Eye-FVector(275,0,0),900,0,3});
             const float Rear=Probe.Blind;
@@ -463,8 +471,8 @@ void ADock04State::CheckNightShift()
         const bool East=ReviewIndex>=4;
         const int StairPhase=ReviewIndex%4;
         auto& G=*Posts[East?3:2];
-        const FVector Home(East?-156.:-887.,-390,2);
-        const FVector PlayerSpot(East?60.:-1450.,East?955.:701.,96);
+        const FVector Home(East?990.:-1610.,1720,2);
+        const FVector PlayerSpot(East?310.:-490.,515,96);
         const FVector At=G.GetActorLocation();
         if (StairPhase==0)
         {
@@ -495,13 +503,13 @@ void ADock04State::CheckNightShift()
         }
         else if (StairPhase==2)
         {
-            if (At.Z>377 && At.Y<-635 && At.X>-1000 && At.X<600 && AtVan(*Op))
+            if (At.Z>=401 && At.Y<1190 && G.Route.IsEmpty() && AtVan(*Op))
             {
                 ensureAlways(Op->TeleportTo(PlayerSpot,FRotator::ZeroRotator));
                 Until=Now;
                 Host->SetControlRotation((At+FVector(0,0,50)-PlayerSpot).Rotation());
             }
-            if (At.Z>377 && G.Reports>0)
+            if (At.Z>=401 && G.Reports>0)
             {
                 UE_LOG(LogTemp,Display,TEXT("NS01 upper fire east=%d at %s"),East,*At.ToString());
                 if (Count==1) FScreenshotRequest::RequestScreenshot(East?TEXT("NS01_EastFire.png"):TEXT("NS01_WestFire.png"),true,false);
@@ -512,7 +520,7 @@ void ADock04State::CheckNightShift()
         }
         else if (StairPhase==3 && Now>=Until && !AtVan(*Op))
         {
-            ensureAlways(Op->TeleportTo(Dock04::VanRear+Dock04::NightOffset+FVector(300,0,96),FRotator::ZeroRotator));
+            ensureAlways(Op->TeleportTo(Dock04::NightSpawn(0),FRotator::ZeroRotator));
         }
         else if (StairPhase==3 && At.Z<3 && FVector::Dist2D(At,Home)<12)
         {
@@ -540,17 +548,22 @@ void ADock04State::CheckNightShift()
             CaptureAt=Now+.12;
         }
     };
+    if (Outcome && Step!=7)
+    {
+        UE_LOG(LogTemp,Error,TEXT("NS01 unexpected outcome=%d trip=%d step=%d way=%d"),Outcome,Trip,Step,Way);
+        return;
+    }
     if (Step==1)
     {
         if (Now<1.0) return;
         for (int I=0;I<4;++I)
-            ensureAlways(GetWorld()->LineTraceTestByChannel(Dock04::Spawn(I)+Dock04::NightOffset+FVector(0,0,60),NightShift::Payroll,ECC_Visibility));
+            ensureAlways(GetWorld()->LineTraceTestByChannel(Dock04::NightSpawn(I)+FVector(0,0,60),NightShift::Payroll,ECC_Visibility));
         ensureAlways(!Shipment->IsVisible() && !ClosedRoutes);
         // First run isolates physical lockdown and settlement. Second run
         // leaves the full roster active to verify the actual stealth route.
         if (Trip) NightShift::Deploy(*GetWorld(),PatrolScale);
-        for (double Y:{-1150.,100.})
-            ensureAlways(GetWorld()->LineTraceTestByChannel({-5810,-2900,155},{-2200,Y,155},ECC_Visibility));
+        for (double Y:{850.,-200.})
+            ensureAlways(GetWorld()->LineTraceTestByChannel({-3350,2370,35},{-2700,Y,155},ECC_Visibility));
         Shot(TEXT("Van"),0);
         Step=2;
         Way=0;
@@ -561,19 +574,16 @@ void ADock04State::CheckNightShift()
     if (Now<Until) return;
     if (Step==2 || Step==8 || Step==6)
     {
-        const FVector2D Alley[]={{-5580,-2900},{-5580,-1130},{-4660,-1130},{-4660,-1780},{-3610,-1780},{-3400,-1580},{-3610,-1000}};
-        const FVector2D Loading[]={{-2890,-1000},{-2890,100},{-2450,100},{-1350,100},{-1350,-125},{-790,-125},
-            {-790,-390},{-2020,-390},{-2020,-1400},{-765,-1460},{-765,-930},{-70,-930},{-70,-1390},
-            {940,-1390},{940,-390},{-160,-390},{-160,472},{790,472},{790,100},{940,100},{940,1340},{1635,1340},{1635,640},{1440,615},{1440,130},{1635,100},{1810,50}};
-        const FVector2D Staff[]={{-2880,-1000},{-2880,-1150},{-1640,-1150},{-1640,-1330},{-1160,-1580},
-            {-1180,-1330},{-300,-1330},{-300,-950},{700,-950},{700,-1220},{1560,-1220},{1560,50},{1810,50}};
-        const FVector2D Exit[]={{1560,50},{1560,-1220},{700,-1220},{700,-950},{-300,-950},{-300,-1330},
-            {-1640,-1330},{-1640,-1150},{-2880,-1150},{-2880,-1010},{-3610,-1010},{-3610,-1780},{-4660,-1780},
-            {-4660,-1130},{-5580,-1130},{-5580,-2900},{-6895,-2900}};
+        const FVector2D Alley[]={{-3720,2340},{-4350,2350},{-4800,2280},{-4840,2030},{-4830,1770},{-4760,1660},{-4840,1510},{-4860,1160}};
+        const FVector2D Loading[]={{-4570,435},{-4200,180},{-3810,-160},{-3000,-200},{-2540,-200},{-2030,-200},{-1750,-280},{-1750,-1285},{-1710,-1770},{584,-1770},{673,-1920},{800,-1920},{800,-1160},{1110,-1160},{2330,-1190},{2330,-650},{2190,-510},{2140,450},{2010,450},{2010,210},{2010,20},{2340,0},{2410,-90},{2470,-240}};
+        const FVector2D Trailer[]={{-4500,435},{-4200,180},{-3775,-310},{-3775,-825},{-3775,-1270},{-2140,-1285},{-1810,-1285},{-1710,-1770},{584,-1770},{673,-1920},{800,-1920},{800,-1160},{1110,-1160},{2330,-1190},{2330,-650},{2190,-510},{2140,450},{2010,450},{2010,210},{2010,20},{2340,0},{2410,-90},{2470,-240}};
+        const FVector2D Staff[]={{-4590,825},{-3200,850},{-2800,850},{-2430,850},{-2430,1110},{-2050,1110},{-1870,980},{-2020,1100},{-2450,1136},{-2466,1180},{-2475,1320},{-2080,1320},{-2040,1595},{-1580,1610},{-1260,1660},{-1260,1370},{-760,1330},{-350,1290},{400,1270},{950,1330},{1380,1355},{1500,1300},{1940,1290},{1940,1100},{2210,1090},{2380,990},{2410,755},{2540,615},{2540,395},{2340,406},{2345,0},{2410,-90},{2470,-240}};
+        const FVector2D Exit[]={{2410,-90},{2345,0},{2340,406},{2540,395},{2540,615},{2410,755},{2380,990},{2210,1090},{1940,1100},{1940,1290},{1500,1300},{1380,1355},{950,1330},{400,1270},{-350,1290},{-760,1330},{-1260,1370},{-1260,1660},{-1580,1610},{-2040,1595},{-2080,1320},{-2475,1320},{-2466,1180},{-2450,1136},{-2020,1100},{-1870,980},{-2050,1110},{-2430,1110},{-2430,850},{-2800,850},{-3200,850},{-3900,850},{-4590,825},{-4860,1160},{-4840,1510},{-4760,1660},{-4830,1770},{-4840,2030},{-4800,2280},{-4350,2350},{-3720,2340},{-3530,2370},{-3210,2370}};
+        const bool High=FParse::Param(FCommandLine::Get(),TEXT("NightHigh"));
         const auto Path=Step==6?TConstArrayView<FVector2D>(Exit):Step==2?TConstArrayView<FVector2D>(Alley):
-            Trip?TConstArrayView<FVector2D>(Staff):TConstArrayView<FVector2D>(Loading);
+            Trip?TConstArrayView<FVector2D>(Staff):High?TConstArrayView<FVector2D>(Trailer):TConstArrayView<FVector2D>(Loading);
         const FVector Offset=FVector(Path[Way],0)-Op->GetActorLocation();
-        if (Offset.Size2D()>34)
+        if (Offset.Size2D()>10)
         {
             if (Now-SegmentStart>12)
             {
@@ -582,16 +592,16 @@ void ADock04State::CheckNightShift()
                 return;
             }
             Host->SetControlRotation(Offset.GetSafeNormal2D().Rotation());
-            Op->AddMovementInput(Offset.GetSafeNormal2D(),FMath::Min(1.,Offset.Size2D()/85.));
+            Op->AddMovementInput(Offset.GetSafeNormal2D(),FMath::Min(1.,Offset.Size2D()/49.));
             return;
         }
         SegmentStart=Now;
-        Until=Now+.32;
+        Until=Now+.18;
         if (Step==2)
         {
-            if (Way==0) Shot(TEXT("Boiler"),90);
-            if (Way==1) Shot(TEXT("Bend"),0);
-            if (Way==4) Shot(TEXT("Court"),90);
+            if (Way==0) Shot(TEXT("Lane"),170);
+            if (Way==1) Shot(TEXT("Bend"),-115);
+            if (Way==4) Shot(TEXT("Court"),-78);
             if (Way==5)
             {
                 Shot(TEXT("Intercom"),0);
@@ -601,8 +611,7 @@ void ADock04State::CheckNightShift()
                     const float Original=DeliveryUntil;
                     Host->ServerUse();
                     ensureAlways(Original>Now && Original==DeliveryUntil);
-                    Op->Crouch();
-                    SegmentStart=Until=Now+15;
+                    SegmentStart=Until=Now+6;
                 }
                 else Until=Now+.6;
             }
@@ -611,51 +620,45 @@ void ADock04State::CheckNightShift()
         }
         if (Step==8)
         {
-            if (Way==0) Shot(TEXT("StaffDoor"),-8);
-            if (!Trip && Way==1) Shot(TEXT("LoadingApproach"),0);
-            if (!Trip && Way==2) Shot(TEXT("Loading"),0);
-            if (!Trip && Way==3)
+            if (Way==1) Shot(TEXT("Approach"),0);
+            if (!Trip && Way==5)
             {
-                ensureAlways(SecurityLevel==2);
-                const FVector Back=Op->GetActorLocation();
-                ensureAlways(Op->TeleportTo({-1160,-1580,96},FRotator::ZeroRotator));
-                Host->ServerUse();
-                ensureAlways(SecurityLevel==2 && !bSecurityOff);
-                ensureAlways(Op->TeleportTo(Back,FRotator::ZeroRotator));
+                Shot(TEXT("Receiving"),0);
+                if (!High)
+                {
+                    ensureAlways(SecurityLevel==2);
+                    const FVector Back=Op->GetActorLocation();
+                    ensureAlways(Op->TeleportTo({-1870,950,96},FRotator::ZeroRotator));
+                    Host->ServerUse();
+                    ensureAlways(SecurityLevel==2 && !bSecurityOff);
+                    ensureAlways(Op->TeleportTo(Back,FRotator::ZeroRotator));
+                }
+                else ensureAlways(!SecurityLevel);
             }
-            if (!Trip && Way==6) Shot(TEXT("Stairs"),180,15);
-            if (!Trip && Way==7) Shot(TEXT("Landing"),-90);
-            if (!Trip && Way==8) Shot(TEXT("West"),0);
-            if (!Trip && Way==9)
+            if (!Trip && Way==Path.Num()-12)
             {
                 ensureAlways(Op->GetActorLocation().Z>450);
-                ensureAlways(InReach(*Op,{EJob::Cash,NightShift::Boxes[4],{}}));
-                Shot(TEXT("Records"),90);
+                Shot(TEXT("Landing"),0);
             }
-            if (!Trip && Way==10) Shot(TEXT("Control"),0);
-            if (!Trip && Way==13) Shot(TEXT("Dispatch"),60);
-            if (!Trip && Way==14) Shot(TEXT("Down"),180,-24);
-            if (!Trip && Way==16)
+            if (!Trip && Way==Path.Num()-8) Shot(TEXT("Roof"),152,-8);
+            if (!Trip && Way==Path.Num()-6) Shot(TEXT("Hatch"),-90,-44);
+            if (!Trip && Way==Path.Num()-4)
             {
                 ensureAlways(Op->GetActorLocation().Z<120);
-                Shot(TEXT("Floor"),-22);
+                Shot(TEXT("Counting"),0);
             }
-            if (!Trip && Way==18) Shot(TEXT("Counting"),0);
-            if (Trip && Way==2) Shot(TEXT("Security"),-28);
-            if (Trip && Way==4)
+            if (Trip && Way==1) Op->Crouch();
+            if (Trip && Way==3) Shot(TEXT("Security"),-28);
+            if (Trip && Way==6)
             {
-                for (TActorIterator<ADockGuard> G(GetWorld());G;++G)
-                    if (G->Post==0 || G->Post==1 || G->Post==6 || G->Post==12)
-                        UE_LOG(LogTemp,Display,TEXT("NS02 paged post=%d at=%s"),G->Post,*G->GetActorLocation().ToCompactString());
                 ensureAlways(!SecurityLevel && !bSecurityOff && Op->bIsCrouched);
                 Host->ServerUse();
                 ensureAlways(bSecurityOff && !LoadingBeams[0]->IsVisible());
             }
-            if (Trip && Way==7) Shot(TEXT("Staff"),0);
+            if (Trip && Way==17) Shot(TEXT("Staff"),0);
         }
-        else if (Way==0) Shot(TEXT("StaffExit"),-90);
-        else if (Way==1) Shot(TEXT("Office"),180);
-        else if (Trip && Way==8) Op->UnCrouch();
+        else if (Way==0) Shot(TEXT("StaffExit"),96);
+        else if (Trip && Way==30) Op->UnCrouch();
         if (++Way<Path.Num()) return;
         Way=0;
         UE_LOG(LogTemp,Display,TEXT("NS01 walked trip=%d step=%d time=%.2f"),Trip,Step,Now);
@@ -685,7 +688,7 @@ void ADock04State::CheckNightShift()
         ensureAlways(Safes::Nearby(*this,*Op)==NightShift::SafeBox && !OpenSafes);
         Host->ServerPack(uint8(EJob::Cash),false);
         ensureAlways(!Carrier);
-        Shot(TEXT("Safe"),0,-17);
+        Shot(TEXT("Safe"),-74,-22);
         Step=3;
         Until=Now+.6;
         return;
@@ -701,9 +704,9 @@ void ADock04State::CheckNightShift()
         else
         {
             Host->ServerDrill();
-            ensureAlways(SecurityLevel==3 && Safes::Running(*this,NightShift::SafeBox));
+            ensureAlways(SecurityLevel>=2 && Safes::Running(*this,NightShift::SafeBox));
         }
-        Shot(TEXT("Before"),180);
+        Shot(TEXT("Before"),-74,-28);
         Until=Now+(Trip?1.2:1.);
         Step=4;
         return;
@@ -713,19 +716,19 @@ void ADock04State::CheckNightShift()
         if (Trip) Host->ServerUse();
         if (!OpenSafes)
         {
-            if (ClosedRoutes==3 && ReviewIndex!=88) { Shot(TEXT("After"),180); ReviewIndex=88; }
+            if (ClosedRoutes==3 && ReviewIndex!=88) { Shot(TEXT("After"),-74,-28); ReviewIndex=88; }
             return;
         }
         ensureAlways(Shipment->IsVisible() && ClosedRoutes==(Trip?0:3));
         ensureAlways(Trip?(!SecurityLevel && bSecurityOff && !(Host->Kit&HQ::PickKit)):SecurityLevel==3);
-        for (const FVector& Door : {FVector(-2200,100,160),FVector(1100,100,160),FVector(-2200,-1150,160)})
+        for (const FVector& Door : {NightShift::Loading,NightShift::Counting,FVector(-2700,850,160)})
         {
-            const FVector Span(85,0,0);
-            ensureAlways(GetWorld()->LineTraceTestByChannel(Door-Span,Door+Span,ECC_Visibility)==(!Trip && Door.Y>0));
+            const FVector Span=Door==NightShift::Counting?FVector(0,85,0):FVector(85,0,0);
+            ensureAlways(GetWorld()->LineTraceTestByChannel(Door-Span,Door+Span,ECC_Visibility)==(!Trip && Door.Y<0));
         }
         if (!Trip) Host->ServerUse();
         ensureAlways(Host->bPacking && FPackView(*this,*Op).Nearby.Contains(EJob::Cash));
-        Shot(TEXT("Pack"),0,-15);
+        Shot(TEXT("Pack"),-74,-15);
         Step=5;
         Until=Now+.7;
         return;

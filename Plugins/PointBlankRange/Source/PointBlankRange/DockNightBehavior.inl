@@ -59,10 +59,12 @@ namespace NightHearing
 enum Room { Yard, Security, Lockers, Office, Freight, Counting, Packing, West, Records, Control, Dispatch };
 Room Locate(FVector P)
 {
-    if (FMath::Abs(P.X)>2200 || FMath::Abs(P.Y)>1800) return Yard;
-    if (P.Y>=-600) return P.X<1100?Freight:P.Y<800?Counting:Packing;
-    if (P.Z>360) return P.X<-1240?West:P.X<-320?Records:P.X<620?Control:Dispatch;
-    return P.X<-975?Security:P.X<300?Lockers:Office;
+    if (FMath::Abs(P.X)>2700 || FMath::Abs(P.Y)>2000) return Yard;
+    if (P.Z>380) return P.Y<1000?Control:P.X<-700?West:P.X<900?Records:Dispatch;
+    if (P.X<-1700) return P.Y>1200?Lockers:P.Y>500?Security:Freight;
+    if (P.Y>1200) return Office;
+    if (P.X>1700 && P.Y>-500) return Counting;
+    return P.Y>200?Packing:Freight;
 }
 
 FVector Bearing(const ADock04State& State,FVector Ear,FVector Source)
@@ -71,11 +73,12 @@ FVector Bearing(const ADock04State& State,FVector Ear,FVector Source)
     if (From==To || From==Yard) return Source.GridSnap(100.);
     struct FOpening { Room A,B; int X,Y; };
     static constexpr FOpening Doors[]={
-        {Security,Yard,-2200,-1150},{Security,Lockers,-975,-1330},{Lockers,Office,300,-950},
-        {Lockers,Freight,-520,-600},{Office,Counting,1525,-600},{Freight,Yard,-2200,100},
-        {Freight,Counting,1100,100},{Freight,Packing,1100,1340},{Counting,Packing,1635,800},
-        {Freight,Yard,-400,1800},{West,Records,-1240,-1400},{Records,Control,-320,-930},
-        {Control,Dispatch,620,-1420},{West,Freight,-2034,-600},{Dispatch,Freight,934,-600}};
+        {Security,Yard,-2700,850},{Security,Lockers,-2470,1200},{Security,Freight,-2080,500},
+        {Lockers,Office,-1700,1610},{Office,Counting,1940,1200},{Office,Packing,-30,1200},
+        {Freight,Yard,-2700,-200},{Freight,Yard,-2700,-1250},{Freight,Counting,1990,-500},
+        {Freight,Packing,-450,200},{Counting,Packing,1700,1030},{West,Records,-700,1440},
+        {Control,Freight,800,-1230},{West,Office,-920,1900},{Dispatch,Office,1680,1900},
+        {Records,Dispatch,900,1100},{Control,Dispatch,900,1050}};
     FVector Best=Source.GridSnap(250.);
     double Cost=MAX_dbl;
     for (const auto& Door:Doors)
@@ -83,8 +86,7 @@ FVector Bearing(const ADock04State& State,FVector Ear,FVector Source)
         if (From!=Door.A && From!=Door.B) continue;
         const Room Next=Door.A==From?Door.B:Door.A;
         if (Next==Yard && To!=Yard) continue;
-        if (Door.A==Freight && Door.Y==100 && (State.ClosedRoutes&(Door.B==Yard?1:2))) continue;
-        if (Door.Y==1800 && !State.bServiceOpen) continue;
+        if (Door.A==Freight && (Door.Y==-200 || Door.Y==-500) && (State.ClosedRoutes&(Door.B==Yard?1:2))) continue;
         const FVector Point(Door.X,Door.Y,Ear.Z-16);
         const double Score=FVector::Dist2D(Ear,Point)+FVector::Dist2D(Source,Point)+(Next==To?0.:5000.);
         if (Score<Cost) { Best=Point; Cost=Score; }

@@ -2,21 +2,29 @@
 
 Night Shift is the warehouse job for the [30-minute slice](Game-Design.md#30-minute-vertical-slice). It replaces the earlier district contracts.
 
-**NS-01 playtest** — [Launch solo](../NightShift.cmd) or choose Night Shift in the [garage](Garage.md). The sketch below is the proposal. The current revision keeps the 44 × 36 m warehouse, secured payroll case and two lockdown shutters. The van starts behind the service lane. Follow the lit signs past the pipework into the freight court. Loading leads to the pallet floor and two stairways. Staff leads past security into lockers and the office.
+**Fruit Co. playtest** — [Launch solo](../NightShift.cmd) or choose Night Shift in the [garage](Garage.md). The crew starts in a blind lane behind the neighbouring building. The loading yard sits 1.2 m below the 54 by 40 m warehouse. Upper offices, the rack hall control cab and the indoor roof over the cold rooms sit 4 m above the main slab. The six searchable boxes are in the reefer trailer, lockers, cold store, dispatch, manager's office and upper condenser deck.
 
-The 44 × 12 m upper wing links the west landing, Records, Control and Dispatch. The two windows overlook separate floor lanes. There are two searchable boxes upstairs and four downstairs. A crew can stay on the ground or split between the stairs to contest the windows. Guards patrol assigned areas and can change floors on contact. See [guard behavior and playtest controls](Night-Shift-Guards.md). The upstairs route is optional. It uses the existing combat and sound systems. The rift and final art are deferred until route review.
+The user-supplied [layout GLB](../ArtSource/Environment/NightShift/Dock04_FruitCo_Layout.glb) and the Dock 04 Fruit Co. level map PDF informed this revision. Rebuild the generated instance list with `python ArtSource/Environment/NightShift/convert.py` from the checkout root, then rebuild PointBlankEditor. The converter reads this specific uncompressed, translation-only box export. A general Blender re-export may require changes to vertex grouping, transforms and node names. The Unreal mission builds the environment at runtime using shared instanced meshes. The van, ramp, safe, shutters, lighting and interaction props use gameplay geometry. Review their positions and the navigation links after a layout change.
 
-![Payroll ground floor and shutter locations](Payroll-Night-Shift.png)
+The receiving support was shifted and two props shortened for door clearance. A low counter screens the crouched approach to the security panel. The extra locker guard follows the delivery call around the corner into Receiving so he cannot watch the locker exit from the original marker. Three pallets of outbound fruit break the line of sight from Packing through the Dispatch doorway at crouching height. The violet device is a visual placeholder. The previous greybox diagram and its timing estimates do not describe this version.
 
 ## NS-02 route experiment
 
-**Quiet** — Bring a $600 slim pick. At the last bend before the court, press E on the receiving intercom to fake a delivery. Let the staff move, crouch through Staff and use E at Security to disable the beams, safe contact and camera. At payroll, press E to start the pick and E again on green. Success spends one pick. Pack the 3 × 2 payroll and leave while the detour holds. The call is shared, lasts 150 seconds and cannot be renewed. Guards can see and hear you while responding.
+**Quiet** — Bring a $600 slim pick. At the last bend before the court, press E on the receiving intercom to fake a delivery. Let the staff move, crouch through Staff and use E at Security to disable the beams, safe contact and camera. At payroll, press E to start the pick and E again on green. Success spends one pick. Pack the 3 × 2 payroll and leave while the detour holds. The call is shared, lasts 180 seconds and cannot be renewed. Guards can see and hear you while responding.
 
-**Loud** — Break the red beams at Loading or fire an unsuppressed weapon in the building. A confirmed sighting, drilling or opening a wired safe also triggers the alarm. The shutters close after 12 seconds when clear. Race the counting door or go through Packing. Press F at payroll and defend the drill for 22 seconds. Surviving guards can respond even after a sensor cut. Return via the office and Staff. Once the alarm is sent, cutting the panel cannot recall it.
+**Loud** — Break the red beams at Loading or fire an unsuppressed weapon in the building. A confirmed sighting, drilling or opening a wired safe also triggers the alarm. The shutters close after 12 seconds when clear. Race the ripening room shutter or circle through the packing rooms and bonded cage. Press F at payroll and defend the drill for 22 seconds. Surviving guards can respond even after a sensor cut. Return via the service corridor and Staff or use the parked reefer. Once the alarm is sent, cutting the panel cannot recall it.
 
-Both approaches pay the same $18,000 before optional loot. The standalone NightShift.cmd test profile supplies one practice pick. Standard garage play requires purchase and deployment. No new persistent currency or unlocks. The room ideas below include proposals beyond the playable test.
+**High** — Climb the side steps into the reefer at Dock 02. Cross the rear of the rack hall to the north stair and take the condenser deck. The yellow rail marks a one-way drop into the counting room. Use `Ranges/Test-NightShift.ps1 -High` to test this entrance.
 
-## The job
+All approaches pay the same $18,000 before optional loot. The standalone NightShift.cmd test profile supplies one practice pick. Standard garage play requires purchase and deployment. No new persistent currency or unlocks. The room ideas below include proposals beyond the playable test.
+
+## Route checks
+
+From PowerShell, use `./Ranges/Test-NightShift.ps1 -FullRoster` for the 13-guard solo regression or `./Ranges/Test-NightShift.ps1 -Crew -FixedCrew:$false` for four local processes at normal speed. Accelerated network playback can stall during travel. These checks isolate the drill and payout first, then deploy patrols for the quiet route. Use `-Pressure` separately for live drill response, `-Stairs` for elevated fire and `-Awareness` for doorway reactions.
+
+## Original proposal
+
+### The job
 
 The night shift is counting the cartel's payroll. Steal the cash before it leaves the building. The crew can finish the whole job without learning what is in the bonded cage.
 
