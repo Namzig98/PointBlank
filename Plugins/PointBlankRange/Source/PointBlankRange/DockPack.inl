@@ -9,7 +9,7 @@ int PackCapacity(const ACoopOperator& Player) { return Columns*PackRows(Player);
 // divider and carried value for the extra row.
 int PackTop(int Height) { return Height>BasePackRows?288:330; }
 constexpr int BagX=343,NearbyX=1029,PackWidth=1440,PackHeight=810;
-constexpr int GridX=BagX+17,Pitch=77;
+constexpr int GridX=BagX+17,PackCellPitch=77;
 constexpr uint8 Rotated=16,AutoCell=255;
 constexpr float RummageSeconds=2.2f;
 bool UnknownCase(const ADock04Controller& PC,EJob Kind)
@@ -98,7 +98,7 @@ bool PlaceCargo(ADock04State& State,const ACoopOperator& Player,EJob Item,uint8 
 }
 FIntPoint GridPoint(FVector2D P,int Height=BasePackRows)
 {
-    return {FMath::FloorToInt32((P.X-GridX)/Pitch),FMath::FloorToInt32((P.Y-PackTop(Height))/Pitch)};
+    return {FMath::FloorToInt32((P.X-GridX)/PackCellPitch),FMath::FloorToInt32((P.Y-PackTop(Height))/PackCellPitch)};
 }
 bool OnGrid(FIntPoint P,int Height) { return P.X>=0 && P.Y>=0 && P.X<Columns && P.Y<Height; }
 uint8 TargetCell(const ADock04Controller& PC,FVector2D Point,int Height)
@@ -146,7 +146,7 @@ void RecoverFind(ADock04State& State,int I)
 }
 FIntPoint BoxPoint(FVector2D P)
 {
-    return {FMath::FloorToInt32((P.X-BoxX)/Pitch),FMath::FloorToInt32((P.Y-BoxY)/Pitch)};
+    return {FMath::FloorToInt32((P.X-BoxX)/PackCellPitch),FMath::FloorToInt32((P.Y-BoxY)/PackCellPitch)};
 }
 bool OnBox(FIntPoint P) { return P.X>=0 && P.X<Columns && P.Y>=0 && P.Y<BoxRows; }
 uint8 BoxTarget(const ADock04Controller& PC,FVector2D Point)
@@ -227,8 +227,8 @@ struct FPackView
             const uint8 Cell=RaidState.Finds[uint8(K)-FirstFind].BoxCell;
             const auto P=Anchor(Cell);
             const FIntPoint D=UnknownCase(PC,K)?FIntPoint(1,1):ShapeOf(RaidState,K,Cell&Rotated);
-            const int X=BoxX+P.X*Pitch,Y=BoxY+P.Y*Pitch;
-            return {X,Y,X+D.X*Pitch-3,Y+D.Y*Pitch-3};
+            const int X=BoxX+P.X*PackCellPitch,Y=BoxY+P.Y*PackCellPitch;
+            return {X,Y,X+D.X*PackCellPitch-3,Y+D.Y*PackCellPitch-3};
         }
         const int Step=Nearby.Num()-BoxCount>2 || Nearby.ContainsByPredicate(IsFind)?86:172;
         const int X=BoxX+((I-BoxCount)%4)*Step;
@@ -483,7 +483,7 @@ void ADock04Controller::PackPointer(FVector2D Point,bool Pressed,bool Released,b
         if (DragItem && !bDragOut && View.BoxPage(LootPage))
         {
             const auto R=View.ItemRect(View.Nearby.IndexOfByKey(EJob(DragItem)),*this);
-            GrabCell={int(Point.X-R.Min.X)/Pitch,int(Point.Y-R.Min.Y)/Pitch};
+            GrabCell={int(Point.X-R.Min.X)/PackCellPitch,int(Point.Y-R.Min.Y)/PackCellPitch};
         }
         MessageUntil=0;
     }

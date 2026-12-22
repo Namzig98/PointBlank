@@ -1,0 +1,38 @@
+struct Mill
+{
+    float hash(float2 p)
+    {
+        float3 q=frac(p.xyx*float3(.1031,.103,.0973));
+        q+=dot(q,q.yzx+33.33);
+        return frac((q.x+q.y)*q.z);
+    }
+    float noise(float2 p)
+    {
+        float2 i=floor(p), f=frac(p);
+        f=f*f*(3.-2.*f);
+        return lerp(lerp(hash(i),hash(i+float2(1,0)),f.x),lerp(hash(i+float2(0,1)),hash(i+1.),f.x),f.y);
+    }
+};
+Mill F;
+float3 n=abs(Nrm);
+float2 p=n.z>.65 ? PosWS.yx : float2(n.x>n.y ? PosWS.y : PosWS.x,PosWS.z);
+// Project the citrus stencil continuously across the ribs in mesh coordinates.
+float3 color=pow(saturate(Pigment),1.85);
+float noise=F.hash(floor(p*3.));
+float wear=.52*F.noise(p*.21)+.48*noise;
+if(Pigment.g>.95 && Pigment.r<.05)
+{
+    float2 q=float2(SheetUV.x,1.-SheetUV.y-1.54);
+    float radius=length(q);
+    float a=atan2(q.y,q.x);
+    float spoke=abs(sin(a*4))*radius;
+    float ink=max(step(.865,radius)*step(radius,.935),step(radius,.80)*step(.092,radius)*step(.074,spoke));
+    color=lerp(float3(.022,.092,.091),float3(.79,.57,.285),ink*step(.19,wear)*step(.8,n.x+n.y));
+}
+else if(Pigment.r>.95 && Pigment.b>.95)
+{
+    float stripe=step(.5,frac((PosWS.z-p.x)*.028));
+    color=lerp(float3(.032,.028,.02),float3(.86,.36,.034),stripe);
+}
+float chips=smoothstep(.77,.88,wear+.075*(1-smoothstep(5.,65.,PosWS.z)));
+return lerp(color,float3(.23,.107,.045),chips)*(.83+.21*noise+.16*F.noise(p*.036));

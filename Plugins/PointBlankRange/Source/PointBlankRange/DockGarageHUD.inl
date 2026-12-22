@@ -15,9 +15,9 @@
     const TCHAR* Stations[]={TEXT("GARAGE"),TEXT("ARMORY"),TEXT("SUPPLIES"),TEXT("PLAN HEIST"),TEXT("DEPLOY"),TEXT("PERSONAL LOADOUT")};
     const int32 Station=FMath::Clamp<int32>(PC->HQPanel,0,HQ::LoadoutPanel);
     const bool HostPlayer=PC->HasAuthority();
-    const int32 CrewSize=State->PlayerArray.Num();
+    const int32 GarageCrewCount=State->PlayerArray.Num();
     const TCHAR* Mission=State->Contract?HQ::Job(State->Contract).Name:TEXT("NO CONTRACT");
-    const bool AllReady=CrewSize>0 && State->ReadyCount==CrewSize;
+    const bool AllReady=GarageCrewCount>0 && State->ReadyCount==GarageCrewCount;
     if (Station)
     {
         Redline->Image(nullptr,0,0,GW,GH,FLinearColor(.005f,.009f,.015f,.45f));
@@ -30,7 +30,7 @@
     for (int32 Slash=0;Slash<3;++Slash)
         Redline->Image(nullptr,GL+5+10*Slash,35,5,22,Amber,26);
     Redline->Label(GL+48,35,TEXT("SAFEHOUSE   /   GARAGE"),Paper,18,false,false,false,false,80);
-    Redline->Label(GR,35,FString::Printf(TEXT("CREW   %02d / 04     ·     READY   %02d / %02d"),CrewSize,int32(State->ReadyCount),CrewSize),
+    Redline->Label(GR,35,FString::Printf(TEXT("CREW   %02d / 04     ·     READY   %02d / %02d"),GarageCrewCount,int32(State->ReadyCount),GarageCrewCount),
         Paper,18,false,true,false,false,64);
     Redline->Label(GR,63,PC->bReady?TEXT("YOU   /   READY"):TEXT("YOU   /   PREPARING"),PC->bReady?Mint:Gold,16,false,true);
     Redline->Image(nullptr,GL,GH-73,GR-GL,1,Rule);

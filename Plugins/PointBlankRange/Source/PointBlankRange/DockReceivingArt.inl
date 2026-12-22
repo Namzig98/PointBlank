@@ -35,9 +35,24 @@ static UMaterialInterface* FloorFinish()
     return LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/PointBlank/Environment/NightShift/M_PB_FruitFloor.M_PB_FruitFloor"));
 }
 
+#include "DockShutterArt.inl"
+
 static void Dress(FDockBuilder& M)
 {
     if (!Active(M)) return;
+    ShutterFrames(M);
+    if (!FParse::Param(FCommandLine::Get(),TEXT("StockWorkshop")))
+    {
+        for (const auto& B:FruitCo::Blocks)
+        {
+            const TCHAR* Stem=NightShift::WorkshopPiece(B);
+            if (!Stem || !Piece(M,Stem,{B.X,B.Y,0},B.W<B.D ? -90. : 0.)) continue;
+            auto* Proxy=M.Groups.FindChecked(NightShift::WorkshopLayer|B.Color|0x1000000u);
+            Proxy->SetVisibility(false);
+            Proxy->SetCastShadow(false);
+            UE_LOG(LogTemp,Display,TEXT("NS06 workshop %s"),Stem);
+        }
+    }
     auto Part=[&](FVector P,FVector S,uint32 C,double Yaw=0.){ M.Box(P,S,C,Yaw,false); };
     auto Panel=[&](double X,double Y,double Length,double Yaw)
     {
@@ -58,11 +73,43 @@ static void Dress(FDockBuilder& M)
     }
     Panel(-2682,185,760,90);
     Panel(-2682,1045,250,90);
+    const bool bPallets=!FParse::Param(FCommandLine::Get(),TEXT("StockPallets"));
+    if (!FParse::Param(FCommandLine::Get(),TEXT("StockForklifts")))
+    {
+        int32 Trucks=0;
+        for (const auto& B:FruitCo::Blocks)
+            if (NightShift::IsLiftBody(B) && Piece(M,TEXT("DockForklift"),{B.X,B.Y,0},-90))
+                ++Trucks;
+        if (Trucks)
+        {
+            for (auto& Entry:M.Groups)
+                if (Entry.Key&NightShift::ForkliftLayer)
+                {
+                    Entry.Value->SetVisibility(false);
+                    Entry.Value->SetCastShadow(false);
+                }
+            UE_LOG(LogTemp,Display,TEXT("NS06 forklifts %d"),Trucks);
+        }
+    }
+    int32 Skids=0, Bases=0;
     for (const auto& B:FruitCo::Blocks)
     {
+        if (bPallets && NightShift::IsTimberPallet(B))
+        {
+            ++Bases;
+            if (Piece(M,TEXT("TimberPallet"),{B.X,B.Y,B.Z-B.H*.5},0,{B.W/120.,B.D/100.,B.H/15.}))
+                ++Skids;
+        }
         if (B.Color==0xE8C23A && B.W==114 && B.D==94 && (B.H==165 || B.H==105))
             Piece(M,B.H==165?TEXT("FruitHigh"):TEXT("FruitLow"),{B.X,B.Y,15});
         if (B.Color==Teal && B.W==36 && B.D==36) Piece(M,TEXT("Boot"),{B.X,B.Y,0});
+    }
+    if (Skids && Skids==Bases)
+    {
+        auto* Solid=M.Groups.FindChecked(NightShift::PalletLayer|NightShift::PalletColor|0x1000000u);
+        Solid->SetVisibility(false);
+        Solid->SetCastShadow(false);
+        UE_LOG(LogTemp,Display,TEXT("NS06 timber pallets %d"),Skids);
     }
     // Steel threshold, paired jambs and transom with an illuminated station number.
     for (double X:{-2156.,-2004.})
@@ -195,8 +242,18 @@ static void Finish(FDockBuilder& Map)
     auto* Master=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/PointBlank/Environment/NightShift/M_PB_Warehouse.M_PB_Warehouse"));
     if (!Master) return;
     UE_LOG(LogTemp,Display,TEXT("NS06 slab %s"),Slab ? TEXT("installed") : TEXT("stock"));
+    auto* Stack=FParse::Param(FCommandLine::Get(),TEXT("StockPallets")) ? nullptr :
+        LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/PointBlank/Environment/NightShift/M_PB_FruitStack.M_PB_FruitStack"));
     for (auto& Item:Map.Groups)
     {
+        if (Stack && (Item.Key&(NightShift::TallFruitLayer|NightShift::LowFruitLayer)))
+        {
+            auto* Cartons=UMaterialInstanceDynamic::Create(Stack,Item.Value);
+            Cartons->SetScalarParameterValue(TEXT("Rows"),(Item.Key&NightShift::TallFruitLayer) ? 6.f : 4.f);
+            Item.Value->SetMaterial(0,Cartons);
+            UE_LOG(LogTemp,Display,TEXT("NS06 rack loads %d"),Item.Value->GetInstanceCount());
+            continue;
+        }
         const uint32 C=Item.Key&0xffffff;
         if (Slab && C==Tile)
         {

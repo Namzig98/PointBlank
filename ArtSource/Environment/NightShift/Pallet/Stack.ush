@@ -1,0 +1,38 @@
+// Two cartons across each face. The top carries the same bands as the sides.
+bool lid=abs(Nrm.z)>.5;
+float2 q=CartonUV*float2(2,lid?2:Rows);
+float2 f=frac(q);
+float2 edge=min(f,1-f);
+float grain=frac(52.982*frac(dot(floor(PosWS*3),float3(.06711,.00584,.0371))))-.5;
+float3 paper=float3(.45,.244,.105)*(.86+.22*frac(dot(floor(q),float2(.47,.383))));
+float3 ink=float3(.018,.069,.052);
+float3 orange=float3(.54,.103,.013);
+float3 col=paper;
+if(lid) {
+    if(abs(f.y-.5)<.055) col*=.74;
+    if(abs(f.x-.76)<.115 && abs(f.y-.23)<.113) col=float3(.75,.59,.39);
+} else {
+    if(f.y>.64-.095*f.x && f.y<.94) col=ink;
+    if(abs(Nrm.y)>.5) {
+        float2 sun=(f-float2(.265,.62))*float2(2.6,1);
+        float r=length(sun);
+        if(f.y<.603 && (r<.205 || (r>.23 && r<.36 && cos(22*atan2(sun.y,sun.x))>.2))) col=orange;
+        float2 fruit=(f-float2(.728,.56))*float2(2.6,1);
+        if(length(fruit)<.198 || length(fruit-float2(.22,-.05))<.151) col=orange;
+        if(length((fruit+float2(.068,.26))*float2(.47,1))<.068) col=ink;
+        if(length(float2((abs(f.x-.5)-.306)*2.6,f.y-.698))<.077) col=.005;
+    } else {
+        if(length(float2(max(abs(f.x-.5)-.184,0)*2.1,f.y-.378))<.072) col=.006;
+        if(f.x>.07 && f.x<.265 && f.y>.29 && f.y<.53) {
+            col=float3(.74,.605,.422);
+            if(f.y>.39 && f.y<.50 && frac(f.x*47)<.46) col*=.18;
+        }
+    }
+    if(f.y<.2) col=paper*(f.y<.164?1.08:.45);
+}
+if(lid || abs(Nrm.y)>.5) {
+    if(abs(f.x-.5)<.023) col=ink*(abs(f.x-.504)<.016?1.25:.45);
+}
+float seam=min(edge.x*2.4,edge.y);
+col*=lerp(.115,1,smoothstep(.003,.048,seam));
+return col*(1+grain*.205);

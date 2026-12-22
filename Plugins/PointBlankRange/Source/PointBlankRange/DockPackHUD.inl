@@ -112,7 +112,7 @@ if (PC->bPacking && !Op->Life)
         if (Unknown)
         {
             Layer(EArt::Hatch,X,Y,DX,DY);
-            if (DY<Pitch)
+            if (DY<PackCellPitch)
             {
                 Print(X+DX/2-8,Y+10,TEXT("?"),Gold,32,true);
                 Box(X+7,Y+DY-13,DX-14,4,Line);
@@ -161,9 +161,9 @@ if (PC->bPacking && !Op->Life)
         for (int I=0;I<Columns*Height;++I)
         {
             if (Used & (1<<I)) continue;
-            const int A=X+(I%Columns)*Pitch,B=Y+(I/Columns)*Pitch;
-            Box(A,B,Pitch-3,Pitch-3,Tile);
-            Frame(A,B,Pitch-3,Pitch-3,Line);
+            const int A=X+(I%Columns)*PackCellPitch,B=Y+(I/Columns)*PackCellPitch;
+            Box(A,B,PackCellPitch-3,PackCellPitch-3,Tile);
+            Frame(A,B,PackCellPitch-3,PackCellPitch-3,Line);
         }
     };
     DrawCells(GridX,GridY,Pack.BagRows,Occupied);
@@ -171,7 +171,7 @@ if (PC->bPacking && !Op->Life)
     {
         const uint8 Cell=PositionOf(*State,K);
         const auto P=Anchor(Cell),D=ShapeOf(*State,K,Cell&Rotated);
-        const int A=GridX+P.X*Pitch,B=GridY+P.Y*Pitch,DX=D.X*Pitch-3,DY=D.Y*Pitch-3;
+        const int A=GridX+P.X*PackCellPitch,B=GridY+P.Y*PackCellPitch,DX=D.X*PackCellPitch-3,DY=D.Y*PackCellPitch-3;
         Card(K,A,B,DX,DY);
         if (K==Drag) Box(A,B,DX,DY,Glass);
     }
@@ -184,9 +184,9 @@ if (PC->bPacking && !Op->Life)
         {
             const FIntPoint Cell(P.X+I,P.Y+J);
             if (!(ToBox?OnBox(Cell):OnGrid(Cell,Pack.BagRows))) continue;
-            const int A=(ToBox?BoxX:GridX)+Cell.X*Pitch,B=(ToBox?BoxY:GridY)+Cell.Y*Pitch;
-            Box(A,B,Pitch-3,Pitch-3,Tint.CopyWithNewOpacity(.32f));
-            Frame(A,B,Pitch-3,Pitch-3,Tint);
+            const int A=(ToBox?BoxX:GridX)+Cell.X*PackCellPitch,B=(ToBox?BoxY:GridY)+Cell.Y*PackCellPitch;
+            Box(A,B,PackCellPitch-3,PackCellPitch-3,Tint.CopyWithNewOpacity(.32f));
+            Frame(A,B,PackCellPitch-3,PackCellPitch-3,Tint);
         }
     };
     if (Preview) DrawPlacement(false);
@@ -198,7 +198,7 @@ if (PC->bPacking && !Op->Life)
         Print(Left,643,TEXT("REQUIRED    /    MARKED BILLS"),Mint,16);
         Print(Left,670,TEXT("Choose a load. Extras are practice only."),White,15);
     }
-    const int VX=BoxX,VR=InBox?VX+Columns*Pitch-3:NearbyX+366;
+    const int VX=BoxX,VR=InBox?VX+Columns*PackCellPitch-3:NearbyX+366;
     const bool Over=Dropping && FPackView::Column(PC->PackCursor)==0;
     if (Over) Frame(NearbyX,130,InBox?355:391,LootHeight,Mint);
     if (InBox && State->IsNightShift() && Pack.BoxIndex>=0 && Pack.BoxIndex<NightShift::SafeBox)
@@ -218,9 +218,9 @@ if (PC->bPacking && !Op->Life)
         for (int I=0;I<Pack.BoxCount;++I)
         {
             const auto R=Pack.ItemRect(I,*PC);
-            for (int Y=R.Min.Y;Y<R.Max.Y;Y+=Pitch)
-                for (int X=R.Min.X;X<R.Max.X;X+=Pitch)
-                    Used|=1<<((Y-BoxY)/Pitch*Columns+(X-BoxX)/Pitch);
+            for (int Y=R.Min.Y;Y<R.Max.Y;Y+=PackCellPitch)
+                for (int X=R.Min.X;X<R.Max.X;X+=PackCellPitch)
+                    Used|=1<<((Y-BoxY)/PackCellPitch*Columns+(X-BoxX)/PackCellPitch);
         }
         DrawCells(VX,BoxY,BoxRows,Used);
     }
@@ -237,7 +237,7 @@ if (PC->bPacking && !Op->Life)
         if (K==Drag) Box(R.Min.X,R.Min.Y,R.Width(),R.Height(),Glass);
     }
     if (Store) DrawPlacement(true);
-    const int InfoY=InBox?BoxY+BoxRows*Pitch+18:385;
+    const int InfoY=InBox?BoxY+BoxRows*PackCellPitch+18:385;
     Box(VX,InfoY,VR-VX,1,Line);
     Print(VX,InfoY+16,TEXT("IDENTIFIED VALUE"),White,17);
     Print(VR,InfoY+11,Money(Value),Gold,21,false,true);

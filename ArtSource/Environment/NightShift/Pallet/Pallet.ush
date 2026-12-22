@@ -1,0 +1,30 @@
+struct Mill
+{
+    float hash(float2 p)
+    {
+        float3 q=frac(p.xyx*float3(.1031,.103,.0973));
+        q+=dot(q,q.yzx+33.33);
+        return frac((q.x+q.y)*q.z);
+    }
+    float noise(float2 p)
+    {
+        float2 i=floor(p), f=frac(p);
+        f=f*f*(3.-2.*f);
+        return lerp(lerp(hash(i),hash(i+float2(1,0)),f.x),lerp(hash(i+float2(0,1)),hash(i+1.),f.x),f.y);
+    }
+};
+Mill F;
+float3 n=abs(Nrm);
+float2 p=n.z>.65 ? PosWS.yx : float2(n.x>n.y ? PosWS.y : PosWS.x,PosWS.z);
+float sand=F.noise(p*1.95);
+float chips=.42*F.noise(p*.19)+.35*F.noise(p*.78)+.23*sand;
+float2 g=p*float2(.047,.84);
+g.y+=1.7*F.noise(p*.054);
+float grain=.62*F.noise(g)+.38*F.noise(g*2.62);
+float3 wood=Pigment;
+if(Pigment.g>Pigment.r*1.15)
+{
+    float paint=smoothstep(.37,.54,chips);
+    wood=lerp(float3(.33,.164,.075),Pigment,paint);
+}
+return wood*(.60+.72*grain+.17*sand);

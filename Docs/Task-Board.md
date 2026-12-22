@@ -126,6 +126,16 @@ Systems owns the [personal loadout](Garage.md#personal-loadout) and server trans
 
 ## NS-06 Receiving and Security art
 
+Art owns ArtSource/Environment/NightShift/Workshop and /Game/PointBlank/Environment/NightShift/{SM_PB_Workbench, SM_PB_ChargerBank, M_PB_Workshop}. Preserve the forklift aisle and sightlines. Anthony reviews the [bench and charger bank](Playtest-History.md#ns-06-workshop) from the floor.
+
+Art owns ArtSource/Environment/NightShift/Shutter and /Game/PointBlank/Environment/NightShift/{SM_PB_ShutterFrame, SM_PB_ShutterLeaf, M_PB_Shutter}. Check how players identify open and blocked exits at Loading, Payroll and Service. Keep existing collision and route timing. Anthony approved the [shutter appearance](Playtest-History.md#ns-06-roller-shutters).
+
+Art owns ArtSource/Environment/NightShift/Forklift and /Game/PointBlank/Environment/NightShift/{SM_PB_DockForklift, M_PB_DockForklift}. [Three parked replacements](Playtest-History.md#ns-06-dock-forklift) retain the old cover boxes and aisle routes. Anthony approved the forklift appearance.
+
+Art owns ArtSource/Environment/NightShift/Pallet and /Game/PointBlank/Environment/NightShift/{SM_PB_TimberPallet, M_PB_TimberPallet, M_PB_FruitStack}. Preserve cover and movement while separating fruit stock from loot. Anthony reviews Receiving and rack views.
+
+[Local comparison](Playtest-History.md#ns-06-pallet-and-produce-pass) covers 398 pallets and 356 rack loads. Prioritize modeled and textured replacements for objects already on the map. Defer new additions such as the checkpoint turnstile.
+
 Integration combined art 33985fa with development be476a1. [Merged checks](Playtest-History.md#ns-06-integration-with-ns-07-through-ns-09) passed after one four-player retry. QA owns follow-up on the intermittent Garage disconnect during concurrent tests. Anthony owns visual acceptance.
 
 Art installed the [overhead kit](../ArtSource/Environment/NightShift/Overhead/README.md). Anthony reviews the approach to Security and the balance between the overhead lights and the entrance sign. Integration owns profiling and the packaged build. See [camera checks](Playtest-History.md#fruit-co-overhead).
