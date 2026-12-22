@@ -1,0 +1,33 @@
+struct Mill
+{
+    float hash(float2 p)
+    {
+        float3 q=frac(p.xyx*float3(.1031,.103,.0973));
+        q+=dot(q,q.yzx+33.33);
+        return frac((q.x+q.y)*q.z);
+    }
+    float noise(float2 p)
+    {
+        float2 i=floor(p), f=frac(p);
+        f=f*f*(3.-2.*f);
+        return lerp(lerp(hash(i),hash(i+float2(1,0)),f.x),lerp(hash(i+float2(0,1)),hash(i+1.),f.x),f.y);
+    }
+};
+Mill F;
+float3 n=abs(Nrm);
+float2 p=n.z>.65 ? PosWS.yx : float2(n.x>n.y ? PosWS.y : PosWS.x,PosWS.z);
+// Stippled enamel and dirt concentrated along the sill.
+// Compensate for FBX sRGB vertex bytes and keep yellow enamel warm under bay lights.
+float3 color=pow(saturate(Pigment),1.78);
+float enamel=step(.32,color.r)*step(color.b+.08,color.g)*step(color.g+.12,color.r);
+color*=lerp(float3(1,1,1),float3(.91,.72,.52),enamel);
+float speck=F.hash(floor(p*3.5));
+float patch=F.noise(p*.24);
+float grit=.55*patch+.45*speck;
+float sill=1-smoothstep(17.,52.,PosWS.z);
+float paint=enamel;
+float chip=smoothstep(.836,.88,grit+.135*sill);
+color=lerp(color,float3(.115,.078,.054),chip*paint);
+color*=.93+.125*patch+.095*(speck-.5);
+color=lerp(color,float3(.139,.085,.046),sill*(.065+grit*.18));
+return color;

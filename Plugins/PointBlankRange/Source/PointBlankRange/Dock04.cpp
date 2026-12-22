@@ -645,9 +645,11 @@ void ADock04State::BeginPlay()
             ServiceDoor=Prop(TEXT("ServiceShutter"),NightShift::ServiceEntry,{280,26,300},Dock04::Iron);
             RouteShutters.Add(Prop(TEXT("LoadingShutter"),NightShift::Loading,{30,400,420},Dock04::Red));
             RouteShutters.Add(Prop(TEXT("PayrollShutter"),NightShift::Counting,{260,24,280},Dock04::Red));
+            ReceivingArt::ShutterLeaf(Map,ServiceDoor,false);
             for (int I=0;I<RouteShutters.Num();++I)
             {
                 auto* Door=RouteShutters[I].Get();
+                if (ReceivingArt::ShutterLeaf(Map,Door,I==0)) continue;
                 const FVector P=Door->GetComponentLocation(),Size=Door->GetComponentScale()*100.;
                 for (int J=0;J<9;++J)
                 {

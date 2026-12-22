@@ -1,5 +1,28 @@
 // Included inside NightShift. Only the ground-floor painted masonry partitions
 // share this construction. Refrigerated rooms, shutters and office glazing differ.
+// Separate visible skids from the original wood solids on every peer.
+// The group still owns movement, projectile traces and navigation.
+constexpr uint32 TallFruitLayer=0x10000000u, LowFruitLayer=0x20000000u;
+constexpr uint32 WorkshopLayer=0x80000000u;
+static const TCHAR* WorkshopPiece(const FruitCo::FBlock& B)
+{
+    if (B.Color==0x697A79 && B.W==320 && B.D==60 && B.H==160 && B.Z==80) return TEXT("ChargerBank");
+    if (B.Color==0xB98854 && B.W==100 && B.D==300 && B.H==95 && B.Z==47.5) return TEXT("Workbench");
+    return nullptr;
+}
+constexpr uint32 ForkliftLayer=0x40000000u;
+static bool IsLiftBody(const FruitCo::FBlock& B)
+{
+    return B.Color==0xDD7A22 && B.W==120 && B.D==240 && B.H==105 && B.Z==52.5;
+}
+constexpr uint32 PalletLayer=0x8000000u;
+constexpr uint32 PalletColor=0xB98854;
+static bool IsTimberPallet(const FruitCo::FBlock& B)
+{
+    return B.Color==PalletColor && ((B.W==120 && B.D==100 && B.H==15) ||
+        (B.W==110 && B.D==90 && B.H==13));
+}
+
 static void BuildPartitions(FDockBuilder& Map)
 {
     using namespace Dock04;
@@ -38,8 +61,19 @@ static void BuildPartitions(FDockBuilder& Map)
     {
         const bool bRun=B.Color==Masonry && B.Z==187.5 && B.H==375 && (B.W==20 || B.D==20);
         const bool bOriginal=bRun && B.X==-2425 && B.Y==500;
-        const uint32 Layer=bRun ? (bOriginal ? StudyGroup : RunGroup) : 0;
+        uint32 Layer=IsTimberPallet(B) ? PalletLayer : bRun ? (bOriginal ? StudyGroup : RunGroup) : 0;
+        if (B.Color==0xE8C23A && B.W==106 && B.D==86 && (B.H==82 || B.H==122))
+            Layer=B.H==122 ? TallFruitLayer : LowFruitLayer;
+        if (IsLiftBody(B) || (B.Color==0x20272A && B.W==70 && B.D==190 && B.H==105 && B.Z==157.5))
+            Layer=ForkliftLayer;
+        if (WorkshopPiece(B)) Layer=WorkshopLayer;
         Map.Box({B.X,B.Y,B.Z},{B.W,B.D,B.H},B.Color|Layer);
+        // Layer bits separate visuals but the original solids still own weapon impacts.
+        if (Layer==WorkshopLayer)
+        {
+            auto* Body=Map.Groups.FindChecked(B.Color|Layer|0x1000000u);
+            Body->ComponentTags.AddUnique(B.Color==Wood ? FName(TEXT("PBWood")) : FName(TEXT("PBMetal")));
+        }
         if (!Walls || !bRun || (bStudy && !bOriginal)) continue;
         auto* Solid=Map.Groups.FindChecked(B.Color|Layer|0x1000000u);
         Solid->SetVisibility(false);

@@ -1,0 +1,34 @@
+struct Mill
+{
+    float hash(float2 p)
+    {
+        float3 q=frac(p.xyx*float3(.1031,.103,.0973));
+        q+=dot(q,q.yzx+33.33);
+        return frac((q.x+q.y)*q.z);
+    }
+    float noise(float2 p)
+    {
+        float2 i=floor(p), f=frac(p);
+        f=f*f*(3.-2.*f);
+        return lerp(lerp(hash(i),hash(i+float2(1,0)),f.x),lerp(hash(i+float2(0,1)),hash(i+1.),f.x),f.y);
+    }
+};
+Mill F;
+float3 n=abs(Nrm);
+float2 p=n.z>.65 ? PosWS.yx : float2(n.x>n.y ? PosWS.y : PosWS.x,PosWS.z);
+// Green paint ID marks the butcher block. World Y follows its long grain.
+float3 color=pow(saturate(Pigment),1.94);
+if(color.g>color.r*1.5 && color.b>color.r*1.5) color*=float3(.70,.76,1.15);
+float grit=F.hash(floor(p*3));
+if (Pigment.g>.96 && Pigment.r<.05)
+{
+    float2 board=float2(PosWS.y,n.z>.6?PosWS.x:PosWS.z);
+    float warp=F.noise(board*float2(.016,.045));
+    float grain=F.noise(float2(board.x*.028,board.y*1.5+warp*4.));
+    float strip=F.hash(float2(floor((SheetUV.y*100.)/12.4),0));
+    return float3(.438,.223,.079)*(.58+.23*strip+.34*grain+.12*warp+.10*grit);
+}
+float patch=F.noise(p*.29);
+float chip=smoothstep(.827,.906,.55*patch+.45*grit+.105*(1-smoothstep(8.,37.,PosWS.z)));
+float painted=step(.08,max(color.g,color.r));
+return lerp(color,float3(.182,.093,.046),chip*painted)*(.864+.115*grit+.1*patch);

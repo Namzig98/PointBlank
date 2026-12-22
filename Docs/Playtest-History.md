@@ -1,5 +1,35 @@
 # Vertical slice task board
 
+## NS-06 integration with NS-12 and NS-13
+
+Combined afbab2a with c706da2. The inventory HUD retained the side-order panel. Only local identifier names changed in DockPack, DockPackHUD and DockGarageHUD relative to development. Win64 Development Editor and architecture checks passed. The build still reports float conversion warnings in CombatLabPanel.
+
+Night Shift c82fae901698 loaded the workshop, three forklifts, 398 pallets, 356 rack loads and three gameplay shutters. The side-order check verified a $750 bonus. Garage cfe1c54b94bd verified supplier tiers, loadouts and dispatch. Rendered solo 3c6df1db4a7f completed the loud and quiet routes and retained $9,000 after restart. Multiplayer was not rerun for this merge.
+
+## NS-06 workshop
+
+On 9b32736 the charger bay has one workbench (300 by 100 by 95 cm) and a two-station charger bank (320 by 60 by 160 cm). The import checked dimensions and floor pivots. Both use M_PB_Workshop. The modeled tools and cables are static details. Each original box still owns collision, navigation and impact classification. The editor build and architecture check passed. Headless solo 0bd697f4cc48 completed both routes and retained $9,000 on restart. Multiplayer and NS-12/13 integration were not tested.
+
+Run Night Preview with `-ReceivingReview -WorkshopReview`, adding `-StockWorkshop` for the original blocks. Local captures in Saved/NS06/Workshop compare Bench, Bank and Aisle. FinalTop uses a higher camera for the work surface. Anthony owns visual acceptance.
+
+## NS-06 roller shutters
+
+Local NS-06 candidate on 9b32736. Two Blender meshes and one Unreal material cover three gameplay shutters, two closed dock doors and the fixed response gate. Static frames stay in place. Attached curtains inherit visibility from the original door components. The existing instantaneous transition, collision and security rules remain in effect.
+
+Editor build and architecture checks passed. Use Night Preview with `-ReceivingReview -ShutterReview` and add `-StockShutters` for the original geometry. The offline review raises security to level 3 after the first view. The game reported route mask 3. The full rendered solo test was stopped for slow rendering. The same checks using NullRHI (6dde0f258b49) completed quiet and loud trips and verified $9,000 after restart. Multiplayer and NS-12 integration were not tested. Local Review captures in Saved/NS06/Shutter show open and locked Loading, the fixed dock door, locked Payroll and open Service. The response gate and second fixed door share the kit but were not individually inspected. Anthony owns visual acceptance.
+
+## NS-06 dock forklift
+
+On the local 9b32736 art branch, Blender exported one 24,564-triangle truck. Unreal imported it at 327.86 x 120 x 210 cm with no import warnings or errors. Three placements fit the generated Fruit Co blocks without overlaps. Editor build and architecture checks passed. Solo 161a8777ab71 completed both trips and verified $9,000 after restart. Multiplayer and NS-12 integration remain untested. Parked only. The open cab still blocks shots through the original upper box. The fork tips overhang the original collision by 88 cm and have no collision of their own.
+
+For the Loading and charger bay views run Night Preview with `-ReceivingReview -ForkliftReview`. Add `-StockForklifts` for original geometry. See Saved/NS06/Forklift for local Stock and Final views. Anthony owns visual acceptance.
+
+## NS-06 pallet and produce pass
+
+Local candidate on 9b32736. The editor build and architecture check passed after renaming conflicting pack and garage UI identifiers. Unreal counted 398 timber pallets, 252 tall rack loads and 104 low loads. The existing solid boxes still handle cover, traces and navigation. Carton seams and handles are surface details. Solo Night Shift 5b634cb7fcff completed both trips and retained $9,000 after restart. Garage b855350d8429 verified loadout and dispatch. Multiplayer was not rerun for this pass.
+
+Run Night Preview with `-ReceivingReview -PalletReview` and add `-StockPallets` for the comparison. Local captures in Saved/NS06/Pallet show Before and Final views of Base, Rack and Approach. The rack now shows individual cartons. Receiving retains its simpler freestanding stacks. Anthony reviews how well the player can distinguish stock from loot.
+
 ## VS-01 · Scripted baseline before NS-11
 
 QA on 2a8c25e ran the solo Loading approach (7bddaadaf5cb) at a 30 FPS cap. Seven guards, two upper patrols, no spawn shots. The first shot came 15.18 seconds after the spawn sample at approximately (-4160, 143). The two Tutorial trips (c803a5cc26bd) covered drill and purchased pick, paying $1,500 then $0. Restart retained $900 and two receipts.
