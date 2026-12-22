@@ -40,6 +40,23 @@
     {
         const int32 Nearby=FMath::Clamp<int32>(PC->HQStation(),0,4);
         Redline->Image(GArt(EArt::GarageMark),GL,71,252,70);
+        if (PC->SettledRuns)
+        {
+            // Suggest an affordable unowned upgrade without spending or selecting it.
+            int Upgrade=0;
+            for (int I=1;I<HQ::ItemCount;++I)
+                if (!(PC->Stock&HQ::ItemBit(I)) && HQ::Items[I].Price<=PC->Balance &&
+                    HQ::Items[I].Price>HQ::Items[Upgrade].Price) Upgrade=I;
+            const float CardHeight=Upgrade?96.f:68.f;
+            Redline->Image(nullptr,GL,149,358,CardHeight,Ink);
+            Redline->Image(nullptr,GL,149,3,CardHeight,Amber);
+            Redline->Label(GL+14,157,TEXT("NIGHT SHIFT    /    BEST CUT    ")+Dollars(PC->BestRaidCut),Gold,17);
+            const FString NetText=PC->LastRaidNet<0?TEXT("-")+Dollars(-PC->LastRaidNet):Dollars(PC->LastRaidNet);
+            Redline->Label(GL+14,183,TEXT("Last net after kit    ")+NetText,PC->LastRaidNet<0?Red:Mint,18);
+            if (Upgrade)
+                Redline->Label(GL+14,211,FString(Upgrade<3?TEXT("Armory    /    "):TEXT("Supplies    /    "))+
+                    HQ::Items[Upgrade].Name+TEXT("    ")+Dollars(HQ::Items[Upgrade].Price),Paper,17);
+        }
         Redline->Label(GL,GH-185,TEXT("[ L ]   STASH  /  LOADOUT"),Gold,16,false,false,false,false,80);
         Redline->Label(GL,GH-154,TEXT("Armory and supplies   /   Buy gear"),Paper,19);
         Redline->Label(GL,GH-125,TEXT("Plan at the table. Ready up at the van."),Paper,19);

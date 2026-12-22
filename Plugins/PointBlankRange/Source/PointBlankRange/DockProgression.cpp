@@ -27,6 +27,11 @@ void ADock04Controller::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
     DOREPLIFETIME(ADock04Controller,LostKit);
     DOREPLIFETIME(ADock04Controller,SpentKit);
     DOREPLIFETIME(ADock04Controller,LostLoot);
+    DOREPLIFETIME(ADock04Controller,BestRaidCut);
+    DOREPLIFETIME(ADock04Controller,LastRaidNet);
+    DOREPLIFETIME(ADock04Controller,SettledRuns);
+    DOREPLIFETIME(ADock04Controller,StyleBonus);
+    DOREPLIFETIME(ADock04Controller,bNewBest);
 }
 
 // Trusted LAN identity. Only the host's save owns guest cash and equipment.
@@ -73,6 +78,9 @@ void ADock04Controller::ServerRegister_Implementation(FGuid Id)
     Kit=HQ::NormalizeKit(Bank->Kit,Stock);
     for (int I=0;I<HQ::PresetCount;++I) Presets[I]=Bank->Presets[I];
     Balance=Bank->Cash;
+    BestRaidCut=Bank->BestRaidCut;
+    LastRaidNet=Bank->LastRaidNet;
+    SettledRuns=Bank->SettledRuns;
     if (State->IsExpedition())
     {
         auto& Manifest=GetGameInstance()->GetSubsystem<UDockManifest>()->Outbound;
@@ -254,8 +262,20 @@ void ADock04Controller::SettleRaid(ADock04State& State)
         Bank->Kit=Kit&HQ::PersonalMask;
         Bank->Stock|=Bank->Kit&HQ::PersonalMask;
     }
+    const bool bRecord=Terms.bTrackResults && Payout>Bank->BestRaidCut;
+    if (Terms.bTrackResults)
+    {
+        if (bRecord) Bank->BestRaidCut=Payout;
+        Bank->LastRaidNet=Payout-HQ::Value(SpentKit|LostKit);
+        ++Bank->SettledRuns;
+    }
     Bank->Cash+=Payout;
     Bank->Receipts.Add(State.RaidId);
     bBankError=!Bank->SaveTo(AccountSlot);
-    if (!bBankError) Balance=Bank->Cash;
+    if (bBankError) return;
+    Balance=Bank->Cash;
+    BestRaidCut=Bank->BestRaidCut;
+    LastRaidNet=Bank->LastRaidNet;
+    SettledRuns=Bank->SettledRuns;
+    bNewBest=bRecord;
 }

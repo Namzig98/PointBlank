@@ -120,6 +120,11 @@ foreach ($pass in 0,1) {
             if (@(Select-String -Path $log -Pattern 'NS01 paid').Count -ne 2) { throw "Missing payout $log" }
             if ($Crew) {
                 foreach ($i in 1..3) {
+                    foreach ($run in 1,2) {
+                        if (!(Select-String -Path "$root/Saved/Logs/${tag}_0_$i.log" -Pattern "NS08 guest verified run=$run " -Quiet)) {
+                            throw "Missing settlement on guest $i for run $run"
+                        }
+                    }
                     if (!(Select-String -Path "$root/Saved/Logs/${tag}_0_$i.log" -Pattern 'NS02 guest quiet verified' -Quiet)) {
                         throw "Missing guest quiet evidence $i"
                     }

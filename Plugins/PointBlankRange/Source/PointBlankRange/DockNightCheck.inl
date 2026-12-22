@@ -56,6 +56,20 @@ void ADock04State::CheckNightShift()
     if (Count<1 || Count>4) return;
     if (!HasAuthority())
     {
+        if (IsNightShift() && Outcome==1 && Host->ExitResult==1 && CrewPaid>0)
+        {
+            static int ReportedRuns=0;
+            const bool Quiet=AlarmSeconds<0;
+            const bool Freight=!Quiet && FParse::Param(FCommandLine::Get(),TEXT("NightCut"));
+            const int ExpectedBonus=Quiet || Freight?600:0;
+            const int Expected=4500+(Freight?4200/Count:0)+ExpectedBonus;
+            if (Host->SettledRuns>ReportedRuns && Host->StyleBonus==ExpectedBonus &&
+                Host->Payout==Expected && CrewPaid==Count*Expected && Host->LastRaidNet==Expected)
+            {
+                ReportedRuns=Host->SettledRuns;
+                UE_LOG(LogTemp,Display,TEXT("NS08 guest verified run=%d cut=%d crew=%d"),ReportedRuns,Expected,CrewPaid);
+            }
+        }
         if (IsNightShift() && Stairs)
         {
             static uint8 Observed=0;
@@ -99,6 +113,8 @@ void ADock04State::CheckNightShift()
     auto* Op=CastChecked<ACoopOperator>(Host->GetPawn());
     const bool CheckCut=FParse::Param(FCommandLine::Get(),TEXT("NightCut"));
     const int Bonus=CheckCut?4200:0;
+    const int LoudCut=4500+Bonus/Count+(CheckCut?600:0);
+    constexpr int QuietCut=5100;
     static int Trip=0;
     static int Step=0;
     static int Way=0;
@@ -108,6 +124,8 @@ void ADock04State::CheckNightShift()
     if (IsGarage())
     {
         if (Step!=0 || Now<.8) return;
+        if (Trip==2 && Count==1 && !Failures)
+            FScreenshotRequest::RequestScreenshot(TEXT("NS08_Garage.png"),true,false);
         Step=1;
         if (FParse::Param(FCommandLine::Get(),TEXT("SliceReload")) || Trip==2)
         {
@@ -117,7 +135,11 @@ void ADock04State::CheckNightShift()
                 if (Failures)
                     ensureAlways(Bank && Bank->Receipts.Num()==2 && !Member->Balance && Member->Stock==1 && Member->Kit==1);
                 else
-                    ensureAlways(Bank && Bank->Receipts.Num()==2 && Member->Balance==9000+Bonus/Count-(Member==Host?600:0) && !(Member->Kit&HQ::PickKit));
+                    ensureAlways(Bank && Bank->Receipts.Num()==2 && Member->Balance==LoudCut+QuietCut-(Member==Host?600:0) && !(Member->Kit&HQ::PickKit));
+                const int ExpectedBest=Failures?0:FMath::Max(LoudCut,QuietCut);
+                const int ExpectedNet=Failures?0:QuietCut-(Member==Host?HQ::Value(HQ::PickKit):0);
+                ensureAlways(Bank && Bank->SettledRuns==2 && Member->SettledRuns==2 && Bank->BestRaidCut==ExpectedBest && Bank->LastRaidNet==ExpectedNet);
+                ensureAlways(Member->BestRaidCut==ExpectedBest && Member->LastRaidNet==ExpectedNet);
             }
             UE_LOG(LogTemp,Display,TEXT("NS01 bank verified players=%d cash=%lld"),Count,Host->Balance);
             return;
@@ -145,10 +167,15 @@ void ADock04State::CheckNightShift()
     // Leave the settled frame on screen for replication and matched captures.
     if (Step==88)
     {
+        if (Count==1 && !Failures && !Trip && Host->ReportAge>.18f && Host->ReportAge<.6f && Way!=98)
+        {
+            FScreenshotRequest::RequestScreenshot(TEXT("NS08_Reveal.png"),true,false);
+            Way=98;
+        }
         if (Now<Until) return;
         if (Count==1 && Way!=99)
         {
-            FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("NS05_%s_%d.png"),Failures?TEXT("Loss"):TEXT("Return"),Trip),true,false);
+            FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("NS08_%s_%d.png"),Failures?TEXT("Loss"):TEXT("Return"),Trip),true,false);
             Way=99;
             Until=Now+.4;
             return;
@@ -190,10 +217,11 @@ void ADock04State::CheckNightShift()
             Member->SettleRaid(*this);
             ensureAlways(!Member->Payout && !Member->Balance && !Member->bBankError);
             ensureAlways(Member->LostKit==(Trip?0:2));
+            ensureAlways(!Member->StyleBonus && !Member->BestRaidCut && Member->LastRaidNet==-HQ::Value(Trip?0:2));
         }
         UE_LOG(LogTemp,Display,TEXT("Night failure verified outcome=%d crew=%d"),Outcome,Count);
         Step=88;
-        Until=Now+.65;
+        Until=Now+1.;
         return;
     }
     if (Stairs)
@@ -874,11 +902,17 @@ void ADock04State::CheckNightShift()
         {
             const int64 Old=Member->Balance;
             Member->SettleRaid(*this);
-            ensureAlways(Member->Payout==4500+(Trip?0:Bonus/Count) && Member->Balance==Old && !Member->bBankError);
+            const int ExpectedCut=Trip?QuietCut:LoudCut;
+            ensureAlways(CrewPaid==Count*ExpectedCut && Member->SettledRuns==Trip+1);
+            ensureAlways(Member->bNewBest==(!Trip || QuietCut>LoudCut));
+            ensureAlways(Member->StyleBonus==((Trip || CheckCut)?600:0));
+            ensureAlways(Member->Payout==ExpectedCut && Member->Balance==Old && !Member->bBankError);
+            ensureAlways(Member->BestRaidCut==FMath::Max(LoudCut,ExpectedCut));
+            ensureAlways(Member->LastRaidNet==ExpectedCut-HQ::Value(Member->SpentKit|Member->LostKit));
         }
         UE_LOG(LogTemp,Display,TEXT("NS01 paid trip=%d crew=%d total=%d"),Trip,Count,CargoValue());
         Step=88;
-        Until=Now+.65;
+        Until=Now+1.;
     }
 #endif
 }

@@ -86,6 +86,12 @@ public:
     FString PackMessage;
     float MessageUntil=0;
     UFUNCTION(Server, Reliable) void ServerDepart();
+    float ReportAge=0;
+    UPROPERTY(Replicated) int32 BestRaidCut=0;
+    UPROPERTY(Replicated) int32 LastRaidNet=0;
+    UPROPERTY(Replicated) int32 SettledRuns=0;
+    UPROPERTY(Replicated) int32 StyleBonus=0;
+    UPROPERTY(Replicated) bool bNewBest=false;
     UPROPERTY(Replicated) int32 Payout=0;
     UPROPERTY(Replicated) int32 LostKit=0;
     UPROPERTY(Replicated) int32 SpentKit=0;
@@ -198,6 +204,8 @@ public:
     UPROPERTY(Replicated) FGuid RaidId;
     UPROPERTY(Replicated) float Deadline=0;
     float RaidStartedAt=0;
+    UPROPERTY(Replicated) int32 CrewPaid=0;
+    UPROPERTY(Replicated) int32 GuardsDown=0;
     UPROPERTY(Replicated) int32 ElapsedSeconds=0;
     UPROPERTY(Replicated) int32 AlarmSeconds=-1;
     UPROPERTY(Replicated) int32 DeployedCrew=1;

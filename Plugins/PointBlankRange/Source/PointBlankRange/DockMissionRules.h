@@ -10,6 +10,7 @@ struct FDockContractTerms
     int32 LoanerGear=0;
     int32 AllowedExtras=0;
     int32 FirstClearAward=0;
+    bool bTrackResults=false;
 };
 FDockContractTerms DockContractTerms(const ADock04State& State);
 

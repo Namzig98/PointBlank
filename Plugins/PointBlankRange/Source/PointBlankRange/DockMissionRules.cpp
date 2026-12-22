@@ -24,6 +24,7 @@ FDockContractTerms DockContractTerms(const ADock04State& State)
         Terms.AllowedExtras=HQ::PickKit;
         Terms.FirstClearAward=ADock04State::TrainingAward;
     }
+    Terms.bTrackResults=State.IsNightShift();
     return Terms;
 }
 

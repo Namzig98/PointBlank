@@ -209,6 +209,7 @@ void ADock04Controller::PlayerTick(float Dt)
     if (!IsLocalController()) return;
     auto* State=GetWorld()->GetGameState<ADock04State>();
     if (!State) return;
+    ReportAge=State->Outcome && ExitResult?FMath::Min(1.f,ReportAge+Dt):0.f;
     if (State->IsGarage() || State->IsExpedition())
     {
         if (!bRegistered && GetPawn()) RegisterOperator();
@@ -442,6 +443,8 @@ void ADock04State::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
     DOREPLIFETIME(ADock04State,Progress);
     DOREPLIFETIME(ADock04State,RaidId);
     DOREPLIFETIME(ADock04State,Deadline);
+    DOREPLIFETIME(ADock04State,CrewPaid);
+    DOREPLIFETIME(ADock04State,GuardsDown);
     DOREPLIFETIME(ADock04State,ElapsedSeconds);
     DOREPLIFETIME(ADock04State,AlarmSeconds);
     DOREPLIFETIME(ADock04State,DeployedCrew);

@@ -37,6 +37,17 @@ Place static actors in the always-loaded level and assign **Actor Tags** in Unre
 
 With zero recognized tags the current greybox locations apply. With any recognized tag only tagged services are enabled. This prevents invisible shops at legacy coordinates. The markers only supply interactions. Replacing greybox generation, crew starts, travel URLs and layout-specific smoke test waypoints remains part of the map integration.
 
+## NS-08 · Night Shift results
+
+Bring the payroll back and board the van to earn your cut. Two approaches can earn another $600 per passenger.
+
+- **Clean getaway** pays if the crew avoids the alarm. A $600 pick costs as much as one operator's bonus. One pick can open the safe for an entire crew.
+- **Heavy haul** pays if the crew triggers the alarm and still loads at least $3,000 of extra valuables. The target is shared, even for four players. A quiet haul qualifies for Clean getaway only.
+
+The van total counts cargo. Crew paid adds the actual cuts saved, including bonuses. On a successful job a killed operator gets half the base share, including their portion of valuables. A living operator left behind gets nothing. Neither receives a bonus. A failed job pays nobody.
+
+The moving marker shows when the first alarm sounded. **Net after kit costs** subtracts the shop price of gear used or lost from the payout. This is a replacement estimate. The bank never charges that cost a second time. **New best** marks a personal gross cut above the previous record. Back in the Garage, the last net and best cut appear alongside an affordable item when one is available. The suggestion spends nothing. Use the same profile to chase the record.
+
 ## First-pass economy
 
 The host keeps existing local cash. A new operator starts with a pistol and a carbine. The pistol is always available. Each other item has one ownership slot. Each equipped weapon gets one full magazine and two magazines in reserve. Spare ammo adds three more per weapon on deployment. **H** spends a trauma kit when injured. A purchased emergency injector automatically intercepts one lethal hit. The field pack adds a fourth row to the backpack.
@@ -54,7 +65,7 @@ Choose any row at the planning table. The suggested order introduces the [core l
 | Job | Objective | What to bring home |
 | --- | --- | --- |
 | Tutorial (Killhouse) | Clear both guards with the loaner kit. Each briefing holds the next door for ten seconds. Try the security panel and open the safe in the final room using the standard drill or a purchased slim lockpick. Stay close while the contents appear one at a time. Drag the marked bills into the backpack or Ctrl-click them. Press **E** to close. Return to the rear of the van, press **E** to load, then **V** and stay aboard for five seconds. | $1,500 once per operator on their first successful boarding. Replays pay nothing. Drilling is free. |
-| Night Shift | Follow the alley to loading or staff. The stairs off freight lead to two optional loot boxes. At the counting safe, press **F** to drill or use a purchased pick. Press **E** to search, then move the 3 × 2 payroll case into the pack. Return via staff if the shutters drop. Press **E** at the van rear, then **V** and stay aboard. | $4,500 per deployed operator plus shared optional loot. No rift in this route test. |
+| Night Shift | Follow the alley to loading or staff. The stairs off freight lead to two optional loot boxes. At the counting safe, press **F** to drill or use a purchased pick. Press **E** to search, then move the 3 × 2 payroll case into the pack. Return via staff if the shutters drop. Press **E** at the van rear, then **V** and stay aboard. | $4,500 per deployed operator plus shared optional loot and a possible $600 bonus. No rift in this route test. |
 
 The Killhouse has a five-minute limit. Guards deal half their usual damage. The crew shares the door timers and only one operator needs to stow the marked bills. Practice loot does not pay extra. Night Shift has a twenty-minute deadline. Dispatch offers only these two jobs.
 

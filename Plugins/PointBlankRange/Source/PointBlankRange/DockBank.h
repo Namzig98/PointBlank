@@ -30,5 +30,8 @@ public:
     UPROPERTY() int32 Presets[2]={};
     UPROPERTY() int32 Kit=3;
     UPROPERTY() int64 Cash=0;
+    UPROPERTY() int32 BestRaidCut=0;
+    UPROPERTY() int32 LastRaidNet=0;
+    UPROPERTY() int32 SettledRuns=0;
     UPROPERTY() TArray<FGuid> Receipts;
 };

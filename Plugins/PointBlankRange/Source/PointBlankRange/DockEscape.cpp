@@ -1,5 +1,7 @@
 #include "Dock04.h"
 #include "Dock04Layout.h"
+#include "DockGuard.h"
+#include "EngineUtils.h"
 #include "Engine/World.h"
 
 namespace
@@ -7,6 +9,14 @@ namespace
 constexpr uint8 ShipmentLoaded=8;
 constexpr float JobSeconds=20.f*60.f;
 constexpr float DepartureSeconds=15.f;
+
+// A single premium per passenger. Cargo and the death share stay independent.
+constexpr int32 NightPremium(bool NightWin,bool Boarded,bool Alarmed,int32 Extras)
+{
+    return NightWin && Boarded && (!Alarmed || Extras>=3000) ? 600 : 0;
+}
+static_assert(NightPremium(true,true,false,3000)==600 && NightPremium(true,true,true,2999)==0);
+static_assert(!NightPremium(true,false,false,4200) && !NightPremium(false,true,false,4200));
 }
 
 void ADock04Mode::PreLogin(const FString& Options,const FString& Address,
@@ -84,18 +94,24 @@ void ADock04State::TickEscape()
     Outcome=!Alive ? 2 : Aboard>0 && (Progress & ShipmentLoaded) ? 1 : 3;
     // Departed operators forfeit their payroll. Optional loot keeps the
     // original even split across the crew present at settlement.
+    const int32 Extras=Outcome==1 && IsNightShift()?CargoValue()-PayrollValue():0;
     const int32 Share=Outcome!=1?0:IsTraining()?TrainingAward:
-        PayrollPerOperator+(CargoValue()-PayrollValue())/Crew.Num();
+        PayrollPerOperator+Extras/Crew.Num();
+    if (IsNightShift())
+        for (TActorIterator<ADockGuard> It(GetWorld());It;++It)
+            if (It->bDown || It->Dead) ++GuardsDown;
     for (ADock04Controller* PC : Crew)
     {
         const auto* Op=CastChecked<ACoopOperator>(PC->GetPawn());
         const bool Boarded=Op->Life==0 && AtVan(*Op);
         PC->ExitResult=Outcome!=1 ? 4 : Op->Life==2 ? 3 : Boarded ? 1 : 2;
-        PC->Payout=PC->ExitResult==1 ? Share : PC->ExitResult==3 ? Share/2 : 0;
+        PC->StyleBonus=NightPremium(IsNightShift() && Outcome==1,Boarded,AlarmSeconds>=0,Extras);
+        PC->Payout=PC->ExitResult==1 ? Share+PC->StyleBonus : PC->ExitResult==3 ? Share/2 : 0;
         PC->SpentKit=PC->IssuedPersonalKit&~PC->Kit;
         PC->LostKit=(!IsTraining() && PC->ExitResult!=1)?(PC->IssuedPersonalKit&PC->Kit):0;
         PC->LostLoot=AbandonedValue(*Op);
         if (IsExpedition()) PC->SettleRaid(*this);
+        if (!PC->bBankError && !bDevSandbox) CrewPaid+=PC->Payout;
         PC->ForceNetUpdate();
         UE_LOG(LogTemp,Display,TEXT("Dock exit player=%s result=%d payout=%d"),
             *GetNameSafe(PC),PC->ExitResult,PC->Payout);

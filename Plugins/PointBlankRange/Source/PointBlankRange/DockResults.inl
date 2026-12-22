@@ -29,9 +29,22 @@ Redline->Label(R,Y+27,TEXT("TIME ON SITE"),Muted,17,false,true,false,false,75);
 Redline->Label(R,Y+52,Clock(State->ElapsedSeconds),White,36,false,true,false,true);
 Redline->Label(R,Y+98,Alarmed?TEXT("FIRST ALARM    ")+Clock(State->AlarmSeconds):FString(TEXT("NO ALARM")),Alarmed?Gold:Mint,18,false,true);
 const float Fraction=Alarmed?FMath::Clamp(float(State->AlarmSeconds)/FMath::Max(1,State->ElapsedSeconds),0.f,1.f):1.f;
-Redline->Image(nullptr,L,Y+138,R-L,3,Alarmed?Red:Mint);
-if (Alarmed && Fraction>0) Redline->Image(nullptr,L,Y+138,(R-L)*Fraction,3,Mint);
-if (Alarmed) Redline->Image(nullptr,L+(R-L)*Fraction-2,Y+133,4,13,Paper,16);
+const float Reveal=FMath::InterpEaseOut(0.f,1.f,FMath::Clamp(PC->ReportAge/.75f,0.f,1.f),3.f);
+// Stamp the earned approach after the count, leaving the payout legible throughout.
+if (Paid && PC->StyleBonus>0 && PC->ReportAge>.48f)
+{
+    const float Stamp=FMath::InterpEaseOut(0.f,1.f,FMath::Clamp((PC->ReportAge-.48f)/.27f,0.f,1.f),3.f);
+    const float Top=Y+48-10*(1-Stamp);
+    const FLinearColor Accent=Alarmed?Amber:Mint;
+    Redline->Image(nullptr,P,Top,245,63,Accent.CopyWithNewOpacity(.13f*Stamp));
+    for (int I=0;I<3;++I) Redline->Image(nullptr,P+11+I*9,Top+12,4,39,Accent,16);
+    Redline->Label(P+49,Top+7,Alarmed?TEXT("HEAVY HAUL"):TEXT("CLEAN GETAWAY"),Accent,21,false,false,false,true);
+    Redline->Label(P+49,Top+35,TEXT("BONUS    +")+Dollars(PC->StyleBonus),Paper,16);
+}
+Redline->Image(nullptr,L,Y+138,R-L,3,Rule);
+if (Reveal>0) Redline->Image(nullptr,L,Y+138,(R-L)*Reveal,3,Alarmed?Red:Mint);
+if (Alarmed && Fraction>0) Redline->Image(nullptr,L,Y+138,(R-L)*FMath::Min(Fraction,Reveal),3,Mint);
+if (Alarmed && Reveal>=Fraction) Redline->Image(nullptr,L+(R-L)*Fraction-2,Y+133,4,13,Paper,16);
 Redline->Image(nullptr,M+33,Y+171,1,336,Rule);
 
 // Gross cargo is useful even on failure. Never present it as banked money.
@@ -44,20 +57,30 @@ const auto Row=[&](float Left,float Right,float Top,const TCHAR* NameText,const 
     Redline->Label(Right,Y+Top,Value,Tint,20,false,true);
 };
 Row(L,M,266,TEXT("Payroll"),Dollars(Payroll),White);
-Row(L,M,304,TEXT("Extra valuables"),Dollars(Cargo-Payroll),White);
-Redline->Image(nullptr,L,Y+357,M-L,1,Rule);
-Redline->Label(L,Y+380,TEXT("CREW"),Paper,18,false,false,false,true,55);
-Row(L,M,420,TEXT("Survived"),FString::Printf(TEXT("%d / %d"),State->Survived,State->DeployedCrew),White);
-Row(L,M,458,TEXT("Aboard at end"),FString::Printf(TEXT("%d / %d"),int32(State->Passengers),State->DeployedCrew),White);
+Row(L,M,300,TEXT("Extra valuables"),Dollars(Cargo-Payroll),White);
+Row(L,M,334,TEXT("Crew paid"),State->bDevSandbox?FString(TEXT("Practice")):Dollars(State->CrewPaid),Paper);
+Redline->Image(nullptr,L,Y+372,M-L,1,Rule);
+Row(L,M,386,TEXT("Guards down"),FString::FromInt(State->GuardsDown),White);
+Row(L,M,420,TEXT("Crew survived"),FString::Printf(TEXT("%d / %d"),State->Survived,State->DeployedCrew),White);
+Row(L,M,454,TEXT("Aboard at end"),FString::Printf(TEXT("%d / %d"),int32(State->Passengers),State->DeployedCrew),White);
 
 Redline->Label(P,Y+169,TEXT("YOUR PAYOUT"),Paper,18,false,false,false,true,55);
 Redline->Label(R,Y+169,Status,PC->ExitResult==1?Mint:Gold,18,false,true);
 Redline->Label(P,Y+201,PC->bBankError?FString(TEXT("SAVE FAILED")):State->bDevSandbox?FString(TEXT("TEST RUN")):
-    Paid?Dollars(PC->Payout):FString(TEXT("PENDING")),PC->bBankError?Red:Gold,42,true);
-Row(P,R,266,TEXT("Bank balance"),Paid?Dollars(PC->Balance):FString(TEXT("Unavailable")),White);
-Row(P,R,304,TEXT("Loot left behind"),Dollars(PC->LostLoot),PC->LostLoot?Gold:White);
-Redline->Image(nullptr,P,Y+357,R-P,1,Rule);
-Redline->Label(P,Y+380,TEXT("YOUR KIT"),Paper,18,false,false,false,true,55);
+    Paid?Dollars(FMath::RoundToInt(PC->Payout*Reveal)):FString(TEXT("PENDING")),PC->bBankError?Red:Gold,42,true);
+if (Paid && Reveal>=1.f && PC->BestRaidCut>0)
+    Redline->Label(R,Y+216,PC->bNewBest?FString(TEXT("NEW BEST")):TEXT("BEST    ")+Dollars(PC->BestRaidCut),
+        PC->bNewBest?Mint:Muted,19,false,true);
+const int32 Net=PC->Payout-HQ::Value(PC->SpentKit|PC->LostKit);
+if (Paid && PC->StyleBonus>0)
+    Row(P,R,260,TEXT("Base cut before bonus"),Dollars(PC->Payout-PC->StyleBonus),White);
+else
+    Row(P,R,260,TEXT("Bonus"),Paid?TEXT("None"):TEXT("--"),Muted);
+Row(P,R,290,TEXT("Net after kit costs"),Paid?(Net<0?TEXT("-")+Dollars(-Net):Dollars(Net)):FString(TEXT("--")),Paid && Net<0?Red:White);
+Row(P,R,320,TEXT("Bank balance"),Paid?Dollars(PC->Balance):FString(TEXT("Unavailable")),White);
+Row(P,R,350,TEXT("Loot left behind"),Dollars(PC->LostLoot),PC->LostLoot?Gold:White);
+Redline->Image(nullptr,P,Y+382,R-P,1,Rule);
+Redline->Label(P,Y+388,TEXT("YOUR KIT"),Paper,17,false,false,false,true,55);
 // Two columns fit all eight optional item types, even on a wipe.
 constexpr const TCHAR* Names[]={TEXT("Pistol"),TEXT("5.56 carbine"),TEXT("7.62 rifle"),TEXT("Spare ammo"),
     TEXT("Body armor"),TEXT("Trauma kit"),TEXT("Injector"),TEXT("Field pack"),TEXT("Slim pick")};
@@ -77,6 +100,8 @@ if (!Entries) Redline->Label(P,Y+420,PC->ExitResult?TEXT("No equipment lost or u
 
 Redline->Image(nullptr,L,Y+531,R-L,1,Rule);
 Redline->Label(L,Y+551,PC->bBankError?TEXT("Payout could not be saved"):State->bDevSandbox?TEXT("Practice only   /   No bank changes"):
-    Won?TEXT("Only valuables loaded into the van count"):TEXT("No payout for a failed job"),PC->bBankError?Red:Muted,17);
+    !Won?TEXT("No payout   /   Next run   +$600 for boarding without an alarm"):
+    Alarmed?TEXT("Next run   /   Clean getaway   +$600   /   Board without an alarm"):
+    TEXT("Next run   /   Heavy haul   +$600   /   Escape with $3,000 in extras"),PC->bBankError?Red:Muted,17);
 Redline->Label(R,Y+550,PC->HasAuthority()?(DockDev::Enabled(*State)?TEXT("[ F5 ]    FRESH TEST"):TEXT("[ F5 ]    RETURN TO GARAGE")):
     TEXT("WAITING FOR HOST"),Paper,18,false,true,false,true);

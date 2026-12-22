@@ -8,6 +8,12 @@
 
 Integration owns the [player and mission boundaries](Technical-Standards.md#player-and-mission-boundaries). Level design owns the Night Shift layout separately. Keep the current playable layout available through review of the Blender pass.
 
+## NS-08 · Night Shift results and replay
+
+Systems, UI and QA from aaf25a2. [Settlement rules](Garage.md#ns-08--night-shift-results). After a heist, can each operator explain the cut, what it costs to replace equipment and what to try next? Review the results screen and Garage return. Verify one receipt per run, matching guest totals and persistent records. No geometry, shared operator, Tutorial economy or NS-06 edits. The $600 award and $3,000 freight threshold are tuning choices for review.
+
+**NS-08 scripted review** · Win64 Development, 30 fps test target. Solo Cut (9341c0c2cf4b) saved $13,800 after the pick, standard (1475923ca6ad) $9,000. Four processes (899bde27ac2a) verified $6,150 and $5,100 per guest, $24,600 and $20,400 paid, and $10,650 host balance after restart. Wipe and missed departure (ba8a73221e24) paid zero. Garage (9604c6d664fa), Tutorial (b59abf0ef384) and architecture passed. Reviewed NS08 captures in Saved/Screenshots/WindowsEditor at 1280×800 and loss at 960×540. Solo Cut rerun after the badge and recap contrast pass. Crew verification covers data only. These scripts cannot judge replay appeal. Anthony owns the next uncoached review.
+
 ## NS-07 · Crew plan and replacement gear
 
 Systems and UI, based on 1ed216d. Decide how to enter and how much to spend on replacing gear. Review at dispatch, either shop and the van. The host brief should agree across the crew, all entrances stay open and restocking should charge only for missing items. No map edits or changes to settlement. Anthony owns play review.
