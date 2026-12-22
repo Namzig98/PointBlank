@@ -12,6 +12,8 @@ Assert-DependencyBoundary $shared.FullName "($names)|\b[AUF]?Dock\w*|Garage" 'Sh
 Assert-DependencyBoundary $missions.FullName '\bACoopOperator::\w+\s*\(' 'Define operator actions in shared code.'
 Assert-DependencyBoundary $bank "($names)|CoopRange|Dock04[.]h|DockMarket|DockMission|ADock|ACoop" 'Storage cannot depend on mission, player or shop code.'
 Assert-DependencyBoundary "$src/DockProgression.cpp" $names 'Supply contract decisions through DockMissionRules.'
+$gear=@("$src/DockLoadout.h","$src/DockLoadout.cpp","$src/DockMarket.h")
+Assert-DependencyBoundary $gear "($names)|DockContracts|Dock04|DockGarage|DockBank|GetWorld|FVector" 'Loadout rules must remain independent of scenes, contracts and storage.'
 $outsideBank=$missions | Where-Object { $_.Name -ne 'DockBank.cpp' }
 Assert-DependencyBoundary $outsideBank.FullName 'UGameplayStatics::SaveGameToSlot' 'Write operator accounts through DockBank.'
 Write-Host 'Player, mission and storage dependency checks passed.'

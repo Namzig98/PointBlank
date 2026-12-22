@@ -4,6 +4,7 @@
 #include "Camera/CameraActor.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "DockMarket.h"
+#include "DockContracts.h"
 #include "DockRedlineWidget.h"
 #include "Misc/ScopeExit.h"
 #include "Engine/Texture2D.h"
@@ -146,6 +147,9 @@ const FVector ServiceEntry(-400,1800,150);
 #include "DockSecurity.inl"
 #include "DockGarageLayout.inl"
 #include "DockGarage.inl"
+#if !UE_BUILD_SHIPPING
+#include "DockGarageCheck.inl"
+#endif
 namespace
 {
 enum class EJob : uint8 { None, Power=3, Cash=4, Load=5 };
@@ -214,8 +218,10 @@ void ADock04Controller::PlayerTick(float Dt)
     {
         if (!bRegistered && GetPawn()) RegisterOperator();
         if (GetWorld()->TimeSeconds>NoteUntil) HQNote.Reset();
+#if !UE_BUILD_SHIPPING
         if (FParse::Param(FCommandLine::Get(),TEXT("GarageCheck")) &&
             FParse::Param(FCommandLine::Get(),TEXT("Dock04Check"))) CheckGarage(*State);
+#endif
         if (State->IsGarage())
         {
             if (HQPanel) GaragePointer(false);
@@ -513,6 +519,7 @@ void ADock04State::BeginPlay()
     {
         FDockBuilder Room(this);
         DockGarage::Build(Room);
+        CastChecked<ADockGarageState>(this)->ResolveStations();
         if (FParse::Param(FCommandLine::Get(),TEXT("SliceCheck")) || FParse::Param(FCommandLine::Get(),TEXT("NightCheck"))) SetActorTickEnabled(true);
         return;
     }

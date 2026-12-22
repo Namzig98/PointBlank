@@ -55,6 +55,9 @@ void ADock04State::CheckSlice()
             {
                 auto* Bank=Cast<UDockBank>(UGameplayStatics::LoadGameFromSlot(Member->AccountSlot,0));
                 const int UnusedPick=Member==Host?0:HQ::PickKit;
+                if (!ensureAlways(Member->Presets[0]==3 && Member->Presets[1]==(3|HQ::PickKit))) return;
+                // A template must not create another copy of a consumed pick.
+                Member->ServerGear(EDockGearAction::ApplyPreset,1);
                 if (!ensureAlways(Bank && Bank->bTrained && Bank->Receipts.Num()==2 &&
                     Member->Balance==TrainingAward-600 && Member->Stock==(3|UnusedPick) && Member->Kit==(3|UnusedPick))) return;
             }
@@ -68,10 +71,12 @@ void ADock04State::CheckSlice()
         {
             auto* Member=Crew[I];
             if (!ensureAlways(Member->Balance==ExpectedCash && !Member->bBankError)) return;
+            if (!Trip) Member->ServerGear(EDockGearAction::SavePreset,0);
             if (Trip==1)
             {
                 Move(Member,{-285,-395,92});
                 Member->ServerStation(2,5);
+                Member->ServerGear(EDockGearAction::SavePreset,1);
                 ensureAlways(Member->Balance==TrainingAward-600 && (Member->Kit&HQ::PickKit));
             }
             Move(Member,{-620.,-225.+150*I,92});

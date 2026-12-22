@@ -1,10 +1,30 @@
 #include "Dock04.h"
 #include "DockBank.h"
 #include "DockMarket.h"
+#include "DockContracts.h"
 #include "DockMissionRules.h"
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
 #include "EngineUtils.h"
+#include "Net/UnrealNetwork.h"
+
+void ADock04Controller::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(ADock04Controller,Balance);
+    DOREPLIFETIME(ADock04Controller,Kit);
+    DOREPLIFETIME(ADock04Controller,DialBox);
+    DOREPLIFETIME(ADock04Controller,DialStart);
+    DOREPLIFETIME(ADock04Controller,WatchedSince);
+    DOREPLIFETIME(ADock04Controller,Stock);
+    DOREPLIFETIME(ADock04Controller,Presets);
+    DOREPLIFETIME(ADock04Controller,bReady);
+    DOREPLIFETIME(ADock04Controller,bBankError);
+    DOREPLIFETIME(ADock04Controller,Health);
+
+    DOREPLIFETIME(ADock04Controller,ExitResult);
+    DOREPLIFETIME(ADock04Controller,Payout);
+}
 
 // Trusted LAN identity. Only the host's save owns guest cash and equipment.
 void ADock04Controller::RegisterOperator()
@@ -47,7 +67,8 @@ void ADock04Controller::ServerRegister_Implementation(FGuid Id)
     if (State->bDevSandbox) Bank=NewObject<UDockBank>();
 #endif
     Stock=(Bank->Stock&HQ::PersonalMask)|1;
-    Kit=(Bank->Kit&Stock)|1;
+    Kit=HQ::NormalizeKit(Bank->Kit,Stock);
+    for (int I=0;I<HQ::PresetCount;++I) Presets[I]=Bank->Presets[I];
     Balance=Bank->Cash;
     if (State->IsExpedition())
     {
@@ -90,6 +111,40 @@ void ADock04Controller::ServerRegister_Implementation(FGuid Id)
     ForceNetUpdate();
 }
 
+void ADock04Controller::ServerGear_Implementation(EDockGearAction Action,int32 Index)
+{
+    auto* Garage=GetWorld()->GetGameState<ADockGarageState>();
+    auto* Op=Cast<ACoopOperator>(GetPawn());
+    if (!Garage || !Op || !GetWorld()->NextURL.IsEmpty() || AccountSlot.IsEmpty()) return;
+    auto* Bank=UDockBank::OpenOrCreate(AccountSlot);
+    if (!Bank) { ClientNotice(TEXT("Bank unavailable")); return; }
+    HQ::FLoadout Next;
+    Next.Cash=Bank->Cash;
+    Next.Stock=(Bank->Stock&HQ::PersonalMask)|1;
+    Next.Kit=HQ::NormalizeKit(Bank->Kit,Next.Stock);
+    for (int I=0;I<HQ::PresetCount;++I) Next.Presets[I]=Bank->Presets[I];
+    FString Message;
+    if (!Next.Change(Action,Index,HQStation(),Message)) { ClientNotice(Message); return; }
+    Bank->Cash=Next.Cash;
+    Bank->Stock=Next.Stock;
+    Bank->Kit=Next.Kit;
+    for (int I=0;I<HQ::PresetCount;++I) Bank->Presets[I]=Next.Presets[I];
+    if (!Bank->SaveTo(AccountSlot)) { ClientNotice(TEXT("Save failed. No changes made.")); return; }
+
+    Balance=Next.Cash;
+    Stock=Next.Stock;
+    for (int I=0;I<HQ::PresetCount;++I) Presets[I]=Next.Presets[I];
+    if (Kit!=Next.Kit)
+    {
+        Kit=Next.Kit;
+        Op->IssueGear(Kit);
+        bReady=false;
+        Garage->RefreshCrew();
+    }
+    ForceNetUpdate();
+    ClientNotice(Message);
+}
+
 void ADock04Controller::ServerStation_Implementation(int32 Station,int32 Row)
 {
     auto* State=GetWorld()->GetGameState<ADockGarageState>();
@@ -101,22 +156,8 @@ void ADock04Controller::ServerStation_Implementation(int32 Station,int32 Row)
         const int I=Station==1?Row:Row+3;
         if (!I) return;
         const int Bit=HQ::ItemBit(I);
-        auto* Bank=UDockBank::OpenOrCreate(AccountSlot);
-        if (!Bank) { ClientNotice(TEXT("Bank unavailable")); return; }
-        const int Cost=(Stock&Bit)?0:HQ::Items[I].Price;
-        if (Cost>Bank->Cash) { ClientNotice(TEXT("Insufficient funds")); return; }
-        Bank->Cash-=Cost;
-        Bank->Stock=(Stock|Bit)&HQ::PersonalMask;
-        Bank->Kit=Kit^Bit;
-        if (I<=2 && (Bank->Kit&Bit)) Bank->Kit&=~(6^Bit);
-        if (!Bank->SaveTo(AccountSlot))
-        { ClientNotice(TEXT("Save failed. Purchase cancelled.")); return; }
-        Stock|=Bit;
-        Balance=Bank->Cash;
-        Kit=Bank->Kit;
-        CastChecked<ACoopOperator>(GetPawn())->IssueGear(Kit);
-        bReady=false;
-        ClientNotice(Cost?TEXT("Purchased and equipped"):(Kit&Bit)?TEXT("Equipped"):TEXT("Returned to stash"));
+        ServerGear(!(Stock&Bit)?EDockGearAction::BuyEquip:(Kit&Bit)?EDockGearAction::Stash:EDockGearAction::Equip,I);
+        return;
     }
     else if (Station==3)
     {

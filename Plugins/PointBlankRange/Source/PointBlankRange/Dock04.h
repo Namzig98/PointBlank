@@ -4,6 +4,7 @@
 #include "DockImpactFX.h"
 #include "DockStimulus.h"
 #include "GameFramework/PlayerController.h"
+#include "DockLoadout.h"
 #include "Dock04.generated.h"
 
 UCLASS()
@@ -18,6 +19,12 @@ public:
     bool TryRevive();
     UPROPERTY(Replicated) int64 Balance=0;
     UPROPERTY(Replicated) int32 Stock=1;
+    UPROPERTY(Replicated) int32 Presets[2]={};
+    UFUNCTION(Server,Reliable) void ServerGear(EDockGearAction Action,int32 Index);
+    void ConfirmGarageSelection(bool StashPurchase=false);
+    // InputKey can receive a whole chord before PlayerInput refreshes held keys.
+    uint64 GarageModifierFrame=MAX_uint64;
+    uint8 GarageModifiers=0;
     UPROPERTY(Replicated) int32 Kit=1;
     UPROPERTY(Replicated) bool bReady=false;
     UPROPERTY(Replicated) bool bBankError=false;
@@ -212,6 +219,11 @@ UCLASS()
 class ADockGarageState : public ADock04State
 {
     GENERATED_BODY()
+public:
+    void ResolveStations();
+    int NearbyStation(FVector Position) const;
+private:
+    TArray<FVector> StationPoints[4];
 };
 UCLASS()
 class ADockExpeditionState : public ADock04State

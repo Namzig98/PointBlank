@@ -11,6 +11,26 @@ From the entrance, head right for planning and the weapon wall. Supplies are on 
 3. Everyone readies at the van. The host selects Launch heist.
 4. Secure the shipment and load the van. Use **V** to call departure once loaded. Get aboard before the deadline. The host presses **F5** at the results screen to bring the crew home.
 
+## Personal loadout
+
+Press **L** anywhere in the Garage to open or close the personal loadout. You can also switch directly from a shop. The pistol and drill are always available. Equipped value is the current catalog cost of optional gear, before contract-specific loaners.
+
+| Control | Effect |
+| --- | --- |
+| Wheel or arrows, then Enter or click the action | Equip or stash owned gear. Selecting a rifle returns the other rifle to the stash. |
+| Ctrl + 1 or Ctrl + 2 | Save the current equipment selection in one of two personal slots. Saving replaces the previous selection. |
+| 1 or 2 | Apply the entire selection if all items are still owned. Missing gear leaves the current kit and cash unchanged. |
+| Backspace | Stash all optional gear. |
+| Shift + Enter or Shift + click the shop action | Buy an unowned item directly into the stash at its shop. Regular confirmation buys and equips. |
+
+A preset stores a selection only. Spent or lost items must be repurchased. Only changing the carried kit cancels personal readiness. Saving a preset and buying into storage preserve readiness. Purchases require proximity to the correct shop on the server.
+
+## Replacement Garage handoff
+
+Place static actors in the always-loaded level and assign **Actor Tags** in Unreal. Use `Garage.Armory`, `Garage.Supplies`, `Garage.Planning` and `Garage.Deploy` at reachable interaction points. Multiple anchors per service are supported. At world startup each peer caches these positions. The closest point within 185 cm horizontally and 140 cm vertically is active. Use matching map actors on the server and clients.
+
+With zero recognized tags the current greybox locations apply. With any recognized tag only tagged services are enabled. This prevents invisible shops at legacy coordinates. The markers only supply interactions. Replacing greybox generation, crew starts, travel URLs and layout-specific smoke test waypoints remains part of the map integration.
+
 ## First-pass economy
 
 The host keeps existing local cash. A new operator starts with a pistol and a carbine. The pistol is always available. Each other item has one ownership slot. Each equipped weapon gets one full magazine and two magazines in reserve. Spare ammo adds three more per weapon on deployment. **H** spends a trauma kit when injured. A purchased emergency injector automatically intercepts one lethal hit. The field pack adds a fourth row to the backpack.
@@ -48,7 +68,7 @@ After building PointBlankEditor, run `Ranges/Test-Slice.ps1`. Add `-Crew` for fo
 
 | Focused command | Coverage |
 | --- | --- |
-| `Ranges/Test-Garage.ps1` | Station input, insufficient funds, both planning rows, invalid row rejection and launch readiness. With `-Crew` the host checks registration, host-only selection, ready reset and early launch rejection. |
+| `Ranges/Test-Garage.ps1` | Station input, tagged anchor override, purchases, presets, stash, missing gear, insufficient funds and launch checks. With `-Crew` guests save and receive presets and the host checks personal ready reset and launch rules. |
 | `Ranges/Test-Slice.ps1 -Tutorial` | Two runs, three timed doors each, live guards, drill, lockdown, pack capacity, a purchased pick, first-clear payout and save reload. |
 | `Ranges/Test-NightShift.ps1` | Both warehouse routes, safe, payroll, reroute, extraction, single settlement and reload. Guests observe shared sensors and shutters. |
 | `Ranges/Test-NightShift.ps1 -Failures` | Force a wipe and a missed departure on disposable raids. Verify lost gear, no payout, two receipts and persistence. |

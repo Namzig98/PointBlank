@@ -1,18 +1,46 @@
 bool ADock04State::IsGarage() const { return IsA<ADockGarageState>(); }
 bool ADock04State::IsExpedition() const { return IsA<ADockExpeditionState>(); }
 
-int ADock04Controller::HQStation() const
+// Static map anchors are resolved independently on the host and each client.
+// Once the map supplies any anchors, missing stations stay unavailable.
+void ADockGarageState::ResolveStations()
 {
-    if (!GetPawn()) return 0;
-    const FVector Targets[]={DockGarage::Armory,DockGarage::Supplies,DockGarage::Plan,DockGarage::Deploy};
+    static const FName TagsByStation[]={TEXT("Garage.Armory"),TEXT("Garage.Supplies"),
+        TEXT("Garage.Planning"),TEXT("Garage.Deploy")};
+    for (auto& Points:StationPoints) Points.Reset();
+    bool Tagged=false;
+    for (TActorIterator<AActor> It(GetWorld());It;++It)
+        for (int I=0;I<4;++I)
+            if (It->ActorHasTag(TagsByStation[I]))
+            {
+                StationPoints[I].Add(It->GetActorLocation());
+                Tagged=true;
+            }
+    if (Tagged) return;
+    StationPoints[0].Add(DockGarage::Armory);
+    StationPoints[1].Add(DockGarage::Supplies);
+    StationPoints[2].Add(DockGarage::Plan);
+    StationPoints[3].Add(DockGarage::Deploy);
+}
+
+int ADockGarageState::NearbyStation(FVector Position) const
+{
     double Best=185;
     int Result=0;
     for (int I=0;I<4;++I)
-    {
-        const double Distance=FVector::Dist2D(GetPawn()->GetActorLocation(),Targets[I]);
-        if (Distance<Best) { Best=Distance; Result=I+1; }
-    }
+        for (const FVector& Point:StationPoints[I])
+        {
+            if (FMath::Abs(Position.Z-Point.Z)>140) continue;
+            const double Distance=FVector::Dist2D(Position,Point);
+            if (Distance<Best) { Best=Distance; Result=I+1; }
+        }
     return Result;
+}
+
+int ADock04Controller::HQStation() const
+{
+    const auto* Garage=GetWorld()->GetGameState<ADockGarageState>();
+    return Garage && GetPawn()?Garage->NearbyStation(GetPawn()->GetActorLocation()):0;
 }
 
 void ADock04State::RefreshCrew(AController* Leaving)
@@ -33,11 +61,11 @@ namespace DockStationUI
 {
 constexpr int Confirm=10, Close=11;
 constexpr float ListX=-584,ListY=-110,RowW=475;
-constexpr float RowPitch(int Panel) { return Panel==2?42.f:54.f; }
-constexpr float RowH(int Panel) { return Panel==2?38.f:46.f; }
+constexpr float RowPitch(int Panel) { return Panel==HQ::LoadoutPanel?39.f:Panel==2?42.f:54.f; }
+constexpr float RowH(int Panel) { return Panel==HQ::LoadoutPanel?35.f:Panel==2?38.f:46.f; }
 constexpr float ActionX=56,ActionY=154,ActionW=498,ActionH=46;
 constexpr float CloseW=152,CloseH=40;
-int Rows(int Panel) { return Panel==1?3:Panel==2?HQ::SupplyRows:Panel==3?HQ::JobCount():2; }
+int Rows(int Panel) { return Panel==HQ::LoadoutPanel?HQ::ItemCount-1:Panel==1?3:Panel==2?HQ::SupplyRows:Panel==3?HQ::JobCount():2; }
 }
 
 void ADock04Controller::SetGaragePanel(int Panel)
@@ -88,15 +116,62 @@ void ADock04Controller::GarageHit(FVector2D Point,float Width,float Height,bool 
     if (!Click || HQHover==INDEX_NONE) return;
     HQNote.Reset();
     if (HQHover==Close) SetGaragePanel(0);
-    else if (HQHover==Confirm) ServerStation(HQPanel,HQSelection);
+    else if (HQHover==Confirm) ConfirmGarageSelection((GarageModifiers&12)!=0);
     else HQSelection=HQHover;
+}
+
+void ADock04Controller::ConfirmGarageSelection(bool StashPurchase)
+{
+    if (HQPanel==3 || HQPanel==4) { ServerStation(HQPanel,HQSelection); return; }
+    if (HQPanel!=1 && HQPanel!=2 && HQPanel!=HQ::LoadoutPanel) return;
+    const int Index=HQSelection+(HQPanel==2?3:HQPanel==HQ::LoadoutPanel?1:0);
+    if (Index<=0 || Index>=HQ::ItemCount) return;
+    const int Bit=HQ::ItemBit(Index);
+    if (Stock&Bit) ServerGear((Kit&Bit)?EDockGearAction::Stash:EDockGearAction::Equip,Index);
+    else if (HQPanel!=HQ::LoadoutPanel)
+        ServerGear(StashPurchase?EDockGearAction::BuyStash:EDockGearAction::BuyEquip,Index);
 }
 
 bool ADock04Controller::GarageInput(const FInputKeyEventArgs& Params)
 {
     const auto Key=Params.Key;
     if (HQPanel && Params.Event==IE_DoubleClick && Key==EKeys::LeftMouseButton) return true;
+    // Refresh held state every frame (including after focus loss), then apply
+    // events in order so fast Ctrl-release + recall cannot overwrite a preset.
+    const FKey Modifiers[]={EKeys::LeftControl,EKeys::RightControl,EKeys::LeftShift,EKeys::RightShift};
+    if (GarageModifierFrame!=GFrameCounter)
+    {
+        GarageModifierFrame=GFrameCounter;
+        GarageModifiers=0;
+        for (int I=0;I<4;++I)
+            if (IsInputKeyDown(Modifiers[I])) GarageModifiers|=1<<I;
+    }
+    if (Key.IsModifierKey())
+    {
+        for (int I=0;I<4;++I)
+            if (Key==Modifiers[I])
+            {
+                if (Params.Event==IE_Released) GarageModifiers&=~(1<<I);
+                if (Params.Event==IE_Pressed) GarageModifiers|=1<<I;
+            }
+        return false;
+    }
     if (Params.Event!=IE_Pressed) return false;
+    if (Key==EKeys::L)
+    {
+        SetGaragePanel(HQPanel==HQ::LoadoutPanel?0:HQ::LoadoutPanel);
+        return true;
+    }
+    if (HQPanel==HQ::LoadoutPanel)
+    {
+        if (Key==EKeys::One || Key==EKeys::Two)
+        {
+            const bool Save=(GarageModifiers&3)!=0;
+            ServerGear(Save?EDockGearAction::SavePreset:EDockGearAction::ApplyPreset,Key==EKeys::One?0:1);
+            return true;
+        }
+        if (Key==EKeys::BackSpace) { ServerGear(EDockGearAction::Strip,0); return true; }
+    }
     if (Key==EKeys::E || (HQPanel && (Key==EKeys::Escape || Key==EKeys::RightMouseButton)))
     {
         SetGaragePanel(HQPanel?0:HQStation());
@@ -110,129 +185,7 @@ bool ADock04Controller::GarageInput(const FInputKeyEventArgs& Params)
     if (Key==EKeys::Enter)
     {
         HQNote.Reset();
-        ServerStation(HQPanel,HQSelection);
+        ConfirmGarageSelection((GarageModifiers&12)!=0);
     }
     return true;
-}
-
-void ADock04Controller::CheckGarage(ADock04State& State)
-{
-    if (!State.IsGarage() || !AccountSlot.StartsWith(TEXT("PB_Dock04_Test_"))) return;
-    if (!HasAuthority() || !GetPawn()) return;
-    if (GetNetMode()==NM_ListenServer)
-    {
-        static bool Done=false;
-        if (Done || State.PlayerArray.Num()!=4) return;
-        TArray<ADock04Controller*> Crew;
-        for (TActorIterator<ADock04Controller> It(GetWorld());It;++It)
-        {
-            if (!It->GetPawn() || !It->AccountSlot.StartsWith(TEXT("PB_Dock04_Test_"))) return;
-            Crew.Add(*It);
-        }
-        if (Crew.Num()!=4) return;
-        Done=true;
-        auto Station=[](ADock04Controller* Member,FVector Point,int Id,int Row)
-        {
-            Member->GetPawn()->SetActorLocation(Point);
-            Member->ServerStation(Id,Row);
-        };
-        const FVector Planning(-380,225,92),VanDesk(16,-210,92);
-        Station(this,Planning,3,0);
-        ensureAlways(State.Contract==5);
-        for (int I=0;I<4;++I)
-        {
-            Station(Crew[I],VanDesk,4,0);
-            Crew[I]->GetPawn()->SetActorLocation(FVector(-620,-225+I*150,92));
-        }
-        ensureAlways(State.ReadyCount==4);
-        for (auto* Member:Crew)
-            if (Member!=this) Station(Member,Planning,3,1);
-        ensureAlways(State.Contract==5);
-        Station(this,Planning,3,1);
-        ensureAlways(State.Contract==6 && State.ReadyCount==0);
-        Station(this,VanDesk,4,1);
-        ensureAlways(GetWorld()->NextURL.IsEmpty());
-        UE_LOG(LogTemp,Display,TEXT("Garage crew verified players=4"));
-        return;
-    }
-    if (GetNetMode()!=NM_Standalone) return;
-    static int Step=0;
-    auto* Op=CastChecked<ACoopOperator>(GetPawn());
-    auto Press=[&](FKey Key)
-    {
-        FInputKeyEventArgs Event;
-        Event.Key=Key;
-        Event.Event=IE_Pressed;
-        ensureAlways(InputKey(Event));
-        Event.Event=IE_Released;
-        InputKey(Event);
-    };
-    auto Shot=[](const TCHAR* Name){ FScreenshotRequest::RequestScreenshot(Name,true,false); };
-    if (!GetWorld()->NextURL.IsEmpty()) return;
-    ++Step;
-    if (State.IsGarage())
-    {
-        if (Step==26)
-            Shot(TEXT("GarageRoom.png"));
-        if (Step==38)
-        {
-            Op->SetActorLocation(FVector(250,407,92));
-            SetControlRotation(FRotator(0,90,0));
-            Press(EKeys::E);
-            ensureAlways(HQPanel==1 && (Kit&2));
-            ensureAlways(bShowMouseCursor);
-            GarageHit({220,420},1280,800,true);
-            ensureAlways(HQSelection==2 && Kit==3);
-            GarageHit({754,567},1280,800,true);
-            ensureAlways(Kit==3 && !Balance);
-        }
-        if (Step==47) Shot(TEXT("GarageWall.png"));
-        if (Step==55)
-        {
-            GarageHit({1140,754},1280,800,true);
-            ensureAlways(!HQPanel && !bShowMouseCursor);
-            Op->SetActorLocation(FVector(-106,-365,92));
-            ensureAlways(HQStation()==0);
-            Op->SetActorLocation(FVector(DockGarage::Supplies.X,-390,92));
-            SetControlRotation(FRotator(0,-90,0));
-            Press(EKeys::E);
-            ensureAlways(HQPanel==2 && HQSelection==0);
-        }
-        if (Step==65) Shot(TEXT("GarageSupply.png"));
-        if (Step==72)
-        {
-            Op->SetActorLocation(FVector(-380,225,92));
-            Press(EKeys::RightMouseButton);
-            ensureAlways(!HQPanel && !bShowMouseCursor);
-            Press(EKeys::E);
-            Press(EKeys::Enter);
-            ensureAlways(State.Contract==5 && HQ::JobCount()==2);
-            Press(EKeys::Down);
-            Press(EKeys::Enter);
-            ensureAlways(State.Contract==6);
-            ServerStation(3,2);
-            ensureAlways(State.Contract==6);
-        }
-        if (Step==75) Shot(TEXT("GaragePlan.png"));
-        if (Step==77)
-        {
-            Press(EKeys::Escape);
-            Op->SetActorLocation(FVector(16,-210,92));
-            Press(EKeys::E);
-            Press(EKeys::Down);
-            Press(EKeys::Enter);
-            ensureAlways(GetWorld()->NextURL.IsEmpty());
-            Press(EKeys::Up);
-            Press(EKeys::Enter);
-            Press(EKeys::Down);
-            ensureAlways(State.ReadyCount==1);
-        }
-        if (Step==81) Shot(TEXT("GarageVan.png"));
-        if (Step==90)
-        {
-            Press(EKeys::Escape);
-            ensureAlways(!HQPanel && !bShowMouseCursor);
-            UE_LOG(LogTemp,Display,TEXT("Garage dispatch verified tutorial=5 night=6 ready=1"));
-        }
-    }
 }

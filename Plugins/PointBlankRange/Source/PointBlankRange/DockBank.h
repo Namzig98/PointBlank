@@ -27,6 +27,7 @@ public:
     UPROPERTY() bool bTrained=false;
     UPROPERTY() FGuid OperatorId;
     UPROPERTY() int32 Stock=3;
+    UPROPERTY() int32 Presets[2]={};
     UPROPERTY() int32 Kit=3;
     UPROPERTY() int64 Cash=0;
     UPROPERTY() TArray<FGuid> Receipts;

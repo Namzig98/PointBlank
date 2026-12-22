@@ -36,6 +36,7 @@ try {
         Wait-GarageLog 'Garage crew verified players=4'
     } else {
         $procs+=Start-GarageParticipant 0 $base
+        Wait-GarageLog 'Garage loadout verified presets=2 cash=600'
         Wait-GarageLog 'Garage dispatch verified tutorial=5 night=6 ready=1'
     }
     if (Select-String -Path "$root\Saved\Logs\${tag}_*.log" -Pattern 'Error:|Ensure condition failed|Fatal error' -Quiet) { throw "Check logs for $tag" }

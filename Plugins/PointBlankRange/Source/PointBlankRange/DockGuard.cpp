@@ -959,23 +959,6 @@ void ADock04Controller::OnPossess(APawn* PawnToOwn)
         Op->GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
 }
 
-void ADock04Controller::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
-{
-    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-    DOREPLIFETIME(ADock04Controller,Balance);
-    DOREPLIFETIME(ADock04Controller,Kit);
-    DOREPLIFETIME(ADock04Controller,DialBox);
-    DOREPLIFETIME(ADock04Controller,DialStart);
-    DOREPLIFETIME(ADock04Controller,WatchedSince);
-    DOREPLIFETIME(ADock04Controller,Stock);
-    DOREPLIFETIME(ADock04Controller,bReady);
-    DOREPLIFETIME(ADock04Controller,bBankError);
-    DOREPLIFETIME(ADock04Controller,Health);
-
-    DOREPLIFETIME(ADock04Controller,ExitResult);
-    DOREPLIFETIME(ADock04Controller,Payout);
-}
-
 void ADock04Controller::HealthChanged()
 {
     LastDamage=GetWorld()->GetTimeSeconds();

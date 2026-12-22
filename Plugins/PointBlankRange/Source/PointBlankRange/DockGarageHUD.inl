@@ -12,8 +12,8 @@
         Redline->Image(GArt(EArt::Tab),X+Width-104,Y,104,Height,Amber,0,{1,-1});
         Redline->Image(GArt(EArt::Swash),X+Width-164,Y+Height-5,144,13,FLinearColor::White,-3);
     };
-    const TCHAR* Stations[]={TEXT("GARAGE"),TEXT("ARMORY"),TEXT("SUPPLIES"),TEXT("PLAN HEIST"),TEXT("DEPLOY")};
-    const int32 Station=FMath::Clamp<int32>(PC->HQPanel,0,4);
+    const TCHAR* Stations[]={TEXT("GARAGE"),TEXT("ARMORY"),TEXT("SUPPLIES"),TEXT("PLAN HEIST"),TEXT("DEPLOY"),TEXT("PERSONAL LOADOUT")};
+    const int32 Station=FMath::Clamp<int32>(PC->HQPanel,0,HQ::LoadoutPanel);
     const bool HostPlayer=PC->HasAuthority();
     const int32 CrewSize=State->PlayerArray.Num();
     const TCHAR* Mission=State->Contract?HQ::Job(State->Contract).Name:TEXT("NO CONTRACT");
@@ -40,9 +40,9 @@
     {
         const int32 Nearby=FMath::Clamp<int32>(PC->HQStation(),0,4);
         Redline->Image(GArt(EArt::GarageMark),GL,71,252,70);
-        Redline->Label(GL,GH-185,TEXT("GARAGE   /   FROM ENTRY"),Gold,16,false,false,false,false,80);
-        Redline->Label(GL,GH-154,TEXT("LEFT     /    Supplies and van"),Paper,19);
-        Redline->Label(GL,GH-125,TEXT("RIGHT  /    Planning table and armory"),Paper,19);
+        Redline->Label(GL,GH-185,TEXT("[ L ]   STASH  /  LOADOUT"),Gold,16,false,false,false,false,80);
+        Redline->Label(GL,GH-154,TEXT("Armory and supplies   /   Buy gear"),Paper,19);
+        Redline->Label(GL,GH-125,TEXT("Plan at the table. Ready up at the van."),Paper,19);
         Redline->Label(GR,GH-153,TEXT("CREW CONTRACT"),Gold,18,false,true,false,false,70);
         Redline->Label(GR,GH-127,Mission,Paper,33,false,true,false,true);
         Redline->Label(GR,GH-57,State->Contract?TEXT("Ready up at the van"):HostPlayer?
@@ -55,12 +55,13 @@
     }
     else
     {
-        const bool Vendor=Station<=2;
+        const bool Locker=Station==HQ::LoadoutPanel;
+        const bool Vendor=Station<=2 || Locker;
         const bool Planning=Station==3;
         namespace UI=DockStationUI;
         const int32 Rows=UI::Rows(Station);
         const int32 Selected=FMath::Clamp<int32>(PC->HQSelection,0,Rows-1);
-        const int32 First=Station==2?3:0;
+        const int32 First=Locker?1:Station==2?3:0;
         const float GX=GC+UI::ListX+14,GY=GM+UI::ListY,InfoX=GC+72;
         Redline->Image(GArt(EArt::GarageMark),GX,GM-247,324,90);
         Redline->Label(GX,GM-147,Stations[Station],Paper,20,false,false,false,true,78);
@@ -74,8 +75,8 @@
             {
                 Title=FString(HQ::Items[I].Name).ToUpper();
                 if (!I || (PC->Kit & (HQ::ItemBit(I)))) Status=TEXT("EQUIPPED");
-                else if (PC->Stock & (HQ::ItemBit(I))) Status=TEXT("OWNED");
-                else Status=Dollars(HQ::Items[I].Price);
+                else if (PC->Stock & (HQ::ItemBit(I))) Status=TEXT("STASHED");
+                else Status=Locker?TEXT("NOT OWNED"):Dollars(HQ::Items[I].Price);
             }
             else if (Planning)
             {
@@ -91,12 +92,12 @@
             if (Active) Stripe(GX-14,RY,UI::RowW,UI::RowH(Station));
             else if (PC->HQHover==Row)
                 Redline->Image(nullptr,GX-14,RY,UI::RowW,UI::RowH(Station),Amber.CopyWithNewOpacity(.24f));
-            Redline->Label(GX+4,RY+(Station==2?6:10),Title,Active?Coal:Paper,22,false,false,false,true);
-            Redline->Label(GX+422,RY+(Station==2?9:13),Status,Active?Coal:Gold,17,false,true);
+            Redline->Label(GX+4,RY+(Locker?5:Station==2?6:10),Title,Active?Coal:Paper,Locker?19:22,false,false,false,true);
+            Redline->Label(GX+422,RY+(Locker?7:Station==2?9:13),Status,Active?Coal:Gold,17,false,true);
         }
         Redline->Image(GArt(EArt::Plate),InfoX-30,GM-172,832,311);
         Redline->Image(nullptr,InfoX-30,GM-172,3,311,Amber);
-        Redline->Label(InfoX,GM-146,Vendor?TEXT("LOADOUT   /   PERSONAL"):TEXT("DISPATCH   /   CREW CONTRACT"),Gold,17,false,false,false,false,70);
+        Redline->Label(InfoX,GM-146,Locker?TEXT("PISTOL + DRILL   /   ALWAYS AVAILABLE"):Vendor?TEXT("LOADOUT   /   PERSONAL"):TEXT("DISPATCH   /   CREW CONTRACT"),Gold,17,false,false,false,false,70);
         FString Action;
         if (Vendor)
         {
@@ -105,7 +106,27 @@
             const bool Equipped=!!(PC->Kit & (HQ::ItemBit(I)));
             Redline->Label(InfoX,GM-110,FString(HQ::Items[I].Name).ToUpper(),Paper,30,false,false,false,true);
             Redline->Label(InfoX,GM-60,HQ::Items[I].Detail,White,18);
-            if (Station==1)
+            if (Locker)
+            {
+                Redline->Label(InfoX,GM-24,TEXT("Equipped value   /   ")+Dollars(HQ::Value(PC->Kit)),Gold,19);
+                for (int P=0;P<HQ::PresetCount;++P)
+                {
+                    const int Mask=PC->Presets[P];
+                    FString Summary=FString::Printf(TEXT("[ %d ]   "),P+1);
+                    if (!Mask) Summary+=TEXT("Empty");
+                    else
+                    {
+                        Summary+=(Mask&4)?TEXT("7.62"):(Mask&2)?TEXT("5.56"):TEXT("Pistol");
+                        Summary+=TEXT("   /   ")+Dollars(HQ::Value(Mask));
+                        if (Mask&~PC->Stock) Summary+=TEXT("   /   Missing gear");
+                        else if (Mask==PC->Kit) Summary+=TEXT("   /   Active");
+                    }
+                    Redline->Label(InfoX,GM+12+P*32,Summary,Paper,18);
+                }
+                Redline->Label(InfoX,GM+88,TEXT("CTRL + 1 / 2   Save      1 / 2   Equip"),Paper,17);
+                Redline->Label(InfoX,GM+114,TEXT("BACKSPACE   Stash all optional gear"),Muted,16);
+            }
+            else if (Station==1)
             {
                 const EArt Guns[]={EArt::Pistol,EArt::Carbine,EArt::Rifle};
                 Redline->Image(GArt(Guns[I]),InfoX,GM-16,I?344:130,I==2?86:I?92:104);
@@ -120,6 +141,7 @@
             if (!I) Action=TEXT("Standard issue   /   Always equipped");
             else if (Equipped) Action=TEXT("[ ENTER ]   UNEQUIP");
             else if (Owned) Action=TEXT("[ ENTER ]   EQUIP");
+            else if (Locker) Action=(I<3?TEXT("Armory   /   "):TEXT("Supplies   /   "))+Dollars(HQ::Items[I].Price);
             else if (PC->Balance<HQ::Items[I].Price) Action=TEXT("Need ")+Dollars(HQ::Items[I].Price-PC->Balance)+TEXT(" more");
             else Action=TEXT("[ ENTER ]   BUY + EQUIP    /    ")+Dollars(HQ::Items[I].Price);
         }
@@ -150,8 +172,8 @@
         Redline->Label(GR-174,GH-57,TEXT("CLICK  /  WHEEL   TO SELECT"),Paper,17,false,true);
         Redline->Image(nullptr,GR-UI::CloseW,GH-66,UI::CloseW,UI::CloseH,CloseHot?Amber:Coal);
         Redline->Label(GR-UI::CloseW*.5f,GH-57,TEXT("CLOSE   [ ESC ]"),CloseHot?Coal:Paper,17,false,false,true);
-        if (Vendor && PC->HQNote.IsEmpty())
-            Redline->Label(GC,GH-113,TEXT("Reserve ammo is limited. Equipped gear is lost on failure."),Paper,18,false,false,true);
+        if (Vendor && !Locker && PC->HQNote.IsEmpty())
+            Redline->Label(GC,GH-113,TEXT("SHIFT + ENTER   /   Buy unowned gear directly into your stash"),Paper,18,false,false,true);
     }
     if (!PC->HQNote.IsEmpty())
     {
