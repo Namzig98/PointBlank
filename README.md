@@ -1,5 +1,7 @@
 # Rift Heist · PointBlank
 
+**NS-01 playtest** — [NightShift.cmd](NightShift.cmd) starts the warehouse solo with a fresh profile. [Play](Play.cmd) opens the [Garage](Docs/Garage.md) for Tutorial and Night Shift. For live tuning, use the [Night Shift sandbox](Docs/Night-Shift-Dev.md).
+
 **Start here** — [Current playable goal](Docs/Task-Board.md) · [Session plan](Docs/Roadmap.md) · [Play the garage build](Docs/Garage.md) · [Review past evidence](Docs/Playtest-History.md)
 
 [Studio guide](AGENTS.md) · [Department agents](Docs/Agents/README.md) · [Task board](Docs/Task-Board.md) · [Roadmap](Docs/Roadmap.md) · [Asset pipeline](Docs/Asset-Pipeline.md)
@@ -18,14 +20,14 @@ Unreal Engine 5.9 combat prototype for testing how procedural hit reactions, mot
 
 ~~~powershell
 .\Setup.ps1
-.\Ranges\08-Squad.cmd
+.\Play.cmd
 ~~~
 
 Setup restores the 146 stock assets listed in TemplateAssets.txt from your installation, leaves existing assets alone and builds PointBlankEditor. Run Setup.ps1 again after C++ changes. The project runs in standalone game mode through Unreal Editor.
 
-## The Compound warehouse preview
+## Developer tests
 
-Open [Dock04.cmd](Dock04.cmd) to play the warehouse objective route or [Dock04-Lockdown.cmd](Dock04-Lockdown.cmd) to try the shutter detour. Press E near objectives to read the manifest, recover the seal, override security, collect cash and load the van. See [Dock 04](Docs/Dock04.md) for co-op instructions, route checks and the scope of the playable blockout.
+Run the solo checks with `Ranges/Test-Slice.ps1 -Tutorial`, `Ranges/Test-NightShift.ps1` and `Ranges/Test-NightDev.ps1`. The nine combat ranges and [legacy UI tools](Docs/Dock04.md) remain available for regression testing.
 
 ## Range 07 four-player co-op
 

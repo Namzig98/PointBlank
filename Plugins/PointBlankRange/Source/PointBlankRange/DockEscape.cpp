@@ -24,7 +24,7 @@ void ADock04Mode::PreLogin(const FString& Options,const FString& Address,
 bool ADock04State::AtVan(const ACoopOperator& Op) const
 {
     // Open rear loading lane, between the two amber stripes. Exclude the roof.
-    const FVector P=Op.GetActorLocation()-Dock04::VanRear;
+    const FVector P=Op.GetActorLocation()-Dock04::VanRear-(IsNightShift()?Dock04::NightOffset:FVector::ZeroVector);
     return P.X>=0 && P.X<=500 && FMath::Abs(P.Y)<=250 && P.Z>=0 && P.Z<=200;
 }
 

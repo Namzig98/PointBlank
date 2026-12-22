@@ -1,5 +1,6 @@
 #include "DockGuard.h"
 #include "Dock04.h"
+#include "DockDevTuning.h"
 #include "Camera/CameraActor.h"
 #include "Dock04Layout.h"
 #include "RangeImpact.h"
@@ -21,6 +22,12 @@
 namespace
 {
 const FVector Eyes(0,0,154);
+const DockDev::FTuning& GuardTune(const ADockGuard& G)
+{
+    static const DockDev::FTuning Defaults;
+    auto* S=G.GetWorld()->GetGameState<ADock04State>();
+    return S?DockDev::For(*S):Defaults;
+}
 bool Safe(const FVector& P)
 {
     return P.X < -2700 && FMath::Abs(P.Y-Dock04::VanRear.Y)<1200;
@@ -100,6 +107,19 @@ void ADockGuard::BeginPlay()
             Jacket->SetVectorParameterValue(TEXT("Paint Tint"),FLinearColor(.68f,.035f,.018f));
             Jacket->SetVectorParameterValue(TEXT("LogoTint"),FLinearColor(.85f,.16f,.02f));
         }
+    bWarehouse=GetWorld()->GetGameState<ADockNightShiftState>()!=nullptr;
+    if (bWarehouse)
+    {
+        for (const TCHAR* Gait:{TEXT("Walk"),TEXT("Jog")})
+            for (const TCHAR* Direction:{TEXT("Fwd"),TEXT("Fwd_Right"),TEXT("Right"),TEXT("Bwd_Right"),
+                TEXT("Bwd"),TEXT("Bwd_Left"),TEXT("Left"),TEXT("Fwd_Left")})
+            {
+                const FString Path=FString::Printf(TEXT("/Game/Characters/Mannequins/Anims/Unarmed/%s/MF_Unarmed_%s_%s"),Gait,Gait,Direction);
+                NightCycles.Add(LoadObject<UAnimSequence>(nullptr,*Path));
+            }
+        if (NightCycles.ContainsByPredicate([](const auto& Cycle){ return !Cycle || Cycle->GetPlayLength()<=0; }))
+            NightCycles.Reset();
+    }
     Temper.GenerateNewSeed();
     Boldness=Temper.FRand();
     Pace=FVector::ZeroVector;
@@ -119,32 +139,39 @@ void ADockGuard::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
     DOREPLIFETIME(ADockGuard,bAiming);
 }
 
+#include "DockNightBehavior.inl"
+
 bool ADockGuard::Clear(FVector Origin,FVector End,const AActor* Ignore) const
 {
     FCollisionQueryParams Q(NAME_None,false,this);
     if (Ignore) Q.AddIgnoredActor(Ignore);
+    if (bWarehouse && GetWorld()->GetGameState<ADock04State>()->Obscured(Origin,End)) return false;
     return !GetWorld()->LineTraceTestByChannel(Origin,End,ECC_Visibility,Q);
 }
 
 void ADockGuard::Transition(EDockAlert Next)
 {
     if (Next==Alert) return;
-    if (Duty!=EDockDuty::Flank && !(Travel==EDockMove::Overwatch && Next!=EDockAlert::Return))
+    const FVector At=GetActorLocation();
+    const bool Crossing=bWarehouse && At.Z>3 && (At.Z<377 || At.Y>-635) && !Route.IsEmpty();
+    if (!Crossing && Duty!=EDockDuty::Flank && !(Travel==EDockMove::Overwatch && Next!=EDockAlert::Return))
     {
         Route.Reset();
         Goal=GetActorLocation();
     }
+    if (Next==EDockAlert::Investigate || Next==EDockAlert::Combat || Next==EDockAlert::Patrol) Checks=0;
     Alert=Next;
     StateAge=Hold=Decision=0;
     if (Next==EDockAlert::Return)
     {
         Threat.Reset();
         bSaw=false;
-        Goal=GetActorLocation();
+        if (!Crossing) Goal=GetActorLocation();
     }
     if (Next==EDockAlert::Patrol)
     {
         Goal=GetActorLocation();
+        Vigilance=0;
         Hide=0;
     }
     if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Guards")))
@@ -152,35 +179,75 @@ void ADockGuard::Transition(EDockAlert Next)
     ForceNetUpdate();
 }
 
-void ADockGuard::Noise(FVector Where,float Radius,float Muffled,bool Urgent)
+void ADockGuard::Noise(FVector Where,float Radius,float Muffled,bool Urgent,EDockCue Cue)
 {
-    if (bDown || bSaw || (Memory>0 && LastVisual<2.f) || Duty!=EDockDuty::Defend) return;
+    if (bDown || (Deaf>0 && Cue!=EDockCue::Fallen) || bSaw || (bWarehouse && ContactAge<1.1f) || (Memory>0 && LastVisual<2.f) || Duty!=EDockDuty::Defend) return;
     const FVector Origin=GetActorLocation()+Eyes;
     const double D=FVector::Distance(Origin,Where);
-    if (D>Radius) return;
-    const bool Open=Clear(Origin,Where+(Origin-Where).GetSafeNormal()*60);
+    const bool ShotCue=Cue==EDockCue::Gunshot || Cue==EDockCue::Suppressed;
+    const bool Strong=bWarehouse && (ShotCue || Cue==EDockCue::Sprint || Cue==EDockCue::Fallen);
+    if (bWarehouse && Cue==EDockCue::Gunshot) Muffled=Radius>5000?3550.f:2850.f;
+    if (Cue!=EDockCue::Fallen)
+    {
+        const float Factor=GuardTune(*this).Hearing;
+        if (!Factor) return;
+        Radius*=Factor;
+        Muffled*=Factor;
+    }
+    if (D>Radius || (Vigilance>0 && !Strong)) return;
+    // Smoke attenuates sight only. Use the physical world for acoustics.
+    const bool Open=!GetWorld()->LineTraceTestByChannel(Origin,Where+(Origin-Where).GetSafeNormal()*60,
+        ECC_Visibility,FCollisionQueryParams(NAME_None,false,this));
     if (!Open && D>Muffled) return;
+    if (Strong)
+    {
+        FVector Bearing=NightHearing::Bearing(*GetWorld()->GetGameState<ADock04State>(),Origin,Where);
+        Bearing.Z=Origin.Z-16;
+        if (Vigilance<=0 || FVector::Dist2D(Bearing,Focus)>275)
+        {
+            Checks=0;
+            RadioDelay=Temper.FRandRange(.18f,.46f);
+            if (Travel==EDockMove::Investigate && !Route.IsEmpty())
+            {
+                Route.Reset();
+                Goal=GetActorLocation();
+            }
+            Transition(EDockAlert::Investigate);
+        }
+        Focus=Bearing;
+        Vigilance=FMath::Max(Vigilance,Cue==EDockCue::Sprint?8.f:24.f);
+        Memory=FMath::Max(Memory,Vigilance);
+        return;
+    }
     // A rough bearing is enough to inspect the sound. No live target handle.
+    if (bWarehouse && !Urgent && Alert==EDockAlert::Search && Memory>1) return;
     Focus=Where.GridSnap(Open?100.:300.);
+    if (bWarehouse)
+    {
+        if (!Open) Focus+=FVector(Temper.FRandRange(-110.f,110.f),Temper.FRandRange(-110.f,110.f),0);
+        if (!Alerted()) RadioDelay=Temper.FRandRange(.18f,.52f);
+        if (!Urgent && Alert==EDockAlert::Suspicious && StateAge>.3f) Urgent=true;
+    }
     Memory=FMath::Max(Memory,Urgent?5.f:3.f);
     if (Alert!=EDockAlert::Investigate)
         Transition(Urgent?EDockAlert::Investigate:EDockAlert::Suspicious);
 }
 
-void ADockGuard::Hear(const FHitResult& Hit,uint8 Slot)
+void ADockGuard::Hear(const FHitResult& Hit,uint8 Slot,bool Suppressed)
 {
     if (bDown) return;
     const FVector Here=GetActorLocation()+Eyes;
     const FVector End=Hit.bBlockingHit?Hit.ImpactPoint:Hit.TraceEnd;
     const bool Near=FMath::PointDistToSegment(Here,Hit.TraceStart,End)<155;
-    Noise(Hit.TraceStart,Slot?6100.f:4500.f,Slot?2450.f:1750.f,true);
+    React(FDockStimulus::Shot(Hit.TraceStart,Slot,Suppressed));
     if (Hit.bBlockingHit && LastVisual>2 && Memory<=0)
-        Noise(End,1150,520,true);
+        React({EDockCue::Impact,End,1150,520});
     if (Near && Hit.GetActor()!=this && Hide<=0 && Cooldown<=0)
     {
-        if (!bSaw && LastVisual>2)
+        const FVector LocalPass=FMath::ClosestPointOnSegment(Here,Hit.TraceStart,End);
+        if (Vigilance<=0 && !bSaw && LastVisual>2 && Deaf<=0 && ContactAge>1.1f && (!bWarehouse || Clear(Here,LocalPass)))
         {
-            Focus=Hit.TraceStart.GridSnap(150.);
+            Focus=(bWarehouse || Suppressed)?LocalPass.GridSnap(150.):Hit.TraceStart.GridSnap(150.);
             Memory=5.f;
             Transition(EDockAlert::Investigate);
         }
@@ -256,15 +323,30 @@ int32 Sector(int32 Post)
 
 void ADockGuard::ReportContact(FVector Where)
 {
-    // Only a confirmed sighting can go over the local team radio.
+    // In the warehouse, the floor team and upper wing share stair reports.
+    const auto* State=GetWorld()->GetGameState<ADock04State>();
+    const bool Warehouse=State && State->IsNightShift();
+    auto FloorTeam=[](int Id) { return Id==2 || Id==3 || Id==5 || Id==7 || (Id>=8 && Id<=11); };
     for (TActorIterator<ADockGuard> Other(GetWorld()); Other; ++Other)
     {
         if (*Other==this || Other->bDown || Other->bSaw || Other->Duty!=EDockDuty::Defend ||
-            Sector(Post)!=Sector(Other->Post) || Other->LastVisual<2.f) continue;
+            Other->LastVisual<2.f ||
+            (Sector(Post)!=Sector(Other->Post) && !(Warehouse && FloorTeam(Post) && FloorTeam(Other->Post) &&
+                (Post>=8)!=(Other->Post>=8) && FVector::Dist2D(Other->GetActorLocation(),Where)<2700))) continue;
+        if (Warehouse)
+        {
+            if (Other->ContactAge<1.f || Other->Blind>0) continue;
+            Other->RadioDelay=Other->Temper.FRandRange(.23f,.65f);
+        }
         Other->ContactPoint=Where;
         Other->ContactAge=0;
         Other->Focus=Where;
-        Other->Memory=5.f;
+        if (Warehouse)
+        {
+            Other->Vigilance=FMath::Max(Other->Vigilance,12.f);
+            Other->Focus=NightHearing::Bearing(*State,Other->GetActorLocation()+Eyes,Where);
+        }
+        Other->Memory=FMath::Max(5.f,Other->Vigilance);
         Other->Transition(EDockAlert::Investigate);
     }
 }
@@ -273,51 +355,84 @@ void ADockGuard::Sense()
 {
     const FVector Origin=GetActorLocation()+Eyes;
     ACoopOperator* Best=nullptr;
-    double Score=6100;
+    const auto& Tune=GuardTune(*this);
+    double Score=Tune.Sight+100;
     FVector Seen=FVector::ZeroVector;
+    bool Partial=false;
+    double Strongest=0;
+    FDockStimulus Footfall{EDockCue::Footstep,FVector::ZeroVector,0};
     for (TActorIterator<ACoopOperator> It(GetWorld()); It; ++It)
     {
         if (It->Life || !It->GetController() || Safe(It->GetActorLocation())) continue;
         const FVector To=It->GetActorLocation()-Origin;
         const double D=To.Size();
-        if (D>6000) continue;
+        if (D>FMath::Max(double(Tune.Sight),2150.*Tune.Hearing)) continue;
         const double Speed=It->GetVelocity().Size2D();
         if (StepIn<=0 && Speed>65 && It->GetCharacterMovement()->IsMovingOnGround())
         {
-            const float Radius=It->bIsCrouched?240.f:Speed>315?1450.f:780.f;
-            if (D<Radius)
+            const bool Sprint=bWarehouse && !It->bIsCrouched && Speed>315;
+            const float Radius=Sprint?2150.f:It->bIsCrouched?240.f:Speed>315?1450.f:780.f;
+            const float Muffled=Sprint?1450.f:Radius*.38f;
+            if (D<Radius*Tune.Hearing)
             {
-                Noise(It->GetActorLocation(),Radius,Radius*.38f);
-                StepIn=.42f;
+                const FVector Source=It->GetActorLocation();
+                const bool Wall=GetWorld()->LineTraceTestByChannel(Origin,Source+(Origin-Source).GetSafeNormal()*60,
+                    ECC_Visibility,FCollisionQueryParams(NAME_None,false,this));
+                const double Strength=1.-D/((Wall?Muffled:Radius)*Tune.Hearing);
+                if (Strength>Strongest)
+                {
+                    Strongest=Strength;
+                    Footfall={Sprint?EDockCue::Sprint:EDockCue::Footstep,Source,Radius,Muffled};
+                }
             }
         }
+        if (Blind>0 || D>Tune.Sight) continue;
         const double Cone=Alert==EDockAlert::Combat?-.25:Alerted()?.01:.27;
         if (D>280 && (-GetActorForwardVector()).Dot(To.GetSafeNormal2D())<Cone) continue;
         const double Rank=D-(Threat.Get()==*It?420:0);
         if (Rank>=Score) continue;
         FVector Point=It->GetActorLocation()+FVector(0,0,22);
-        if (!Clear(Origin,Point,*It))
+        const bool Obstructed=!Clear(Origin,Point,*It);
+        if (Obstructed)
         {
             Point=It->GetPawnViewLocation();
             if (!Clear(Origin,Point,*It)) continue;
         }
+        Partial=Obstructed;
         Score=Rank;
         Best=*It;
         Seen=Point;
     }
+    if (Strongest>0 && Deaf<=0 && !bSaw)
+    {
+        React(Footfall);
+        StepIn=.42f;
+    }
+    if (bWarehouse && !Recognize(Best,Seen,Partial)) Best=nullptr;
+    if (bWarehouse && !Best && !bSaw && Blind<=0 && BodyScan<=0 && Vigilance<=0 &&
+        LastVisual>2 && ContactAge>1.1f && Duty==EDockDuty::Defend) InspectFallen();
     if (Best)
     {
         if (!bSaw || Best!=Threat.Get())
         {
             Windup=(LastVisual<1.5f?.30f:.65f)+.08f*(Post%4);
+            if (bWarehouse)
+            {
+                Windup=LastOpponent.Get()==Best && LastVisual<1.5f?Temper.FRandRange(.3f,.52f):Temper.FRandRange(.52f,.88f);
+                Windup*=Tune.Reaction;
+                Salvo=0;
+                AimPoint=Seen;
+                LastOpponent=Best;
+            }
             if (LastVisual>2 || (Threat.IsValid() && Best!=Threat.Get())) ReportContact(Seen);
         }
         Focus=LastVisualPoint=ContactPoint=Seen;
         ContactAge=0;
         LastVisual=0;
-        Memory=8.f;
+        Memory=FMath::Max(8.f,Vigilance);
         Transition(EDockAlert::Combat);
     }
+    else if (bWarehouse && Alert==EDockAlert::Combat && LastVisual>.8f) Transition(EDockAlert::Search);
     else if (Alert==EDockAlert::Combat && LastVisual>1.25f) Transition(EDockAlert::Search);
     else if (Alert==EDockAlert::Suspicious && StateAge>.65f) Transition(EDockAlert::Investigate);
     else if (Alert==EDockAlert::Investigate && StateAge>2.5f) Transition(EDockAlert::Search);
@@ -335,9 +450,17 @@ bool ADockGuard::Navigate(EDockMove Move,FVector Target,FVector Anchor)
     auto* State=GetWorld()->GetGameState<ADock04State>();
     if (!State || !State->Navigation || Stance.Grounded || Stance.Knee) return false;
     TArray<FVector> NewPath;
-    const bool Found=State->Navigation->Find(*this,Move,Target,Anchor,A,B,Obstacle,NewPath,Move==EDockMove::Flank?int32(Temper.GetUnsignedInt()):0);
+    bool Found=State->Navigation->Find(*this,Move,Target,Anchor,A,B,Obstacle,NewPath,Move==EDockMove::Flank?int32(Temper.GetUnsignedInt()):0);
+    if (!Found && Move==EDockMove::Overwatch && State->Navigation->Upper &&
+        GetActorLocation().Z>=377 && Target.Z<370 && !bSaw)
+        Found=State->Navigation->Find(*this,Move,Target,Anchor,A,B,Obstacle,NewPath,-1);
     Obstacle=FVector::ZeroVector;
     if (!Found) return false;
+    // A patrol tether can leave only bad candidates (including the wrong
+    // side of a partition). Hold the angle rather than moving away from it.
+    if (bWarehouse && Move==EDockMove::Investigate && Vigilance>0 &&
+        (NewPath.IsEmpty() || FVector::Dist2D(NewPath.Last(),Focus)>=FVector::Dist2D(GetActorLocation(),Focus) ||
+         NightHearing::Locate(NewPath.Last())!=NightHearing::Locate(GetActorLocation()))) return false;
     ++Plans;
     Travel=Move;
     Destination=Target;
@@ -460,6 +583,10 @@ bool ADockGuard::FollowPath(float Dt)
         Blocked+=Dt;
         if (Blocked>.42f)
         {
+            // A stopped flight keeps its current waypoint and floor. The
+            // live sweep retries as soon as the blocking body clears.
+            const FVector At=GetActorLocation();
+            if (bWarehouse && At.Z>3 && (At.Z<377 || At.Y>-635)) return true;
             if (!Navigate(Travel,Destination,Partner.IsValid()?Partner->GetActorLocation():GetActorLocation()))
             {
                 if (Flank) ReleasePair();
@@ -481,6 +608,32 @@ bool ADockGuard::UsingGantry() const
 
 void ADockGuard::ConsiderGantry()
 {
+    const auto* State=GetWorld()->GetGameState<ADock04State>();
+    if (State && State->IsNightShift())
+    {
+        const FVector Here=GetActorLocation();
+        const bool Upstairs=Here.Z>370;
+        if (RadioDelay>0 || Blind>0 || ContactAge>2 || NextClimb>0 || Duty!=EDockDuty::Defend || DroppedGun || Stance.Knee ||
+            Stance.Grounded || Hide>0 || bEvacuating || DrillOrderUntil>0 || Post>=13 ||
+            (Here.Z>3 && !Upstairs) || (Upstairs && ContactPoint.Z>376)) return;
+        NextClimb=Temper.FRandRange(4.f,8.f);
+        // A confirmed upper contact deserves a response. On the floor,
+        // keep a useful firing lane and send at most one nearby mover up.
+        const bool Open=bSaw && Clear(Here+FVector(0,0,125),ContactPoint,Threat.Get());
+        if (Open || (!Upstairs && ContactPoint.Z<376 && (ContactPoint.Y<0 || FVector::Dist2D(Here,ContactPoint)<570))) return;
+        for (TActorIterator<ADockGuard> It(GetWorld());It;++It)
+        {
+            if (*It==this || It->bDown) continue;
+            if (It->Travel==EDockMove::Overwatch && !It->Route.IsEmpty()) return;
+            if (!Upstairs && It->A.Z<3 && It->GetActorLocation().Z>3) return;
+        }
+        if (Navigate(EDockMove::Overwatch,ContactPoint))
+        {
+            Focus=ContactPoint;
+            ClimbTime=30.f;
+        }
+        return;
+    }
     if (Post<4 || Post>6 || ContactAge>2 || NextClimb>0 || Duty!=EDockDuty::Defend ||
         UsingGantry() || DroppedGun || Stance.Knee || Stance.Grounded || Hide>0 ||
         FVector::Dist2D(GetActorLocation(),ContactPoint)<750) return;
@@ -519,14 +672,32 @@ void ADockGuard::Advance(float Dt)
     const FVector Here=GetActorLocation();
     const bool Stair=FMath::Abs(Goal.Z-Here.Z)>.01;
     const FVector Dir=(Goal-Here).GetSafeNormal2D();
-    double Step=FMath::Min(FVector::Dist2D(Here,Goal),Dt*(Stair?148.:(bEvacuating || DrillOrderUntil>0)?215.:Duty==EDockDuty::Flank?245.:Alerted()?180.:116.));
+    double Step=FMath::Min(FVector::Dist2D(Here,Goal),Dt*(Stair?148.:(bEvacuating || DrillOrderUntil>0)?215.:Duty==EDockDuty::Flank?245.:!PageGoal.IsZero()?190.:Alerted()?180.:GuardTune(*this).Patrol));
     if (Hold>0 || SinceImpact<.48f || Stance.Grounded || Stance.Knee) Step=0;
-    const bool Transit=Step>0 && (Stair || bEvacuating || Duty==EDockDuty::Flank || Alert==EDockAlert::Return);
-    const FVector Look=Transit?Dir:Alerted()?(Focus-Here).GetSafeNormal2D():Hold>0?Watch:(Dir+Watch*.90).GetSafeNormal2D();
+    const bool Transit=Step>0 && (!PageGoal.IsZero() || Stair || bEvacuating || Duty==EDockDuty::Flank || Alert==EDockAlert::Return);
+    FVector Look=Transit?Dir:Alerted()?(Focus-Here).GetSafeNormal2D():Hold>0?Watch:(Dir+Watch*.90).GetSafeNormal2D();
+    if (bWarehouse && !Transit && !bSaw && Alert==EDockAlert::Search && !Look.IsNearlyZero())
+        Look=Look.RotateAngleAxis((Vigilance>0?11.:38.)*FMath::Sin(2.25*StateAge+Post),FVector::UpVector);
+    if (!PageGoal.IsZero() && Step<.01 && FVector::Dist2D(PageGoal,Here)<45)
+        Look=Post<2?FVector(-1,0,0):FVector(0,1,0);
     if (!Look.IsNearlyZero())
     {
         const double Yaw=FMath::FixedTurn(GetActorRotation().Yaw,Look.Rotation().Yaw-180.,Dt*245.);
         SetActorRotation(FRotator(0,Yaw,0));
+    }
+    // A fresh gun report warrants a quick move to the angle. Keep the
+    // deliberate walk on stairs, during routine searches and when retreating.
+    if (bWarehouse && Step>0 && !Stair && !bEvacuating && DrillOrderUntil<=0)
+    {
+        const bool Urgent=Duty==EDockDuty::Flank || Travel==EDockMove::Shelter ||
+            Travel==EDockMove::Fire || (Travel==EDockMove::Investigate && Vigilance>16);
+        if (Urgent && Alerted() && Alert!=EDockAlert::Return)
+        {
+            const double Forward=(-GetActorForwardVector()).Dot(Dir);
+            const double Cruise=FMath::Lerp(170.,double(GuardTune(*this).Run),FMath::SmoothStep(.05,.72,Forward));
+            const double Speed=FMath::FInterpConstantTo(Pace.Size2D(),Cruise,double(Dt),1850.);
+            Step=FMath::Min(FVector::Dist2D(Here,Goal),Dt*Speed);
+        }
     }
     if (Step<.01) Step=0;
     const FVector Delta=Stair ? (Goal-Here)*(Step/FMath::Max(.01,FVector::Dist2D(Here,Goal))) : Dir*Step;
@@ -548,6 +719,10 @@ void ADockGuard::Advance(float Dt)
 
 void ADockGuard::Engage(float Dt)
 {
+    Blind=FMath::Max(0.f,Blind-Dt);
+    Deaf=FMath::Max(0.f,Deaf-Dt);
+    RadioDelay-=Dt;
+    LastShot+=Dt;
     Scan-=Dt;
     Memory-=Dt;
     Hold-=Dt;
@@ -558,6 +733,8 @@ void ADockGuard::Engage(float Dt)
     StateAge+=Dt;
     LastVisual+=Dt;
     StepIn-=Dt;
+    Vigilance-=Dt;
+    BodyScan-=Dt;
     NextPair-=Dt;
     NextClimb-=Dt;
     ContactAge+=Dt;
@@ -574,7 +751,19 @@ void ADockGuard::Engage(float Dt)
             // Break off before the stairs for a close threat. Once climbing,
             // finish the link and update the firing lane from fresh reports.
             const FVector Here=GetActorLocation();
-            if (Here.Z<3 && bSaw && FVector::Dist2D(Here,Focus)<650)
+            const auto* State=GetWorld()->GetGameState<ADock04State>();
+            if (State && State->IsNightShift())
+            {
+                // Commit to a flight before reconsidering the target. At a
+                // landing, do not cancel until clear of the stair opening.
+                if ((Here.Z<3 || (Here.Z>377 && Here.Y<-662)) && bSaw &&
+                    Clear(Here+FVector(0,0,125),Focus,Threat.Get()))
+                {
+                    Route.Reset();
+                    Goal=Here;
+                }
+            }
+            else if (Here.Z<3 && bSaw && FVector::Dist2D(Here,Focus)<650)
                 Route.Reset();
             else if (Here.Z>=Dock04::Gantry::Rise+2 && ContactAge<1 &&
                 FVector::Dist2D(ContactPoint,Destination)>350)
@@ -583,6 +772,28 @@ void ADockGuard::Engage(float Dt)
             }
         }
         else ConsiderGantry();
+    }
+    if (!PageGoal.IsZero())
+    {
+        auto* State=GetWorld()->GetGameState<ADock04State>();
+        const bool CalledOff=State->SecurityLevel>=2 || State->GetServerWorldTimeSeconds()>=State->DeliveryUntil;
+        if (CalledOff || Alerted() || DrillOrderUntil>0)
+        {
+            PageGoal=FVector::ZeroVector;
+            if (Travel==EDockMove::Patrol) { Route.Reset(); Goal=GetActorLocation(); Decision=0; }
+        }
+        else
+        {
+            bAiming=false;
+            if (!FollowPath(Dt) && Decision<=0 && Hold<=0)
+            {
+                Decision=.6f;
+                if (FVector::Dist2D(GetActorLocation(),PageGoal)>40) Navigate(EDockMove::Patrol,PageGoal);
+            }
+            if (Route.IsEmpty()) Goal=GetActorLocation();
+            Advance(Dt);
+            return;
+        }
     }
     // Drill responders know the work site, never a hidden operator's position.
     // Drop the approach order on contact so normal cover and firing take over.
@@ -647,61 +858,80 @@ void ADockGuard::Engage(float Dt)
             Navigate(EDockMove::Return,FMath::ClosestPointOnSegment(Here,A,B));
         else if (Alert==EDockAlert::Investigate || Alert==EDockAlert::Search)
         {
-            if (UsingGantry() || LastVisual<5.f)
+            if (bWarehouse) CheckAngle();
+            else if (UsingGantry() || LastVisual<5.f)
             {
                 if (!Clear(Here+Eyes,Focus+(Here-Focus).GetSafeNormal()*65))
                     Navigate(EDockMove::Fire,Focus);
             }
             else if (FVector::Dist2D(Here,Focus)>500) Navigate(EDockMove::Investigate,Focus);
-            Decision=1.35f;
+            // If still processing the call, retry when that delay expires.
+            // Waiting the full search interval here added a second pause.
+            Decision=bWarehouse && RadioDelay>0 ? RadioDelay : 1.35f;
         }
     }
     if (Route.IsEmpty()) Goal=GetActorLocation();
     Advance(Dt);
+    if (bWarehouse && bSaw) AimPoint=FMath::VInterpTo(AimPoint,Focus,Dt,6.5f);
     const bool Pin=Duty==EDockDuty::Cover && !bSaw && LastVisual<1.f && Salvo>0;
     const float Shock=AimShock();
     // A direct hit can spoil an aimed burst without cancelling it. Blind
     // suppression still requires recovery, and a handoff cannot fire.
     const bool ReturnFire=bSaw && Threat.IsValid() && !Threat->Life && (Hide<=0 || Shock>.55f);
-    bAiming=(ReturnFire || (Pin && Hide<=0 && Shock<=0)) && Transfer<0 &&
+    const bool CanShoot=ReturnFire || (Pin && Hide<=0 && Shock<=0);
+    const bool CoverAngle=bWarehouse && !bSaw && Hide<=0 &&
+        (Alert==EDockAlert::Investigate || Alert==EDockAlert::Search);
+    bAiming=Blind<=0 && (CanShoot || CoverAngle) && Transfer<0 &&
         !DroppedGun && Function.Hand && Function.Grip()>=Function.MinimumGrip && !Stance.Grounded &&
         !Dead && !Motion.Drop && !bDown && Reaction->State!=ECombatReaction::Collapsed;
-    if (!bAiming || Windup>0 || Ready<.9f || Cooldown>0 || !Pace.IsNearlyZero()) return;
+    if (!CanShoot || !bAiming || Windup>0 || Ready<.9f || Cooldown>0 || !Pace.IsNearlyZero()) return;
     auto* Victim=Threat.Get();
     const FVector Origin=Muzzle->GetComponentLocation();
     // When contact breaks, finish only the current burst at the last sighting.
     // Never follow the hidden pawn or continue a shot through a blocker.
-    const FVector Target=Pin?LastVisualPoint:FVector(Focus);
+    const FVector Target=Pin?LastVisualPoint:bWarehouse?AimPoint:FVector(Focus);
+    if (bWarehouse && (Crowded(Victim) || !Clear(Origin,Target,Victim))) return;
     const FVector Ray=Target-Origin;
     if (Safe(Target) || Ray.Size()>4500 || (-GetActorForwardVector()).Dot(Ray.GetSafeNormal2D())<.97 ||
         !Clear(GetActorLocation()+Eyes,Origin) || (!Pin &&
         (!Clear(GetActorLocation()+Eyes,Target,Victim) || !Clear(Origin,Target,Victim)))) return;
     FHitResult H;
-    const float NormalSpread=Duty==EDockDuty::Cover?4.4f:2.75f;
+    float NormalSpread=Duty==EDockDuty::Cover?4.4f:2.75f;
+    if (bWarehouse)
+    {
+        const float Unsettled=FMath::Clamp(1.f-SeenTime*.48f,0.f,1.f);
+        NormalSpread=(Pin?5.3f:3.2f)+Unsettled*1.6f+.55f*Salvo;
+    }
     const float Spread=FMath::Lerp(NormalSpread,Motion.Zone==ERangeZone::Arm?25.f:19.f,Shock);
     const FVector Axis=FMath::Lerp(Ray.GetSafeNormal(),PistolAim.Vector(),double(Shock)).GetSafeNormal();
     const FVector Direction=FMath::VRandCone(Axis,FMath::DegreesToRadians(Spread));
     GetWorld()->LineTraceSingleByChannel(H,Origin,Origin+Direction*4600,ECC_Visibility,FCollisionQueryParams(NAME_None,false,this));
     if (Cast<ADockGuard>(H.GetActor())) return;
     if (auto* State=GetWorld()->GetGameState<ADock04State>()) State->PresentStrike(H,0);
+    LastShotTarget=Pin?LastOpponent.Get():Victim;
+    LastShot=0;
     ++Reports;
+    if (bWarehouse && Salvo==0)
+        for (TActorIterator<ADockGuard> It(GetWorld());It;++It)
+            if (*It!=this && It->Vigilance<=0 && !It->bDown && It->LastVisual>2 && It->ContactAge>2)
+                It->React(FDockStimulus::Shot(Origin,0,false));
     if (Shock>0 && FParse::Param(FCommandLine::Get(),TEXT("Dock04Impacts")))
         UE_LOG(LogTemp,Display,TEXT("Impact shot post=%d age=%.3f spread=%.2f deviation=%.2f hit=%d"),
             Post,SinceImpact,Spread,FMath::RadiansToDegrees(FMath::Acos(Direction.Dot(Ray.GetSafeNormal()))),H.GetActor()==Victim);
     Coordinate();
     if (auto* HitPlayer=Cast<ACoopOperator>(H.GetActor()))
         if (auto* PC=Cast<ADock04Controller>(HitPlayer->GetController())) PC->GuardHit();
-    if (++Salvo>=(Duty==EDockDuty::Cover?4:2+Post%2))
+    if (++Salvo>=(Duty==EDockDuty::Cover?(bWarehouse?3:4):2+Post%2))
     {
         Salvo=0;
         // Keep the angle while the partner is exposed. Incoming rounds
         // can still force this guard to break off and seek cover.
         const bool Duck=Duty==EDockDuty::Defend && Temper.FRand()<.42f;
         Hide=Duck?Temper.FRandRange(1.2f,2.1f):0.f;
-        Cooldown=Duck?Hide+.35f:Temper.FRandRange(.78f,1.55f);
+        Cooldown=Duck?Hide+.35f:bWarehouse?Temper.FRandRange(1.15f,2.f):Temper.FRandRange(.78f,1.55f);
         Decision=0;
     }
-    else Cooldown=.36f;
+    else Cooldown=bWarehouse?Temper.FRandRange(.36f,.54f):.36f;
     ForceNetUpdate();
 }
 
@@ -716,7 +946,9 @@ void ADockGuard::Tick(float Dt)
     if (HasAuthority())
     {
         bDown|=Dead || Motion.Drop || Reaction->State==ECombatReaction::Collapsed;
-        if (!bDown) Engage(Dt);
+        auto* Sandbox=GetWorld()->GetGameState<ADock04State>();
+        if (!bDown && Sandbox && Sandbox->bDevFreeze) { Pace=FVector::ZeroVector; bAiming=false; }
+        else if (!bDown) Engage(Dt);
         else
         {
             if (Duty!=EDockDuty::Defend) ReleasePair();
@@ -775,9 +1007,14 @@ void ADockGuard::Tick(float Dt)
 
 bool ADock04State::Strike(const FHitResult& Hit,int32 Shooter,uint8 Slot)
 {
+    return ResolveShot(Hit,Slot,false);
+}
+
+bool ADock04State::ResolveShot(const FHitResult& Hit,uint8 Slot,bool Suppressed)
+{
     if (!HasAuthority()) return false;
-    for (TActorIterator<ADockGuard> It(GetWorld()); It; ++It) It->Hear(Hit,Slot);
-    if (IsExpedition()) RaiseSecurity(Hit.TraceStart,false);
+    for (TActorIterator<ADockGuard> It(GetWorld()); It; ++It) It->Hear(Hit,Slot,Suppressed);
+    if (IsExpedition() && !Suppressed) RaiseSecurity(Hit.TraceStart,IsNightShift());
     PresentStrike(Hit,Slot);
     auto* Guard=Cast<ADockGuard>(Hit.GetActor());
     return Guard && Guard->ReceiveShot(Hit,Slot);

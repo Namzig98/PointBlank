@@ -12,6 +12,8 @@ struct FDockNavigation
     FVector Origin;
     int32 Width=0, Height=0;
     TArray<uint8> Walls;
+    // Night Shift assigns its upstairs patrols an independent walkable slab.
+    TSharedPtr<FDockNavigation> Upper;
     TArray<FBox> Shutters;
     FBox Gate=FBox(ForceInit);
 
@@ -19,6 +21,8 @@ struct FDockNavigation
     bool Find(const AActor& Guard, EDockMove Move, FVector Target, FVector Anchor,
         FVector A,FVector B,FVector Avoid,TArray<FVector>& Out,int32 Preference=0) const;
 private:
+    bool WarehousePath(const AActor& Guard,EDockMove Move,FVector Target,FVector Anchor,
+        FVector A,FVector B,FVector Avoid,TArray<FVector>& Out,int32 Preference) const;
     bool FloorPath(const AActor& Guard,FVector Start,EDockMove Move,FVector Target,FVector Anchor,
         FVector A,FVector B,FVector Avoid,TArray<FVector>& Out,int32 Preference) const;
     FVector Point(int32 Index) const;

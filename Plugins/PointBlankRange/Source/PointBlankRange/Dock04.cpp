@@ -1,4 +1,8 @@
 #include "Dock04.h"
+#include "DockDevTuning.h"
+#include "Engine/Engine.h"
+#include "Camera/CameraActor.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "DockProof.h"
 #include "DockMarket.h"
 #include "DockRedlineWidget.h"
@@ -130,6 +134,15 @@ struct FDockBuilder
 };
 }
 
+#include "DockNightLayout.inl"
+namespace NightShift
+{
+constexpr int SafeBox=6;
+constexpr uint16 Unlocked=1u<<SafeBox;
+const FVector Boxes[]={{-1170,-800,86},{-735,-1650,86},{550,-750,86},{2000,1200,86},{-740,-1620,462},{1660,-1560,462},{1970,50,86}};
+const FVector Payroll=Boxes[SafeBox]+FVector(0,0,11);
+const FVector ServiceEntry(-400,1800,150);
+}
 #include "DockKillhouse.inl"
 #include "DockSecurity.inl"
 #include "DockGarageLayout.inl"
@@ -181,6 +194,17 @@ TArray<FTask,TInlineAllocator<2>> Tasks(const ADock04State& State,const ACoopOpe
 {
     TArray<FTask,TInlineAllocator<2>> Result;
     if (State.IsTraining()) return Result;
+    if (State.IsNightShift())
+    {
+        if ((State.OpenSafes&NightShift::Unlocked) && !(State.Progress&Delivered))
+        {
+            if (!IsValid(State.Carrier.Get()))
+                Result.Add(FTask{EJob::Cash,State.DropPoint.IsZero()?NightShift::Payroll:FVector(State.DropPoint),TEXT("Take payroll")});
+            else if (State.Carrier==&Player)
+                Result.Add(FTask{EJob::Load,Van+Dock04::NightOffset,TEXT("Load payroll")});
+        }
+        return Result;
+    }
     const bool Special=State.IsPayroll() || State.IsWiretap();
     const bool Locked=!SecurityOpen(State);
     // Breaching opens the vault, but cannot forge clearance or tap Relay.
@@ -258,6 +282,7 @@ namespace
 {
 bool BoxUnlocked(const ADock04State& State,int Index)
 {
+    if (State.IsNightShift()) return Index!=NightShift::SafeBox || (State.OpenSafes&NightShift::Unlocked);
     if (!State.IsExpedition()) return true;
     if (State.IsTraining()?Index!=0:(Index!=2 && Index!=9)) return true;
     return (State.OpenSafes&(1u<<Index))!=0;
@@ -266,6 +291,9 @@ bool BoxUnlocked(const ADock04State& State,int Index)
 #include "DockFinds.inl"
 #include "DockSafe.inl"
 #include "DockUITuning.inl"
+#if !UE_BUILD_SHIPPING
+#include "DockDevInput.inl"
+#endif
 #include "DockPack.inl"
 
 void ADock04Controller::PlayerTick(float Dt)
@@ -283,6 +311,17 @@ void ADock04Controller::PlayerTick(float Dt)
         if (State->IsGarage())
         {
             if (HQPanel) GaragePointer(false);
+            // The separate solo shortcut still travels through the real crew manifest.
+            static bool PreviewStarted=false;
+            if (!PreviewStarted && GetNetMode()==NM_Standalone && !AccountSlot.IsEmpty() &&
+                AccountSlot.StartsWith(TEXT("PB_Dock04_NS01_")) && FParse::Param(FCommandLine::Get(),TEXT("NightPreview")))
+            {
+                PreviewStarted=true;
+                State->Contract=6;
+                bReady=true;
+                GetGameInstance()->GetSubsystem<UDockManifest>()->Outbound.Add(AccountSlot,Kit);
+                GetWorld()->ServerTravel(FString(TEXT("/Engine/Maps/Entry?game=/Script/PointBlankRange.Dock04Mode?Expedition"))+HQ::Jobs[5].Options,true);
+            }
             return;
         }
         if (!bPacking && WasInputKeyJustPressed(EKeys::H)) ServerHeal();
@@ -316,7 +355,7 @@ void ADock04Controller::PlayerTick(float Dt)
         if (Previous<1.f && BuyHold>=1.f) BuyCharge();
     }
     else BuyHold=0;
-    if (BreachInput()) return;
+    if (!State->IsNightShift() && BreachInput()) return;
     if (Op && WasInputKeyJustPressed(EKeys::F) && Safes::Nearby(*State,*Op)>=0) ServerDrill();
     if (State->InRift() && WasInputKeyJustPressed(EKeys::T)) ServerUnloadCase();
     if (WasInputKeyJustPressed(EKeys::V)) ServerDepart();
@@ -508,8 +547,7 @@ void ADock04Controller::UseNearby(uint8 Requested,uint8 Place)
         }
         State->ApplyProgress();
         State->ForceNetUpdate();
-        for (TActorIterator<ADockGuard> Guard(GetWorld()); Guard; ++Guard)
-            Guard->Noise(Task.Point,Task.Kind==EJob::Power?1700.f:850.f,420.f);
+        State->EmitStimulus({EDockCue::Handling,Task.Point,Task.Kind==EJob::Power?1700.f:850.f,420.f});
         UE_LOG(LogTemp,Display,TEXT("Dock04 action=%d progress=%d bay=%d"),int32(Task.Kind),State->Progress,State->Bay+1);
         if (Requested) ClientPackNotice(UsesGrid(Task.Kind)?TEXT("Packed. Unload at the van to secure the payout."):TEXT("Quest item shared with crew. Hover for details."));
         return;
@@ -552,8 +590,10 @@ void ADock04State::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
     DOREPLIFETIME(ADock04State,SecurityLevel);
     DOREPLIFETIME(ADock04State,EscalateAt);
     DOREPLIFETIME(ADock04State,bSecurityOff);
+    DOREPLIFETIME(ADock04State,DeliveryUntil);
     DOREPLIFETIME(ADock04State,OpenSafes);
     DOREPLIFETIME(ADock04State,ClosedRoutes);
+    DOREPLIFETIME(ADock04State,bServiceOpen);
     DOREPLIFETIME(ADock04State,DrillEnds);
     DOREPLIFETIME(ADock04State,TrainingDoor);
     DOREPLIFETIME(ADock04State,LessonUntil);
@@ -582,10 +622,12 @@ void ADock04State::ApplyProgress()
     if (Navigation) Navigation->Shutters.Reset();
     auto Block=[&](UStaticMeshComponent* Door,bool Closed)
     {
-        Door->SetVisibility(Closed);
+        Door->SetVisibility(Closed,true);
         Door->SetCollisionEnabled(Closed?ECollisionEnabled::QueryAndPhysics:ECollisionEnabled::NoCollision);
         if (Navigation && Closed) Navigation->Shutters.Add(Door->Bounds.GetBox().ExpandBy(40.));
     };
+    for (auto& Beam:LoadingBeams) Beam->SetVisibility(!bSecurityOff);
+    if (ServiceDoor) Block(ServiceDoor,!bServiceOpen);
     if (EscapeDoor) Block(EscapeDoor,!ClosedRoutes);
     for (int I=0;I<RouteShutters.Num();++I) Block(RouteShutters[I],ClosedRoutes&(1<<I));
     for (int I=0;I<MountedDrills.Num();++I)
@@ -606,6 +648,15 @@ void ADock04State::ApplyProgress()
         }
         if (Navigation) Navigation->Gate=TrainingDoors.IsValidIndex(TrainingDoor)?
             TrainingDoors[TrainingDoor]->Bounds.GetBox().ExpandBy(40.):FBox(ForceInit);
+        return;
+    }
+    if (IsNightShift())
+    {
+        if (Shipment)
+        {
+            Shipment->SetWorldLocation(DropPoint.IsZero()?NightShift::Payroll:FVector(DropPoint));
+            Shipment->SetVisibility((OpenSafes&NightShift::Unlocked) && !Carrier && !(Progress&Delivered));
+        }
         return;
     }
     if (!Gate) return;
@@ -640,15 +691,17 @@ void ADock04Mode::InitGame(const FString& MapName, const FString& Options, FStri
     if (Garage) GameStateClass=ADockGarageState::StaticClass();
     else if (UGameplayStatics::HasOption(Options,TEXT("Expedition")))
     {
-        if (UGameplayStatics::HasOption(Options,TEXT("Killhouse"))) GameStateClass=ADockTrainingState::StaticClass();
+        if (UGameplayStatics::HasOption(Options,TEXT("NightShift"))) GameStateClass=ADockNightShiftState::StaticClass();
+        else if (UGameplayStatics::HasOption(Options,TEXT("Killhouse"))) GameStateClass=ADockTrainingState::StaticClass();
         else if (UGameplayStatics::HasOption(Options,TEXT("Payroll"))) GameStateClass=ADockPayrollState::StaticClass();
         else if (UGameplayStatics::HasOption(Options,TEXT("Wiretap"))) GameStateClass=ADockWiretapState::StaticClass();
         else GameStateClass=UGameplayStatics::HasOption(Options,TEXT("Lockdown"))?ADockNightState::StaticClass():ADockExpeditionState::StaticClass();
     }
     else if (UGameplayStatics::HasOption(Options, TEXT("Lockdown")))
         GameStateClass = ADock04LockdownState::StaticClass();
+    const FVector Offset=GameStateClass==ADockNightShiftState::StaticClass()?Dock04::NightOffset:FVector::ZeroVector;
     for (int32 I=0; I<4; ++I)
-        if (auto* Spot = GetWorld()->SpawnActor<APlayerStart>(Garage?FVector(-620,-225+150*I,92):Dock04::Spawn(I), FRotator(0,Garage?0:Dock04::SpawnYaw,0)))
+        if (auto* Spot = GetWorld()->SpawnActor<APlayerStart>(Garage?FVector(-620,-225+150*I,92):Dock04::Spawn(I)+Offset, FRotator(0,Dock04::SpawnYaw,0)))
             Spot->PlayerStartTag = TEXT("Crew");
 }
 
@@ -661,14 +714,15 @@ void ADock04State::BeginPlay()
     {
         FDockBuilder Room(this);
         DockGarage::Build(Room);
-        if (FParse::Param(FCommandLine::Get(),TEXT("SliceCheck"))) SetActorTickEnabled(true);
+        if (FParse::Param(FCommandLine::Get(),TEXT("SliceCheck")) || FParse::Param(FCommandLine::Get(),TEXT("NightCheck"))) SetActorTickEnabled(true);
         return;
     }
     const bool Locked = IsA<ADock04LockdownState>();
     if (HasAuthority()) Navigation=MakeShared<FDockNavigation>();
-    if (IsExpedition()) Contract=IsA<ADockTrainingState>()?5:IsA<ADockPayrollState>()?3:IsA<ADockWiretapState>()?4:Locked?2:1;
+    if (IsExpedition()) Contract=IsA<ADockNightShiftState>()?6:IsA<ADockTrainingState>()?5:IsA<ADockPayrollState>()?3:IsA<ADockWiretapState>()?4:Locked?2:1;
     FDockBuilder Map(this);
-    if (IsTraining()) { Killhouse::Build(Map); BuildLockboxes(Map,*this); }
+    if (IsNightShift()) { NightShift::Build(Map); BuildLockboxes(Map,*this); }
+    else if (IsTraining()) { Killhouse::Build(Map); BuildLockboxes(Map,*this); }
     else
     {
         Dock04::Build(Map, Locked);
@@ -676,7 +730,7 @@ void ADock04State::BeginPlay()
         BuildLockboxes(Map,*this);
     }
     if (IsExpedition()) Safes::Build(Map);
-    Map.FinishScene(Locked);
+    Map.FinishScene(Locked || IsNightShift());
     auto DressReceiving=[&](FName Label,const TCHAR* Path)
     {
         auto* BayAsset=LoadObject<UStaticMesh>(nullptr,Path);
@@ -698,9 +752,9 @@ void ADock04State::BeginPlay()
         }
         Skin->RegisterComponent();
     };
-    if (!IsTraining()) DressReceiving(TEXT("Bay01"),TEXT("/Game/PointBlank/Environment/Dock04/Bay/SM_PB_Bay_01.SM_PB_Bay_01"));
-    if (!IsTraining()) DressReceiving(TEXT("ReceivingWings"),TEXT("/Game/PointBlank/Environment/Dock04/Receiving/SM_PB_Receiving.SM_PB_Receiving"));
-    if (HasAuthority() && !IsTraining())
+    if (!IsTraining() && !IsNightShift()) DressReceiving(TEXT("Bay01"),TEXT("/Game/PointBlank/Environment/Dock04/Bay/SM_PB_Bay_01.SM_PB_Bay_01"));
+    if (!IsTraining() && !IsNightShift()) DressReceiving(TEXT("ReceivingWings"),TEXT("/Game/PointBlank/Environment/Dock04/Receiving/SM_PB_Receiving.SM_PB_Receiving"));
+    if (HasAuthority() && !IsTraining() && !IsNightShift())
     {
         Bay=FMath::RandRange(0,2);
         bSwapCases=FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")) ?
@@ -739,7 +793,33 @@ void ADock04State::BeginPlay()
             Drill->SetCollisionEnabled(ECollisionEnabled::NoCollision);
             MountedDrills.Add(Drill);
         }
-        if (IsTraining())
+        if (IsNightShift())
+        {
+            for (int I=0;I<3;++I)
+            {
+                auto* Beam=Prop(*FString::Printf(TEXT("LightCurtain%d"),I),{-2234,100,40.+56*I},{3,555,3},Dock04::Red);
+                Beam->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                LoadingBeams.Add(Beam);
+            }
+            ServiceDoor=Prop(TEXT("ServiceShutter"),NightShift::ServiceEntry,{340,32,300},Dock04::Iron);
+            RouteShutters.Add(Prop(TEXT("LoadingShutter"),{-2200,100,180},{30,560,360},Dock04::Red));
+            RouteShutters.Add(Prop(TEXT("PayrollShutter"),{1100,100,150},{30,340,300},Dock04::Red));
+            for (int I=0;I<RouteShutters.Num();++I)
+            {
+                auto* Door=RouteShutters[I].Get();
+                const FVector P=Door->GetComponentLocation(),Size=Door->GetComponentScale()*100.;
+                for (int J=0;J<9;++J)
+                {
+                    auto* Rib=Prop(*FString::Printf(TEXT("Roller%d_%d"),I,J),P+FVector(0,0,(J-4)*Size.Z/10.),
+                        {Size.X+4,Size.Y,J==4?33.:5.},J==4?Dock04::Iron:0x913C2D);
+                    Rib->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                    Rib->AttachToComponent(Door,FAttachmentTransformRules::KeepWorldTransform);
+                }
+            }
+            Shipment=Prop(TEXT("Payroll"),NightShift::Payroll,CaseHalfSize*2,Dock04::Amber);
+            Shipment->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        }
+        else if (IsTraining())
         {
             EscapeDoor=Prop(TEXT("SideExit"),Killhouse::Bypass,{26,240,294},Dock04::Teal);
             RouteShutters.Add(Prop(TEXT("CashShutter"),Killhouse::Door(2),{28,300,294},Dock04::Red));
@@ -750,16 +830,29 @@ void ADock04State::BeginPlay()
             RouteShutters.Add(Prop(TEXT("MotorPoolShutter"),{6000,-6400,217},{26,720,434},Dock04::Red));
         }
     }
-    for (int I=0; I<(IsTraining()?PerBox:FindCount); ++I)
+    for (int I=0; I<(IsTraining()?PerBox:IsNightShift()?NightShift::SafeBox*PerBox:FindCount); ++I)
     {
         auto* Parcel=Prop(*FString::Printf(TEXT("LooseFind%d"),I),FVector::ZeroVector,{36,28,22},0xF2A52E);
         Parcel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Parcel->SetVisibility(false);
         LooseFinds.Add(Parcel);
     }
-    if (IsTraining())
+    if (IsTraining() || IsNightShift())
     {
-        for (int I=0;I<Killhouse::DoorCount;++I)
+        if (IsNightShift())
+        {
+            bool DeployPatrols=HasAuthority();
+#if !UE_BUILD_SHIPPING
+            if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")) && FParse::Param(FCommandLine::Get(),TEXT("NightCheck"))
+                && !FParse::Param(FCommandLine::Get(),TEXT("NightStairs"))) DeployPatrols=false;
+#endif
+            // Snapshot the departing roster before registration consumes the
+            // manifest. During travel PlayerArray may include only the host.
+            if (DeployPatrols)
+                NightShift::Deploy(*GetWorld(),FMath::Clamp(GetGameInstance()->GetSubsystem<UDockManifest>()->Outbound.Num(),1,4));
+            UE_LOG(LogTemp,Display,TEXT("NS01 warehouse ready authority=%d boxes=%d"),HasAuthority(),Map.Boxes);
+        }
+        else for (int I=0;I<Killhouse::DoorCount;++I)
         {
             auto* Door=Prop(*FString::Printf(TEXT("TrainingDoor%d"),I),Killhouse::Door(I),{26,300,294},Dock04::Iron);
             Door->ComponentTags.Add(TEXT("PBMetal"));
@@ -823,6 +916,11 @@ void ADock04State::BeginPlay()
 #include "DockContracts.inl"
 #if !UE_BUILD_SHIPPING
 #include "DockSliceCheck.inl"
+#include "DockNightCheck.inl"
+#if !UE_BUILD_SHIPPING
+#include "DockDevActions.inl"
+#include "DockDevCheck.inl"
+#endif
 #endif
 #include "DockHUD.inl"
 #include "DockPackCheck.inl"
@@ -1009,8 +1107,23 @@ void ADock04State::ImpactCue_Implementation(FVector_NetQuantize10 Point,FVector_
 void ADock04State::Tick(float Dt)
 {
     AGameStateBase::Tick(Dt);
+#if !UE_BUILD_SHIPPING
+    if (DockDev::Enabled(*this))
+    {
+        DockDev::Poll();
+        if (FParse::Param(FCommandLine::Get(),TEXT("NightDevCheck"))) DockDev::Check(*this);
+    }
+#endif
     if (HasAuthority() && IsExpedition() && !Outcome) TickHeist(Dt);
 #if !UE_BUILD_SHIPPING
+    if (IsNightShift() && GetNetMode()==NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("NightContact")))
+        NightContactCheck(*GetWorld());
+    if (FParse::Param(FCommandLine::Get(),TEXT("NightCheck")) && FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")))
+    {
+        if (IsNightShift() && HasAuthority()) TickEscape();
+        CheckNightShift();
+        return;
+    }
     if (FParse::Param(FCommandLine::Get(),TEXT("SliceCheck")) && FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")))
     {
         if (IsTraining()) { TickEscape(); TickTraining(); }
@@ -1020,13 +1133,14 @@ void ADock04State::Tick(float Dt)
     }
 #endif
     if (IsGarage()) return;
-    if (IsTraining())
+    if (IsTraining() || IsNightShift())
     {
         Impacts.Tick(Dt);
         if (HasAuthority())
         {
             TickSurvival(Dt);
             TickEscape();
+            if (IsNightShift()) return;
             TickTraining();
             for (TActorIterator<ACoopOperator> It(GetWorld());It;++It)
                 if (It->Issued && !It->Reserve[It->WeaponSlot])

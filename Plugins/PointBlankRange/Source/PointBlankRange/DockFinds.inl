@@ -20,7 +20,7 @@ constexpr FFindSpec Catalog[]={
 constexpr uint8 StandardFindTypes=10;
 bool UsesSafeLayout(const ADock04State& State,int I)
 {
-    return State.IsExpedition() && (State.IsTraining() || I==2 || I==9);
+    return !State.IsNightShift() && State.IsExpedition() && (State.IsTraining() || I==2 || I==9);
 }
 const FVector Lockboxes[]={
     {-1770,970,86},{1380,-3090,86},{2620,-850,86}, // receiving, workshop, dispatch
@@ -35,7 +35,7 @@ int StowedValue(const ADock04State& State)
 {
     int Total=0;
     for (const auto& F : State.Finds)
-        if (F.Stowed && F.Type) Total+=Catalog[F.Type-1].Value;
+        if (F.Stowed && F.Type) Total+=FMath::RoundToInt(Catalog[F.Type-1].Value*DockDev::For(State).Loot);
     return Total;
 }
 int PocketCount(const ADock04State& State,const ACoopOperator& Op)
@@ -46,16 +46,18 @@ int PocketCount(const ADock04State& State,const ACoopOperator& Op)
 }
 int ActiveBoxes(const ADock04State& State)
 {
+    if (State.IsNightShift()) return UE_ARRAY_COUNT(NightShift::Boxes);
     if (State.IsTraining()) return State.TrainingDoor==Killhouse::DoorCount?1:0;
     return State.Route?int(UE_ARRAY_COUNT(Lockboxes)):0;
 }
 FVector BoxLocation(const ADock04State& State,int Index)
 {
+    if (State.IsNightShift()) return NightShift::Boxes[Index];
     return State.IsTraining()?Killhouse::Chest:Lockboxes[Index];
 }
 int ReachableBox(const ADock04State& State,const ACoopOperator& Op)
 {
-    for (int I=0;I<ActiveBoxes(State);++I)
+    for (int I=0;I<(State.IsNightShift()?NightShift::SafeBox:ActiveBoxes(State));++I)
         if (BoxUnlocked(State,I) && InReach(Op,{EJob::Cash,BoxLocation(State,I),FString()})) return I;
     return INDEX_NONE;
 }
@@ -76,7 +78,7 @@ TArray<EJob,TInlineAllocator<4>> NearbyFinds(const ADock04State& State,const ACo
 void BuildLockboxes(FDockBuilder& Map,ADock04State& State)
 {
     using namespace Dock04;
-    const int Count=State.IsTraining()?1:int(UE_ARRAY_COUNT(Lockboxes));
+    const int Count=State.IsNightShift()?NightShift::SafeBox:State.IsTraining()?1:int(UE_ARRAY_COUNT(Lockboxes));
     if (State.HasAuthority()) State.Finds.SetNum(Count*PerBox);
     for (int I=0; I<Count; ++I)
     {

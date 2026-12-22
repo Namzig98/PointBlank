@@ -6,18 +6,19 @@
 
 void FDockNavigation::AddBox(FVector Center,FVector Size)
 {
+    if (Upper) Upper->AddBox(Center,Size);
     const FVector Low=Center-Size*.5, High=Center+Size*.5;
     if (Walls.IsEmpty())
     {
         // The layout emits the floor first.
-        check(FMath::IsNearlyZero(High.Z));
+        check(High.Z>=0);
         Origin=FVector(Low.X+Cell*.5,Low.Y+Cell*.5,High.Z+2);
         Width=FMath::FloorToInt(Size.X/Cell);
         Height=FMath::FloorToInt(Size.Y/Cell);
         Walls.Init(0,Width*Height);
         return;
     }
-    if (Low.Z>177 || High.Z<5) return;
+    if (Low.Z>Origin.Z+175 || High.Z<Origin.Z+3) return;
     const FVector Min=(Low-Origin-FVector(40))/Cell;
     const FVector Max=(High-Origin+FVector(40))/Cell;
     for (int Y=FMath::Max(0,FMath::CeilToInt(Min.Y));Y<=FMath::Min(Height-1,FMath::FloorToInt(Max.Y));++Y)
@@ -36,6 +37,7 @@ bool FDockNavigation::Find(const AActor& Guard,EDockMove Move,FVector Target,FVe
     Out.Reset();
     using namespace Dock04::Gantry;
     const FVector Start=Guard.GetActorLocation();
+    if (Upper) return WarehousePath(Guard,Move,Target,Anchor,A,B,Avoid,Out,Preference);
     const bool Above=Start.Z>2.1;
     const bool Climb=Move==EDockMove::Overwatch;
     if (!Above && !Climb)
@@ -101,6 +103,97 @@ bool FDockNavigation::Find(const AActor& Guard,EDockMove Move,FVector Target,FVe
             Best=Score;
             Out=Path;
             Out.Add(P);
+        }
+    }
+    return !Out.IsEmpty();
+}
+
+// Night Shift has overlapping floor grids. Join them only along the actual
+// stair runs. A climb is useful only if both sight and firing rays clear.
+bool FDockNavigation::WarehousePath(const AActor& Guard,EDockMove Move,FVector Target,FVector Anchor,
+    FVector A,FVector B,FVector Avoid,TArray<FVector>& Out,int32 Preference) const
+{
+    const FVector Start=Guard.GetActorLocation();
+    const double Deck=Upper->Origin.Z;
+    const bool Above=Start.Z>=Deck-.1;
+    const bool Steps=!Above && Start.Z>2.1;
+    const bool Landing=Above && Start.Y>-620;
+    const bool Shift=Move==EDockMove::Overwatch;
+    const bool Transit=Move==EDockMove::Return || Move==EDockMove::Patrol;
+    const bool ContactUp=Target.Z>Deck;
+    // Preference < 0 requests the lower approach when no window works.
+    const bool Up=Shift ? (ContactUp || Preference>=0) : Target.Z>=Deck-.1;
+    if (!Steps && !Landing && !Shift && (!Transit || Up==Above))
+        return (Above?*Upper:*this).FloorPath(Guard,Start,Move,Target,Anchor,A,B,Avoid,Out,Preference);
+    if (!Shift && !Transit) return false;
+
+    auto& World=*Guard.GetWorld();
+    const FCollisionQueryParams Query(NAME_None,false,&Guard);
+    double Best=MAX_dbl;
+    for (double Side:{-1.,1.})
+    {
+        if ((Steps || Landing) && ((Start.X < -550)!=(Side<0))) continue;
+        const double Base=Side<0?-1100.:0.;
+        // Leave passing room on both flights, including the landing turn.
+        const double Lane=Up?-445.:-335.;
+        const FVector Foot(Base-Side*52,Lane,2);
+        const FVector Crest(Base+Side*780,Lane,Deck),Turn(Base+Side*(Up?880:992),Lane,Deck);
+        const FVector Door(Turn.X,-720,Deck);
+        TArray<FVector> Path;
+        if (Steps || Landing || Above!=Up)
+        {
+            if (!Steps && !Landing)
+            {
+                const auto& From=Above?*Upper:*this;
+                if (!From.FloorPath(Guard,Start,EDockMove::Return,Above?Door:Foot,Anchor,A,B,Avoid,Path,0)) continue;
+            }
+            if (Up)
+            {
+                if (!Landing) Path.Add(Crest);
+                if (!Landing || (Start.X-Turn.X)*Side < -5) Path.Add(Turn);
+                Path.Add(Door);
+            }
+            else
+            {
+                if (!Steps)
+                {
+                    if (!Landing || Start.Y<-400) Path.Add(Turn);
+                    Path.Add(Crest);
+                }
+                Path.Add(Foot);
+            }
+        }
+        else if (Side>0) break;
+        const FVector Entry=Path.IsEmpty()?Start:Path.Last();
+        auto Try=[&](FVector End,EDockMove Intent)
+        {
+            TArray<FVector> Tail;
+            if (!(Up?*Upper:*this).FloorPath(Guard,Entry,Intent,End,Anchor,Entry,Entry,Avoid,Tail,0)) return;
+            double Cost=0;
+            FVector From=Start;
+            for (const auto* Leg:{&Path,&Tail})
+                for (const FVector& P:*Leg) { Cost+=FVector::Distance(From,P); From=P; }
+            if (Cost>=Best || (Shift && Cost>4100)) return;
+            Best=Cost;
+            Out=Path;
+            Out.Append(Tail);
+        };
+        if (!Shift) Try(Target,Move);
+        else if (ContactUp || !Up)
+        {
+            Try(Target,EDockMove::Fire);
+            if (Out.IsEmpty()) Try(Target,EDockMove::Investigate);
+        }
+        else
+        {
+            for (double X:{-773.,-670.,250.,414.})
+            {
+                const FVector P(X,-670,Deck);
+                const FVector End=Target+(P-Target).GetSafeNormal()*90;
+                if (World.LineTraceTestByChannel(P+FVector(0,0,154),End,ECC_Visibility,Query) ||
+                    World.LineTraceTestByChannel(P+FVector(0,0,120),End,ECC_Visibility,Query)) continue;
+                Try(P,EDockMove::Return);
+            }
         }
     }
     return !Out.IsEmpty();

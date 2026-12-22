@@ -56,7 +56,7 @@ Use this wide view to judge scale. Familiar objects such as the van make the siz
 
 ## Design decisions
 
-**Confirmed scope.** Build a 30-minute vertical slice with The Dollhouse as the first rift. Target 2–3 hours of initial Early Access progression and 8–10 hours for full release. Replayable expeditions extend beyond both targets. The first rift should inspire awe and leave the crew uneasy as they work out what they are seeing.
+**Confirmed scope.** Polish Garage, Tutorial and Night Shift for the 30-minute vertical slice. Keep The Dollhouse as the first rift concept for later review. Target 2–3 hours of initial Early Access progression and 8–10 hours for full release. Replayable expeditions extend beyond both targets. The first rift should inspire awe and leave the crew uneasy as they work out what they are seeing.
 
 ### Districts and crew
 
@@ -249,29 +249,11 @@ These were the initial requirements. See [playtest history](Playtest-History.md)
 
 ## 30-minute vertical slice
 
-Use the [production roadmap](Roadmap.md) for test order and the [live board](Task-Board.md) for assignments. The [compact warehouse study](Payroll-Night-Shift.md) explores a replacement for Payroll. The table below describes the current build and its intended pacing.
+**Playable scope.** [Garage](Garage.md) is home. Dispatch offers Tutorial (the Killhouse) and [Night Shift](Payroll-Night-Shift.md). The other contracts and reality split are parked. Keep the larger design below as future direction.
 
-**Playable scope.** One garage, a short optional Killhouse and two missions in the same district. The [planning table](Garage.md#tutorial-and-two-missions) offers all three from the start. The order below is a proposed first session. Mission clocks are limits, not target durations.
+Learn the loop with loaner gear. Clear rooms, open a safe, pack marked bills and get out. First success pays $1,500 per passenger. Back in the garage, decide whether to spend $600 on a single-use pick or bring the free drill. In Night Shift, choose an entry, steal the payroll, weigh optional loot against exposure and get the crew back aboard. Check the payout and decide what to risk next.
 
-| Session time | Beat | What should feel different |
-| --- | --- | --- |
-| 0–4 min | Garage → Killhouse | Three ten-second briefings introduce entry, room clearing and searching. Clear two guards, choose whether to disable security, defend a 22-second drill against staggered reinforcements, adapt to lockdown shutters, pack marked bills, load and board. The first successful extraction pays $1,500 per passenger. Buy a $600 single-use slim lockpick to open one safe quietly. |
-| 4–12 min | Payroll | Enter dispatch, get Customs clearance, steal the motor pool shipment and leave through a side route. Live guards, detours and real gear loss replace safe practice. |
-| 12–14 min | Garage | Spend a share of the $18,000. Decide which equipment to risk next. |
-| 14–23 min | Daylight | Dispatch identifies the freight seal and code office. Work through vault security or bypass it. Intercept the moving cash and decide whether to inspect the artifact. |
-| 23–29 min | Optional Dollhouse | The crew splits on inspection. Learn the observer’s timing, pass the gantry scan and weigh another $16,000 against missing the van. Ignoring the artifact allows a shorter grounded run. |
-| 29–30 min | Garage | Check the payout and choose what to bring back next time. |
-
-The special preview starts beside the artifact and is separate from this route. Test whether new players find the next action without coaching and whether the first payout changes their next loadout. Record actual times before tuning the clocks.
-
-### Slice playtest checks
-
-Checked items passed the [scripted solo and four-player runs](Dollhouse.md#full-loop). Live pacing and player reactions remain open.
-
-- [x] Complete a grounded extraction and a Dollhouse return, solo and with a four-player crew. Verify everyone sees the same route change and deadline.
-- [x] Carry injuries, remaining ammunition and unsecured cargo through the rift. Dead operators stay dead. Check a missed departure and a wipe with both prizes aboard.
-- [x] Verify each payout occurs once and persists through the next purchase and session.
-- [ ] Ask crews what made them look up, what they risked and whether they would split again. Watch for genuine disagreement over keeping the first haul.
+Use the [session review](Roadmap.md#session-review) for proposed pacing and the [task board](Task-Board.md) for assignments. Prior [district checks](Dollhouse.md#full-loop) remain historical evidence. Fresh solo and crew playtests are pending.
 
 ## Release roadmap
 
@@ -284,7 +266,7 @@ The progression targets and first rift are confirmed. Counts, unlock timing, lat
 | 1. Multiplayer foundation | Test movement, weapons, enemy reactions, downing, revival and spectating in the existing ranges. |
 | 2. First heist | Build The Compound, limited cargo, an AI driver, timed pickup and mission results. |
 | 3. Persistent progression | Save cash, gear loss and purchases. Add a garage and vary loot, enemies and objectives. |
-| 4. Vertical slice | Complete the 30-minute loop through The Dollhouse. Test the risk decision before adding another world. |
+| 4. Vertical slice | Complete Garage, Tutorial, Night Shift and settlement. Measure solo and crew pacing before expanding. |
 | 5. Expand to 2–3 hours | Add controlled splits, research, equipment and a compact second dimension. Candyland is the proposed later showcase. |
 | 6. Release checks | Test solo and co-op balance, remote performance, save integrity, item duplication, onboarding and the full progression path with outside crews. |
 

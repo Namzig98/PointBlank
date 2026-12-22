@@ -1,8 +1,20 @@
 # Night Shift
 
-Proposed replacement for the first live Payroll layout. The current Compound, saves and contract rules remain playable. This is a design study for the [30-minute slice](Game-Design.md#30-minute-vertical-slice).
+Night Shift is the warehouse job for the [30-minute slice](Game-Design.md#30-minute-vertical-slice). It replaces the earlier district contracts.
+
+**NS-01 playtest** — [Launch solo](../NightShift.cmd) or choose Night Shift in the [garage](Garage.md). The sketch below is the proposal. The current revision keeps the 44 × 36 m warehouse, secured payroll case and two lockdown shutters. The van starts behind the service lane. Follow the lit signs past the pipework into the freight court. Loading leads to the pallet floor and two stairways. Staff leads past security into lockers and the office.
+
+The 44 × 12 m upper wing links the west landing, Records, Control and Dispatch. The two windows overlook separate floor lanes. There are two searchable boxes upstairs and four downstairs. A crew can stay on the ground or split between the stairs to contest the windows. Guards patrol assigned areas and can change floors on contact. See [guard behavior and playtest controls](Night-Shift-Guards.md). The upstairs route is optional. It uses the existing combat and sound systems. The rift and final art are deferred until route review.
 
 ![Payroll ground floor and shutter locations](Payroll-Night-Shift.png)
+
+## NS-02 route experiment
+
+**Quiet** — Bring a $600 slim pick. At the last bend before the court, press E on the receiving intercom to fake a delivery. Let the staff move, crouch through Staff and use E at Security to disable the beams, safe contact and camera. At payroll, press E to start the pick and E again on green. Success spends one pick. Pack the 3 × 2 payroll and leave while the detour holds. The call is shared, lasts 150 seconds and cannot be renewed. Guards can see and hear you while responding.
+
+**Loud** — Break the red beams at Loading or fire an unsuppressed weapon in the building. A confirmed sighting, drilling or opening a wired safe also triggers the alarm. The shutters close after 12 seconds when clear. Race the counting door or go through Packing. Press F at payroll and defend the drill for 22 seconds. Surviving guards can respond even after a sensor cut. Return via the office and Staff. Once the alarm is sent, cutting the panel cannot recall it.
+
+Both approaches pay the same $18,000 before optional loot. The standalone NightShift.cmd test profile supplies one practice pick. Standard garage play requires purchase and deployment. No new persistent currency or unlocks. The room ideas below include proposals beyond the playable test.
 
 ## The job
 

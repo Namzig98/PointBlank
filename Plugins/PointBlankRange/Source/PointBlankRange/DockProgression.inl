@@ -34,6 +34,12 @@ void ADock04Controller::ServerRegister_Implementation(FGuid Id)
             Cast<UDockBank>(UGameplayStatics::LoadGameFromSlot(Slot,0)):NewObject<UDockBank>();
         if (!Bank) { ClientNotice(TEXT("Cannot read guest bank")); return; }
     }
+#if !UE_BUILD_SHIPPING
+    State->bDevSandbox=State->IsNightShift() && IsLocalController() && GetNetMode()==NM_Standalone &&
+        Slot.StartsWith(TEXT("PB_Dock04_NS01_Dev_")) && FParse::Param(FCommandLine::Get(),TEXT("NightPreview")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("NightDev"));
+    if (State->bDevSandbox) Bank=NewObject<UDockBank>();
+#endif
     // The legacy C4 flag is shared with direct Compound play.
     Stock=(Bank->Stock&HQ::PersonalMask)|1|(Bank->bStoredCharge?256:0);
     Kit=(Bank->Kit&Stock)|1;
@@ -63,10 +69,16 @@ void ADock04Controller::ServerRegister_Implementation(FGuid Id)
         Bank->Stock=(Stock&~Kit&HQ::PersonalMask)|1;
         Bank->Kit=1;
         if (Kit&256) Bank->bStoredCharge=false;
-        if (!UGameplayStatics::SaveGameToSlot(Bank,Slot,0))
+        if (!State->bDevSandbox && !UGameplayStatics::SaveGameToSlot(Bank,Slot,0))
         { bBankError=true; ClientPackNotice(TEXT("Deployment save failed")); return; }
         Manifest.Remove(Slot);
         if (Kit&256) State->bHasCharge=true;
+#if !UE_BUILD_SHIPPING
+        // The disposable standalone preview lets a tester choose either tool.
+        // Garage deployments still require an issued, purchased pick.
+        if (State->IsNightShift() && GetNetMode()==NM_Standalone && Slot.StartsWith(TEXT("PB_Dock04_NS01_")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("NightPreview"))) Kit|=HQ::PickKit;
+#endif
         Op->IssueGear(Kit);
         Kit&=~8; // Spare ammunition has been issued.
     }
@@ -153,6 +165,7 @@ void ADock04Controller::ServerHeal_Implementation()
 
 void ADock04Controller::SettleRaid(ADock04State& State)
 {
+    if (State.bDevSandbox) return;
     if (AccountSlot.IsEmpty() || !State.RaidId.IsValid()) return;
     auto* Bank=Cast<UDockBank>(UGameplayStatics::LoadGameFromSlot(AccountSlot,0));
     if (!Bank) { bBankError=true; return; }

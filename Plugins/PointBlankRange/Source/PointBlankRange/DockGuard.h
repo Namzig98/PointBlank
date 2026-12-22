@@ -2,6 +2,7 @@
 
 #include "PointBlankRange.h"
 #include "DockNavigation.h"
+#include "DockStimulus.h"
 #include "DockGuard.generated.h"
 
 class ACoopOperator;
@@ -24,8 +25,9 @@ public:
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
     static void SpawnPost(UWorld& World,int Index,FVector Start,FVector End,double Yaw);
     static void Deploy(UWorld& World,int32 BayIndex);
-    void Hear(const FHitResult& Hit,uint8 Slot);
-    void Noise(FVector Where,float Radius,float Muffled,bool Urgent=false);
+    void Hear(const FHitResult& Hit,uint8 Slot,bool Suppressed=false);
+    void React(const FDockStimulus& Event);
+    void Noise(FVector Where,float Radius,float Muffled,bool Urgent=false,EDockCue Cue=EDockCue::Handling);
     UPROPERTY(Replicated) EDockAlert Alert=EDockAlert::Patrol;
     UPROPERTY(Replicated) EDockDuty Duty=EDockDuty::Defend;
     bool ReceiveShot(const FHitResult& Hit,uint8 Slot);
@@ -33,6 +35,8 @@ public:
     bool Alerted() const { return Alert!=EDockAlert::Patrol; }
     UPROPERTY(Replicated) bool bDown=false;
     UPROPERTY(Replicated) int32 Reports=0;
+    // Clockwise from forward in mesh space. Walk octants, then jog octants.
+    UPROPERTY() TArray<TObjectPtr<UAnimSequence>> NightCycles;
     int32 CoverMoves=0;
     FVector A,B;
 private:
@@ -45,11 +49,26 @@ private:
     bool bSaw=false;
     // Server orders. The point guard breaks off to engage a visible attacker.
     bool bEvacuating=false;
+    bool bAnsweredDrill=false;
+    FVector PageGoal=FVector::ZeroVector;
     float DrillOrderUntil=0;
     FVector DrillGoal=FVector::ZeroVector;
     FVector TransferGoal=FVector::ZeroVector;
     FVector Goal, Watch;
     TWeakObjectPtr<ACoopOperator> Threat;
+    bool bWarehouse=false;
+    TWeakObjectPtr<ACoopOperator> Glimpse;
+    float SeenTime=0,Blind=0,Deaf=0,RadioDelay=0,LastShot=100;
+    FVector AimPoint=FVector::ZeroVector;
+    TWeakObjectPtr<ACoopOperator> LastOpponent,LastShotTarget;
+    uint8 Checks=0;
+    bool Recognize(ACoopOperator* Candidate,FVector Point,bool Partial);
+    float Vigilance=0;
+    float BodyScan=0;
+    TSet<TWeakObjectPtr<ADockGuard>> KnownBodies;
+    void InspectFallen();
+    void CheckAngle();
+    bool Crowded(const ACoopOperator* Victim) const;
     void Sense();
     void Transition(EDockAlert Next);
     void ReportContact(FVector Where);

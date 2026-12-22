@@ -63,7 +63,7 @@ if (PC->bPacking && !Op->Life)
     auto ItemName=[&](EJob Kind)->FString
     {
         if (IsFind(Kind)) return Catalog[State->Finds[uint8(Kind)-FirstFind].Type-1].Name;
-        return Kind==EJob::Specimen?TEXT("Lab specimen"):Kind==EJob::Cash?TEXT("Cash shipment"):Kind==EJob::Jewels?TEXT("Jewels"):
+        return Kind==EJob::Specimen?TEXT("Lab specimen"):Kind==EJob::Cash?(State->IsNightShift()?TEXT("Payroll"):TEXT("Cash shipment")):Kind==EJob::Jewels?TEXT("Jewels"):
             Kind==EJob::Goods?TEXT("Freight goods"):Kind==EJob::Badge?TEXT("Manager card"):TEXT("Freight seal");
     };
     auto ValueOf=[&](EJob Kind){ return LootValue(*State,Kind); };

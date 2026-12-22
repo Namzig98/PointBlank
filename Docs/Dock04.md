@@ -2,7 +2,9 @@
 
 [Level Design 07](../.codex/agents/pb_level.toml) owns the [Dock 04 layout](../Plugins/PointBlankRange/Source/PointBlankRange/Dock04Layout.h). The [game design](Game-Design.md#first-mission) sets the mission. These dimensions and routes are first-pass proposals for review.
 
-## Play the space
+## Archived playtest
+
+Launchers for this prototype now live under `Ranges/Legacy`. Use [Garage](Garage.md) for the current build.
 
 ### Combat HUD
 
@@ -24,17 +26,15 @@ Run `Dock04-UI.cmd proof` for the side-by-side Redline review. In the sandbox in
 
 The left pane crops the approved RedlineCombined3 reference at 1440 × 810. The right pane builds a native UMG sample from separate equipment, cash, watch, text and blur layers using the same fixed loadout. The figures are illustrative. Only the regular inventory accepts transactions. The editor sandbox reads the scene from `Docs/Art/Style-B/Compound-Firefight.png`. Regenerate the four English headings and panel textures with `ArtSource/RedlineProof.ps1` on Windows with Impact installed. For automated captures add `-DockProof -DockProofCheck` to the sandbox arguments and allow at least nine seconds of game time.
 
-Launch [Dock04-UI.cmd](../Dock04-UI.cmd) for a standalone preview with a test profile, no guards, a fixed clock, both sample quest items and a real lockbox. Press **I** to switch between the inventory and combat view. **F7** toggles the same tuning panel in the sandbox or the development compound. Use **Up / Down** to select, **Left / Right** to adjust, **Enter** to save all settings and **Backspace** to preview the original defaults. Save after resetting to make it permanent. The panel does not pause real raids.
+Launch [Dock04-UI.cmd](../Ranges/Legacy/Dock04-UI.cmd) for a standalone preview with a test profile, no guards, a fixed clock, both sample quest items and a real lockbox. Press **I** to switch between the inventory and combat view. **F7** toggles the same tuning panel in the sandbox or the development compound. Use **Up / Down** to select, **Left / Right** to adjust, **Enter** to save all settings and **Backspace** to preview the original defaults. Save after resetting to make it permanent. The panel does not pause real raids.
 
 The editor and standalone game share local integer percentages in `Saved/RiftUI/Tuning.ini`. The game checks for edits every quarter second and defers them during drags. Percentages are relative to the automatic layout except for veil and tile opacity. The inventory is capped at viewport size. These preferences affect local development views only. Changes to the controls or drawing code still need a build or live patch.
 
 ### Running the compound
 
-For live UI work, open [Dock04-Live.cmd](../Dock04-Live.cmd) and press Play in Unreal Editor. The Entry viewport starts empty until Play builds the compound. The launcher selects Dock04Mode for this session only. After saving a HUD function edit, use the Live Coding button on the editor's bottom bar. Shift+F1 releases the mouse from Play. Verify the patch in the log and check the running viewport. Stop and replay for setup that runs only at spawn. For a matching baseline, close the editor and run Build.bat with PointBlankEditor Win64 Development and the project path, omitting -NoLiveCoding. Repeat for structural changes and before distributing a build. Check Saved/Logs/Dock04Live.log for linker errors even if the final status says the patch succeeded.
+For live UI work, open [Dock04-Live.cmd](../Ranges/Legacy/Dock04-Live.cmd) and press Play in Unreal Editor. The Entry viewport starts empty until Play builds the compound. The launcher selects Dock04Mode for this session only. After saving a HUD function edit, use the Live Coding button on the editor's bottom bar. Shift+F1 releases the mouse from Play. Verify the patch in the log and check the running viewport. Stop and replay for setup that runs only at spawn. For a matching baseline, close the editor and run Build.bat with PointBlankEditor Win64 Development and the project path, omitting -NoLiveCoding. Repeat for structural changes and before distributing a build. Check Saved/Logs/Dock04Live.log for linker errors even if the final status says the patch succeeded.
 
-Double-click [Dock04.cmd](../Dock04.cmd) for daylight or [Dock04-Lockdown.cmd](../Dock04-Lockdown.cmd) for the closed shutter. Both use the PointBlankEditor development build. The [preview mode](../Plugins/PointBlankRange/Source/PointBlankRange/Dock04.cpp) builds the space at runtime in Unreal's Entry map. There is no separate binary map to open.
-
-Use WASD to move, Left Shift to jog, C to crouch and right mouse to aim. Press 1, 2 or 3 to switch weapons. For co-op, run `.\Dock04.cmd host` or `.\Dock04.cmd lockdown host`. Teammates on the same build can use [the co-op join launcher](../Ranges/07-Coop-Join.cmd) with the host IPv4 address on port 7777.
+The standalone district launchers were retired. The following notes document the old regression scenario. For current co-op instructions see [Garage](Garage.md).
 
 Press **E** within reach of each marked objective. The distance is straight-line range. Follow the signs around corners.
 

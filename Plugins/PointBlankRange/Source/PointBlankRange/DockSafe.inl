@@ -2,17 +2,24 @@ namespace Safes
 {
 constexpr float Cycle=2.4f, Detection=4.f;
 struct FSite { int Box; FVector SwitchPoint; };
+const FSite Warehouse[]={{NightShift::SafeBox,{-1010,-1620,138}}};
 const FSite Practice[]={{0,{-1942,-2160,138}}};
 const FSite District[]={{2,{2474,-1300,138}},{9,{10962,-7380,138}}};
 
 TConstArrayView<FSite> Sites(const ADock04State& State)
 {
     if (!State.IsExpedition()) return {};
+    if (State.IsNightShift()) return Warehouse;
     return State.IsTraining()?TConstArrayView<FSite>(Practice):TConstArrayView<FSite>(District);
+}
+bool AtIntercom(const ADock04State& State,const ACoopOperator& Op)
+{
+    return State.IsNightShift() && !State.DeliveryUntil && State.SecurityLevel<2 &&
+        InReach(Op,{EJob::Power,NightShift::Intercom,{}});
 }
 bool AtPanel(const ADock04State& State,const ACoopOperator& Op)
 {
-    if (State.bSecurityOff) return false;
+    if (State.bSecurityOff || (State.IsNightShift() && State.SecurityLevel>=2)) return false;
     for (const auto& Site:Sites(State))
         if (InReach(Op,{EJob::Power,Site.SwitchPoint,{}})) return true;
     return false;
@@ -42,6 +49,19 @@ void Build(FDockBuilder& Map)
         Map.Sign(P+FVector(-15,0,17),180,TEXT("CUT"),16,Chalk);
         Map.Sign(P+FVector(0,0,89),180,TEXT("SECURITY"),27,Chalk);
         const auto B=BoxLocation(*Map.Owner,Site.Box);
+        if (Map.Owner->IsNightShift())
+        {
+            // A solid steel pedestal and a recessed inspection face. The payroll
+            // case appears on the top ledge when the lock releases.
+            const FVector Base=B-FVector(0,0,86);
+            Map.Box(Base+FVector(0,0,38),{104,121,76},Iron);
+            Map.Box(Base+FVector(-53,0,39),{5,107,63},Tin,0,false);
+            Map.Box(Base+FVector(-57,0,39),{7,85,46},Rubber,0,false);
+            Map.Sign(Base+FVector(-61,0,39),180,TEXT("PAYROLL"),14,Chalk);
+            Map.Box(Base+FVector(0,0,76),{106,123,4},Amber,0,false);
+            for (double Side:{-1.,1.})
+                Map.Box(Base+FVector(-58,Side*50,39),{8,6,58},Amber,0,false);
+        }
         const auto C=B+FVector(0,0,195);
         Map.Box(C+FVector(0,0,23),{8,8,44},Iron,0,false);
         Map.Box(C,{44,35,25},Chalk,0,false);
@@ -72,11 +92,20 @@ bool Interact(ADock04State& State,ADock04Controller& PC,ACoopOperator& Op,bool D
 {
     if (!State.HasAuthority() || !State.IsExpedition() || Op.Life || State.Outcome || State.bLeaving ||
         State.Deadline<=State.GetServerWorldTimeSeconds()) return false;
+    if (!Drill && AtIntercom(State,Op))
+    {
+        State.PageReceiving();
+        return true;
+    }
     if (!Drill && AtPanel(State,Op))
     {
         State.bSecurityOff=true;
-        State.SecurityLevel=0;
-        State.EscalateAt=0;
+        if (!State.IsNightShift())
+        {
+            State.SecurityLevel=0;
+            State.EscalateAt=0;
+        }
+        State.ApplyProgress();
         State.ForceNetUpdate();
         UE_LOG(LogTemp,Display,TEXT("Dock security panel disabled"));
         return true;
@@ -88,14 +117,14 @@ bool Interact(ADock04State& State,ADock04Controller& PC,ACoopOperator& Op,bool D
     const auto Point=BoxLocation(State,Index);
     if (Drill)
     {
-        State.DrillEnds[Slot(State,Index)]=Now+DrillSeconds;
+        State.DevDrillSeconds=DockDev::For(State).Drill;
+        State.DrillEnds[Slot(State,Index)]=Now+State.DevDrillSeconds;
         PC.DialBox=INDEX_NONE;
         State.ApplyProgress();
         State.ForceNetUpdate();
         State.RaiseSecurity(Point,true);
-        for (TActorIterator<ADockGuard> It(State.GetWorld());It;++It)
-            if (!It->bDown) It->Noise(Point,4000,2400,true);
-        UE_LOG(LogTemp,Display,TEXT("Drill started box=%d end=%.2f"),Index,Now+DrillSeconds);
+        State.EmitStimulus({EDockCue::Drill,Point,4000,2400});
+        UE_LOG(LogTemp,Display,TEXT("Drill started box=%d end=%.2f"),Index,Now+State.DevDrillSeconds);
         return true;
     }
     else if (!(PC.Kit&HQ::PickKit)) return true;
@@ -131,9 +160,12 @@ bool Interact(ADock04State& State,ADock04Controller& PC,ACoopOperator& Op,bool D
             return true;
         }
     }
+    // The case contact is wired separately from the mechanical lock.
+    if (State.IsNightShift() && !State.bSecurityOff) State.RaiseSecurity(Point,true);
     PC.Kit&=~HQ::PickKit;
     PC.Stock&=~HQ::PickKit;
     State.OpenSafes|=uint16(1u<<Index);
+    if (State.IsNightShift()) State.ApplyProgress();
     State.ForceNetUpdate();
     PC.DialBox=INDEX_NONE;
     PC.ForceNetUpdate();
@@ -155,7 +187,7 @@ void ADock04State::UpdateShutters()
     // The two leaves of the training exit exchange together. Wait for
     // anyone in the opening, including a downed crew member, to clear it.
     uint8 Next=ClosedRoutes;
-    const bool Lock=SecurityLevel==3 && !bSecurityOff && (!IsTraining() || TrainingDoor==3);
+    const bool Lock=SecurityLevel==3 && (IsNightShift() || !bSecurityOff) && (!IsTraining() || TrainingDoor==3);
     for (int I=0;I<RouteShutters.Num();++I)
     {
         if (bool(Next&(1<<I))==Lock) continue;
@@ -185,7 +217,7 @@ void ADock04State::SendDrillGuard(int Slot)
     auto& PushCount=DrillPushes[Slot];
     const float Now=GetServerWorldTimeSeconds();
     if (PushCount>=UE_ARRAY_COUNT(Wave) || Now<PushRetry[Slot] ||
-        DrillEnds[Slot]-Now>Safes::DrillSeconds-Wave[PushCount] || bLeaving || Deadline<=Now) return;
+        DrillEnds[Slot]-Now>DevDrillSeconds-Wave[PushCount]*(DevDrillSeconds/Safes::DrillSeconds) || bLeaving || Deadline<=Now) return;
     PushRetry[Slot]=Now+.5f;
     const FVector Training[]={{-1510,-1460,2},{-1700,-2370,2},{-2220,-1630,2},{-2400,-2110,2}};
     const FVector Office[]={{3090,-2060,2},{2230,-430,2},{3650,-1910,2},{1950,-1880,2}};
@@ -193,6 +225,32 @@ void ADock04State::SendDrillGuard(int Slot)
     const FVector* Points=IsTraining()?Training:Slot?Depot:Office;
     const int Box=Safes::Sites(*this)[Slot].Box;
     const FVector Site=BoxLocation(*this,Box);
+    if (IsNightShift())
+    {
+        // The drill redirects up to two available defenders. A dead post
+        // stays empty. Avoid pulling a guard away from an active firefight.
+        if (PushCount>=2) return;
+        ADockGuard* Closest=nullptr;
+        double Best=MAX_dbl;
+        for (TActorIterator<ADockGuard> It(GetWorld());It;++It)
+        {
+            if (It->Post>=13 || It->bDown || It->Dead || It->bSaw || It->Alert==EDockAlert::Combat ||
+                It->Duty!=EDockDuty::Defend || It->UsingGantry() || It->DrillOrderUntil>0 ||
+                It->bAnsweredDrill || It->DroppedGun || It->Stance.Grounded) continue;
+            const double Range=FVector::Dist2D(It->GetActorLocation(),Site);
+            if (Range<Best) { Best=Range; Closest=*It; }
+        }
+        if (Closest)
+        {
+            Closest->bAnsweredDrill=true;
+            Closest->Route.Reset();
+            Closest->DrillGoal=PushCount?FVector(1560,-205,2):FVector(1460,185,2);
+            Closest->DrillOrderUntil=GetWorld()->GetTimeSeconds()+DrillEnds[Slot]-Now;
+            ++PushCount;
+            UE_LOG(LogTemp,Display,TEXT("NS01 drill redirected post=%d"),Closest->Post);
+        }
+        return;
+    }
     const FVector Goal=IsTraining()?FVector(-500,ClosedRoutes?-1390:-2190,2):
         Slot?FVector(10450,-7670,2):FVector(2970,-1060,2);
     for (int I=0;I<4;++I)
@@ -252,6 +310,12 @@ void ADock04State::TickHeist(float Dt)
         bool Watching=false;
         if (Op && !Op->Life && !bSecurityOff && !bLeaving && SecurityLevel<2 && DockSecurity::Enabled(*this))
         {
+            const FVector At=Op->GetActorLocation();
+            if (IsNightShift() && FMath::Abs(At.X+2234)<98 && FMath::Abs(At.Y-100)<280 && At.Z<360)
+            {
+                RaiseSecurity(At,true);
+                UE_LOG(LogTemp,Display,TEXT("NS02 loading beam crossed"));
+            }
             for (const auto& Site:Safes::Sites(*this))
             {
                 if (Site.Box>=ActiveBoxes(*this)) continue;
@@ -263,7 +327,7 @@ void ADock04State::TickHeist(float Dt)
         }
         if (!Watching) It->WatchedSince=-1;
         else if (It->WatchedSince<0) It->WatchedSince=GetServerWorldTimeSeconds();
-        else if (GetServerWorldTimeSeconds()-It->WatchedSince>=Safes::Detection)
+        else if (GetServerWorldTimeSeconds()-It->WatchedSince>=DockDev::For(*this).Camera)
             RaiseSecurity(Op->GetActorLocation(),true);
     }
 }

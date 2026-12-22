@@ -59,18 +59,100 @@ bool CallBackup(UWorld& World,const FVector& Incident,bool Training)
 }
 }
 
+// One false truck call per shift. Pull only idle staff. They still see,
+// hear and physically move through the building, and can abandon the call.
+void ADock04State::PageReceiving()
+{
+    if (!IsNightShift() || !DockSecurity::Enabled(*this) || DeliveryUntil>0 || SecurityLevel>=2) return;
+    DeliveryUntil=GetServerWorldTimeSeconds()+DockDev::For(*this).Delivery;
+    int PagedStaff=0;
+    for (TActorIterator<ADockGuard> It(GetWorld());It;++It)
+    {
+        if (It->bDown || It->Alerted() || It->Duty!=EDockDuty::Defend) continue;
+        switch (It->Post)
+        {
+            case 0: It->PageGoal={-1510,-95,2}; break;
+            case 1: It->PageGoal={-235,600,2}; break;
+            case 6: It->PageGoal={1750,1400,2}; break;
+            case 12: It->PageGoal={1980,1030,2}; break;
+            default: continue;
+        }
+        It->Route.Reset();
+        It->Goal=It->GetActorLocation();
+        It->Hold=It->Post==0?1.1f:.15f;
+        It->Decision=0;
+        ++PagedStaff;
+    }
+    ForceNetUpdate();
+    UE_LOG(LogTemp,Display,TEXT("NS02 receiving call staff=%d"),PagedStaff);
+}
+
+void ADock04State::CallNightBackup()
+{
+    if (!HasAuthority() || !IsNightShift() || !ServiceDoor || bBackupSent || SecurityLevel!=3) return;
+    // Consume the one dispatch even on a veto. A crew checking the door
+    // must never cause a delayed spawn when they turn their backs.
+    bBackupSent=true;
+    const FVector Starts[]={{295,2430,2},{850,2710,2}};
+    for (TActorIterator<ACoopOperator> It(GetWorld());It;++It)
+    {
+        const FVector At=It->GetActorLocation();
+        const FCollisionQueryParams Sight(NAME_None,false,*It);
+        for (const FVector& P:Starts)
+        {
+            if (FVector::Dist2D(At,NightShift::ServiceEntry)<1250 || FVector::Dist2D(P,At)<1550 ||
+                !GetWorld()->LineTraceTestByChannel(It->GetPawnViewLocation(),P+FVector(0,0,155),ECC_Visibility,Sight))
+            {
+                UE_LOG(LogTemp,Display,TEXT("NS01 dispatch skipped occupied or exposed service entrance"));
+                return;
+            }
+        }
+    }
+    for (const FVector& P:Starts)
+        if (GetWorld()->OverlapBlockingTestByChannel(P+FVector(0,0,91),FQuat::Identity,
+            ECC_Visibility,FCollisionShape::MakeCapsule(43,88))) return;
+
+    for (int I=0;I<2;++I)
+    {
+        const FVector Goal=I?FVector(-980,820,2):FVector(-128,660,2);
+        ADockGuard::SpawnPost(*GetWorld(),13+I,Starts[I],Goal,180);
+        for (TActorIterator<ADockGuard> It(GetWorld());It;++It)
+        {
+            if (It->Post!=13+I) continue;
+            It->A=Goal;
+            It->B=Goal+FVector(0,-164,0);
+            It->DrillGoal=Goal;
+            It->DrillOrderUntil=GetWorld()->GetTimeSeconds()+26.;
+            It->Hold=.6f+1.1f*I;
+            break;
+        }
+    }
+    bServiceOpen=true;
+    ApplyProgress();
+    ForceNetUpdate();
+    UE_LOG(LogTemp,Display,TEXT("NS01 lockdown service dispatch guards=2"));
+}
+
 void ADock04State::RaiseSecurity(FVector Point,bool Loud)
 {
-    if (!DockSecurity::Enabled(*this) || bSecurityOff || DockSecurity::InAlley(Point) || SecurityLevel>=2) return;
+    if (!DockSecurity::Enabled(*this) || (bSecurityOff && !IsNightShift()) || DockSecurity::InAlley(Point) || SecurityLevel>=2) return;
     const float Now=GetServerWorldTimeSeconds();
     SecurityPoint=Point;
     // A lone sound gives the crew a chance to go quiet. Confirmed contact
     // or a second report during that window starts a fixed alarm countdown.
     SecurityLevel=(Loud || (SecurityLevel==1 && Now<EscalateAt))?2:1;
-    EscalateAt=Now+(SecurityLevel==1?6.f:12.f);
+    EscalateAt=Now+(SecurityLevel==1?6.f:DockDev::For(*this).Alarm);
     if (SecurityLevel==2)
         for (TActorIterator<ADockGuard> It(GetWorld());It;++It)
-            if (!It->bDown) It->Noise(Point,5200,3000,true);
+        {
+            if (It->bDown) continue;
+            // The siren alerts distant posts without broadcasting a target.
+            if (IsNightShift())
+            {
+                if (!It->Alerted()) It->Noise(Point,2200,1050,false);
+            }
+            else It->Noise(Point,5200,3000,true);
+        }
     ForceNetUpdate();
     UE_LOG(LogTemp,Display,TEXT("Dock security level=%d until=%.2f"),int(SecurityLevel),EscalateAt);
 }
@@ -78,7 +160,7 @@ void ADock04State::RaiseSecurity(FVector Point,bool Loud)
 void ADock04State::TickSecurity(float Dt)
 {
     if (!DockSecurity::Enabled(*this)) return;
-    if (bSecurityOff)
+    if (bSecurityOff && !IsNightShift())
     {
         if (SecurityLevel || EscalateAt)
         {
@@ -120,7 +202,9 @@ void ADock04State::TickSecurity(float Dt)
         ForceNetUpdate();
         UE_LOG(LogTemp,Display,TEXT("Dock security lockdown"));
     }
+    if (IsNightShift() && FParse::Param(FCommandLine::Get(),TEXT("NightCheck")) && !FParse::Param(FCommandLine::Get(),TEXT("NightPressure"))) return;
     if (SecurityLevel!=3 || bBackupSent || (IsTraining() && TrainingDoor<3)) return;
+    if (IsNightShift()) { CallNightBackup(); return; }
     bBackupSent=DockSecurity::CallBackup(*GetWorld(),SecurityPoint,IsTraining());
     SecurityPoll=1.f;
 }

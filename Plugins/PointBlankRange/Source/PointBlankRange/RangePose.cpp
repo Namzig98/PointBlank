@@ -1,4 +1,5 @@
 #include "PointBlankRange.h"
+#include "DockGuard.h"
 #include "Algo/Find.h"
 #include "Animation/AnimInstanceProxy.h"
 #include "Animation/AnimSequence.h"
@@ -11,6 +12,77 @@
 namespace
 {
 using Index=FCompactPoseBoneIndex;
+
+// Sample only on the game thread for clip selection. Evaluation consumes the
+// proxy copy and layers the existing weapon, injury and balance poses over it.
+struct FNightGait
+{
+    UAnimSequence* Clips[16]={};
+    double Weights[16]={};
+    double Phase=0;
+    FVector TravelAxis=FVector::ZeroVector;
+    double Shorten=0;
+    bool Enabled=false;
+
+    void Update(const ADockGuard* Guard,double Dt)
+    {
+        Enabled=Guard && Guard->NightCycles.Num()==16;
+        if (!Enabled) return;
+        const FVector Local=Guard->GetActorRotation().UnrotateVector(-Guard->RunVelocity);
+        const double Speed=Local.Size2D();
+        const double Octant=FMath::Fmod(8.+FMath::Atan2(Local.Y,Local.X)*(4./PI),8.);
+        const int First=FMath::FloorToInt(Octant);
+        const double Fraction=Octant-First;
+        const double Running=FMath::SmoothStep(185.,265.,Speed);
+        const double Amount=FMath::SmoothStep(0.,105.,Speed);
+        const double Response=1.-FMath::Exp(-Dt*21.);
+        // Adjacent angles share a clock. A diagonal never slows either clip
+        // to the velocity of a single axis or erases the forward component.
+        // Use a brisk cadence and shorten the long running stride separately.
+        // The unscaled clip overshoots ground travel during weight bearing.
+        if (Speed>1) TravelAxis=Guard->Body->GetComponentTransform().InverseTransformVectorNoScale(Guard->RunVelocity).GetSafeNormal2D();
+        Shorten=FMath::Lerp(Shorten,.28*Running,Response);
+        double CycleDistance=0;
+        for (int I=0;I<16;++I)
+        {
+            Clips[I]=Guard->NightCycles[I];
+            const int Sector=I%8;
+            const double Direction=Sector==First?1.-Fraction:Sector==(First+1)%8?Fraction:0.;
+            const double Target=Direction*(I<8?1.-Running:Running);
+            CycleDistance+=Target*Clips[I]->GetPlayLength()*(I<8?155.:420.);
+            Weights[I]=FMath::Lerp(Weights[I],Target*Amount,Response);
+            if (Weights[I]<.001) Weights[I]=0;
+        }
+        Phase=FMath::Fmod(Phase+Dt*Speed/FMath::Max(1.,CycleDistance),1.);
+#if !UE_BUILD_SHIPPING
+        if (Guard->Post==1 && Speed>1 && FParse::Param(FCommandLine::Get(),TEXT("NightAwareness")))
+            UE_LOG(LogTemp,Display,TEXT("NS01 gait speed=%.1f jog=%.2f sector=%.2f phase=%.3f rate=%.2f"),Speed,Running,Octant,Phase,
+                Speed*Clips[First+(Running>.5?8:0)]->GetPlayLength()/FMath::Max(1.,CycleDistance));
+#endif
+    }
+
+    void Apply(FPoseContext& Out) const
+    {
+        double Total=1.;
+        for (double W:Weights) Total-=W;
+        Total=FMath::Max(0.,Total);
+        FCompactPose PreviousPose;
+        FAnimationPoseData Data(Out);
+        for (int I=0;I<16;++I)
+        {
+            if (Weights[I]<=0) continue;
+            PreviousPose.CopyBonesFrom(Out.Pose);
+            Clips[I]->GetAnimationPose(Data,FAnimExtractContext(Phase*Clips[I]->GetPlayLength()));
+            Total+=Weights[I];
+            for (auto Bone:Out.Pose.ForEachBoneIndex())
+            {
+                FTransform Mixed;
+                Mixed.Blend(PreviousPose[Bone],Out.Pose[Bone],Weights[I]/Total);
+                Out.Pose[Bone]=Mixed;
+            }
+        }
+    }
+};
 struct FBodyPose
 {
     FCompactPose& P;
@@ -391,6 +463,7 @@ struct FRangeProxy final : FAnimInstanceProxy
     float Ready=0, ShotAge=0;
     double LimpL=0, LimpR=0;
     double Exchange=-1, Slip=0, Tremor=0, Held=0;
+    FNightGait NightGait;
     UAnimSequence* Clip=nullptr;
     UAnimSequence* Jog=nullptr;
     float JogWeight=0;
@@ -569,6 +642,7 @@ struct FRangeProxy final : FAnimInstanceProxy
             Lean=FMath::FInterpTo(Lean,PeekSide*Dummy->Relocate,Delta,9);
             ShotAge=Dummy->ShotAge;
             Clip=Dummy->Idle;
+            NightGait.Update(Cast<ADockGuard>(Dummy),Delta);
             Jog=Dummy->Jog;
             const float Speed=Dummy->LateralSpeed;
             const bool Stepping=FMath::Abs(Speed)>5 && !Dummy->Stance.Grounded;
@@ -639,7 +713,8 @@ struct FRangeProxy final : FAnimInstanceProxy
             FAnimationPoseData Data(Out);
             Clip->GetAnimationPose(Data,FAnimExtractContext(FMath::Fmod(Clock,double(Clip->GetPlayLength()))));
         }
-        if(Jog && JogWeight>0 && Jog->GetPlayLength()>0)
+        if(NightGait.Enabled) NightGait.Apply(Out);
+        else if(Jog && JogWeight>0 && Jog->GetPlayLength()>0)
         {
             FCompactPose Idle;
             Idle.CopyBonesFrom(Out.Pose);
@@ -652,7 +727,7 @@ struct FRangeProxy final : FAnimInstanceProxy
                 Out.Pose[I]=Mixed;
             }
         }
-        if(SideStep && SideWeight>0 && SideStep->GetPlayLength()>0)
+        if(!NightGait.Enabled && SideStep && SideWeight>0 && SideStep->GetPlayLength()>0)
         {
             FCompactPose BeforeStep;
             BeforeStep.CopyBonesFrom(Out.Pose);
@@ -732,6 +807,24 @@ struct FRangeProxy final : FAnimInstanceProxy
             Out.Pose[I]=Mixed;
         }
         FBodyPose Rig{Out.Pose};
+        if (NightGait.Enabled && NightGait.Shorten>.002 && Snapshot.Time<0 && !Balance.Knee && !Balance.Grounded && !Feet.Active)
+        {
+            // Compress along travel only, leaving stance width, the authored
+            // knee bend plane and sole rotation intact. Preserve bone lengths.
+            for (FName Name:{FName("foot_l"),FName("foot_r")})
+            {
+                const Index Ankle=Rig.Bone(Name);
+                if (!Ankle.IsValid()) continue;
+                const Index Knee=Out.Pose.GetParentBoneIndex(Ankle);
+                const Index Hip=Out.Pose.GetParentBoneIndex(Knee);
+                const FVector Foot=Rig.At(Ankle),Thigh=Rig.At(Hip);
+                const FVector Axis=NightGait.TravelAxis;
+                FVector Target=Foot-Axis*((Foot-Thigh).Dot(Axis)*NightGait.Shorten);
+                Target.Z-=FMath::Max(0.,Foot.Z-14.)*NightGait.Shorten*.6;
+                const FVector Pole=FVector::VectorPlaneProject(Rig.At(Knee)-Thigh,(Foot-Thigh).GetSafeNormal());
+                if (Pole.SizeSquared()>.01) Rig.Reach(Ankle,Target,Pole,1.,true);
+            }
+        }
         if(Supported>=0)
         {
             // Absorb the load, gather the feet, drive up from the legs, then

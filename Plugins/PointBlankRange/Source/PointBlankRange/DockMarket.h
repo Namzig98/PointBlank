@@ -7,10 +7,11 @@ inline constexpr FContract Jobs[]={
     {TEXT("LOCKDOWN"),TEXT("Steal the vault shipment.   $18,000"),TEXT("Main shutter closed. Use service or streets."),TEXT("?Lockdown")},
     {TEXT("PAYROLL"),TEXT("Clear Customs. Rob the motor pool.   $18,000"),TEXT("West Customs gate and depot front closed."),TEXT("?Payroll")},
     {TEXT("WIRETAP"),TEXT("Tap Relay. Hold the gantry for 18s.   $24,000"),TEXT("Main shutter and west Relay gate closed."),TEXT("?Wiretap")},
-    {TEXT("KILLHOUSE"),TEXT("Tutorial   /   Clear rooms and steal marked bills."),TEXT("Loaner gear. First clear pays $1,500 each."),TEXT("?Killhouse")}
+    {TEXT("TUTORIAL"),TEXT("Tutorial   /   Clear rooms and steal marked bills."),TEXT("Loaner gear. First clear pays $1,500 each."),TEXT("?Killhouse")},
+    {TEXT("NIGHT SHIFT"),TEXT("Steal the warehouse payroll.   $18,000"),TEXT("Loading trips the alarm. Staff favours slim picks."),TEXT("?NightShift")}
 };
 // Preserve stable travel IDs while the public board focuses on the slice.
-inline constexpr int Board[]={5,3,1};
+inline constexpr int Board[]={5,6};
 inline bool RegressionBoard()
 {
 #if !UE_BUILD_SHIPPING

@@ -53,7 +53,7 @@ void ADock04HUD::DrawHUD()
         Redline->Blur(X,Y,458,258);
         Redline->Image(GearIcons[uint8(EArt::GlassPanel)],X,Y,458,258);
         Redline->Image(nullptr,X,Y,458,4,Won?Mint:Red);
-        Redline->Label(X+26,Y+22,State->IsTraining()?TEXT("KILLHOUSE   /   TRAINING REPORT"):TEXT("THE COMPOUND     /     AFTER ACTION"),Muted,16);
+        Redline->Label(X+26,Y+22,State->IsTraining()?TEXT("TUTORIAL   /   TRAINING REPORT"):State->IsNightShift()?TEXT("NIGHT SHIFT   /   AFTER ACTION"):TEXT("THE COMPOUND     /     AFTER ACTION"),Muted,16);
         Redline->Label(X+26,Y+46,Won?(State->IsTraining()?TEXT("DRILL COMPLETE"):TEXT("CREW EXTRACTED")):State->Outcome==2?TEXT("CREW WIPED"):TEXT("DEPARTURE MISSED"),
             Won?Mint:Red,31,true);
         Redline->Label(X+26,Y+99,State->IsTraining()?FString(TEXT("Loaner gear returned.")):FString::Printf(TEXT("VAN    $%d      /      %d ABOARD"),Won?State->CargoValue():0,State->Passengers),White,18);
@@ -63,7 +63,7 @@ void ADock04HUD::DrawHUD()
         Redline->Label(X+26,Y+163,PC->bBankError?FString(TEXT("SAVE FAILED  /  Award not banked")):
             FString::Printf(TEXT("BANK    $%lld"),PC->Balance),PC->bBankError?Red:White,17);
         Redline->Image(nullptr,X+26,Y+198,406,1,Muted.CopyWithNewOpacity(.3f));
-        Redline->Label(X+26,Y+215,PC->HasAuthority()?(State->IsExpedition()?TEXT("[F5]   Return to garage"):TEXT("[F5]   New robbery")):TEXT("Waiting for host to start another robbery"),White,17);
+        Redline->Label(X+26,Y+215,PC->HasAuthority()?(State->IsExpedition()?(DockDev::Enabled(*State)?TEXT("[F5]   Fresh test"):TEXT("[F5]   Return to garage")):TEXT("[F5]   New robbery")):TEXT("Waiting for host to start another robbery"),White,17);
         return;
     }
     const double Now=State->GetServerWorldTimeSeconds();
@@ -150,26 +150,29 @@ void ADock04HUD::DrawHUD()
     if (State->IsExpedition() && !State->bLeaving)
     {
         const float CX=W/(2*LayoutScale);
-        const auto Status=State->bSecurityOff?FString(TEXT("SECURITY OFFLINE")):
-            State->SecurityLevel==3?FString((State->IsTraining()?TEXT("LOCKDOWN   /   SIDE EXIT"):TEXT("LOCKDOWN   /   CHECK SIDE EXITS"))):
+        const auto Status=
+            State->SecurityLevel==3?FString((State->IsNightShift()?TEXT("LOCKDOWN   /   STAFF EXIT"):State->IsTraining()?TEXT("LOCKDOWN   /   SIDE EXIT"):TEXT("LOCKDOWN   /   CHECK SIDE EXITS"))):
             State->SecurityLevel==2?FString::Printf(TEXT("ALARM   /   LOCKDOWN %ds"),FMath::Max(0,FMath::CeilToInt32(State->EscalateAt-Now))):
-            State->SecurityLevel==1?FString(TEXT("SUSPICIOUS   /   GO QUIET")):FString();
+            State->SecurityLevel==1?FString(TEXT("SUSPICIOUS   /   GO QUIET")):
+            State->bSecurityOff?FString(State->IsNightShift()?TEXT("SENSORS OFFLINE"):TEXT("SECURITY OFFLINE")):FString();
         if (!Status.IsEmpty())
-            Redline->Label(ClockX,ClockY+126*ClockScale,Status,State->bSecurityOff?Mint:State->SecurityLevel>1?Red:Gold,16,false,true,false,true,0,ClockScale);
+            Redline->Label(ClockX,ClockY+126*ClockScale,Status,State->SecurityLevel>1?Red:State->SecurityLevel?Gold:Mint,16,false,true,false,true,0,ClockScale);
+        if (State->IsNightShift() && State->DeliveryUntil>Now && State->SecurityLevel<2)
+            Redline->Label(ClockX,ClockY+151*ClockScale,FString::Printf(TEXT("DELIVERY CALL   /   %ds"),FMath::CeilToInt32(State->DeliveryUntil-Now)),Mint,16,false,true,false,true,0,ClockScale);
         for (int I=0;I<State->DrillEnds.Num();++I)
         {
             if (State->DrillEnds[I]<=0) continue;
             const float Y=137+I*44;
             const float Left=FMath::Max(0.f,State->DrillEnds[I]-float(Now));
-            const TCHAR* Name=State->IsTraining()?TEXT("SAFE"):I?TEXT("MOTOR POOL"):TEXT("DISPATCH");
+            const TCHAR* Name=State->IsNightShift()?TEXT("PAYROLL"):State->IsTraining()?TEXT("SAFE"):I?TEXT("MOTOR POOL"):TEXT("DISPATCH");
             Redline->Image(nullptr,CX-180,Y,360,39,Ink);
             Redline->Label(CX,Y+6,FString::Printf(TEXT("DEFEND   /   %s DRILL   %ds"),Name,FMath::CeilToInt(Left)),Gold,17,false,false,true,true);
-            Redline->Image(nullptr,CX-180,Y+35,360*(1-Left/Safes::DrillSeconds),4,Gold);
+            Redline->Image(nullptr,CX-180,Y+35,360*(1-Left/State->DevDrillSeconds),4,Gold);
         }
         if (PC->WatchedSince>=0 && !State->bSecurityOff && State->SecurityLevel<2)
         {
             Redline->Image(nullptr,CX-167,92,334,35,Ink);
-            Redline->Label(CX,99,FString::Printf(TEXT("CAMERA   /   MOVE OUT   %.1fs"),FMath::Max(0.,Safes::Detection+PC->WatchedSince-Now)),Gold,17,false,false,true,true);
+            Redline->Label(CX,99,FString::Printf(TEXT("CAMERA   /   MOVE OUT   %.1fs"),FMath::Max(0.,DockDev::For(*State).Camera+PC->WatchedSince-Now)),Gold,17,false,false,true,true);
         }
     }
     #include "DockPackHUD.inl"
@@ -228,11 +231,18 @@ void ADock04HUD::DrawHUD()
     const int Underline=Widths[uint8(Phase)-uint8(EArt::Secure)];
     const float TitleX=CombatLeft/Scale;
     Redline->Image(GearIcons[uint8(EArt::Plate)],TitleX-17,TopEdge-4,Underline+94,106);
-    Redline->Label(TitleX,TopEdge+6,State->IsTraining()?TEXT("00   /   KILLHOUSE"):State->InRift() && RiftTime>=2?TEXT("01   /   THE DOLLHOUSE"):State->IsWiretap()?TEXT("DOCK 04   /   WIRETAP"):State->IsPayroll()?TEXT("DOCK 04   /   PAYROLL"):State->IsA<ADock04LockdownState>()?TEXT("DOCK 04   /   LOCKDOWN"):TEXT("DOCK 04   /   THE COMPOUND"),
+    Redline->Label(TitleX,TopEdge+6,State->IsNightShift()?TEXT("NS-01   /   NIGHT SHIFT"):State->IsTraining()?TEXT("00   /   TUTORIAL"):State->InRift() && RiftTime>=2?TEXT("01   /   THE DOLLHOUSE"):State->IsWiretap()?TEXT("DOCK 04   /   WIRETAP"):State->IsPayroll()?TEXT("DOCK 04   /   PAYROLL"):State->IsA<ADock04LockdownState>()?TEXT("DOCK 04   /   LOCKDOWN"):TEXT("DOCK 04   /   THE COMPOUND"),
         CombatAmber,17,false,false,false,false,60);
     const auto* Bills=State->IsTraining()?State->Finds.FindByPredicate([](const FDockFind& F){return F.Type==Killhouse::Bills;}):nullptr;
     if (State->ExitLocked() && RiftTime>=2)
         Redline->Label(TitleX,TopEdge+31,TEXT("BREAK CONTAINMENT"),CombatCream,22,true,false,false,true);
+    else if (State->IsNightShift() && !Loaded && !State->Carrier)
+    {
+        const auto* Goal=!State->DropPoint.IsZero()?TEXT("RECOVER PAYROLL"):
+            BoxUnlocked(*State,NightShift::SafeBox)?TEXT("PACK THE PAYROLL"):
+            Safes::Running(*State,NightShift::SafeBox)?TEXT("DEFEND THE SAFE"):TEXT("STEAL THE PAYROLL");
+        Redline->Label(TitleX,TopEdge+31,Goal,CombatCream,22,true,false,false,true);
+    }
     else if (State->IsTraining() && !Loaded)
     {
         const TCHAR* Goal=State->TrainingDoor<Killhouse::DoorCount?
@@ -303,9 +313,14 @@ void ADock04HUD::DrawHUD()
     if (!Prompt && View==Op && !Op->Life && !State->bLeaving)
     {
         const int SafeIndex=Safes::Nearby(*State,*Op);
-        if (Safes::AtPanel(*State,*Op))
+        if (Safes::AtIntercom(*State,*Op))
         {
-            Banner(TEXT("[E]   Cut cameras and alarm"),Mint,H*.68f);
+            Banner(TEXT("[E]   Fake delivery   /   Draw staff away once"),Mint,H*.68f);
+            Prompt=true;
+        }
+        else if (Safes::AtPanel(*State,*Op))
+        {
+            Banner(State->IsNightShift()?TEXT("[E]   Cut beams, cameras and safe contact"):TEXT("[E]   Cut cameras and alarm"),Mint,H*.68f);
             Prompt=true;
         }
         else if (SafeIndex>=0 && Safes::Running(*State,SafeIndex)) Prompt=true;
@@ -324,7 +339,8 @@ void ADock04HUD::DrawHUD()
                 Redline->Image(nullptr,CX-Half,Y+45,Half*2,9,Mint);
                 Redline->Image(nullptr,CX-202+400*Safes::Phase(Now,PC->DialStart),Y+39,4,21,White);
             }
-            Redline->Label(CX,Y+(Turning?68:39),Pick?TEXT("[F]   Drill   /   22s   /   Loud"):TEXT("Defend 22s   /   Buy slim picks at HQ"),White,16,false,false,true);
+            const bool Wired=State->IsNightShift() && !State->bSecurityOff && State->SecurityLevel<2;
+            Redline->Label(CX,Y+(Turning?68:39),DockDev::Enabled(*State) && !Wired?FString::Printf(TEXT("[F]   Drill   /   %gs   /   Loud"),DockDev::Values().Drill):Wired?TEXT("Live contact   /   Opening triggers alarm"):Pick?TEXT("[F]   Drill   /   22s   /   Loud"):TEXT("Defend 22s   /   Buy slim picks at HQ"),White,16,false,false,true);
             Prompt=true;
         }
     }
@@ -347,7 +363,7 @@ void ADock04HUD::DrawHUD()
             else if (Task.Kind==EJob::Goods || Task.Kind==EJob::Jewels)
                 Action=UnknownCase(*PC,Task.Kind)?TEXT("Search case"):
                     Task.Kind==EJob::Goods?TEXT("Inspect goods"):TEXT("Inspect jewels");
-            else if (Task.Kind==EJob::Cash) Action=TEXT("Inspect shipment");
+            else if (Task.Kind==EJob::Cash) Action=State->IsNightShift()?TEXT("Pack payroll   /   3 x 2"):TEXT("Inspect shipment");
             Banner(FString(TEXT("[E]   "))+Action,Mint,H*.68f);
             Prompt=true;
             break;
@@ -422,4 +438,7 @@ void ADock04HUD::DrawHUD()
         ScreenRect(White,W*.5f-2,H*.5f-2,4,4);
     }
     DrawTunePanel();
+#if !UE_BUILD_SHIPPING
+#include "DockDevPanel.inl"
+#endif
 }

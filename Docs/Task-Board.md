@@ -1,25 +1,38 @@
 # Rift Heist · Live production board
 
-**Current milestone** — [One complete 30-minute session](Roadmap.md). **Next playable** — NS-01. No implementation has started on Night Shift. The [current garage build](Garage.md) still launches the district.
+**Current milestone** — [One complete 30-minute session](Roadmap.md). **Playable** — [NS-01 solo](../NightShift.cmd) or [garage](Garage.md) for Tutorial and Night Shift.
 
 [Design](Game-Design.md) · [Decisions](Decisions.md) · [Review procedure](Technical-Standards.md#playable-review) · [Historical board and test evidence](Playtest-History.md)
 
-## Now · NS-01 · Can a small robbery carry the game?
+## Now · DEV-01 and slice polish
 
-**Ready for greybox.** Level Design owns the layout. The coordinator owns the integrated build. QA reviews independently. Anthony decides whether the new route replaces Payroll after playing it.
+Anthony approved the security mechanics for iteration. Limit the public loop to Garage, Tutorial and Night Shift. Park RF-01 and the original district. Next review covers navigation, teaching the loop and the loud versus quiet payoff in a timed run.
+
+[Developer sandbox](Night-Shift-Dev.md) on base `59e4a65` with local NS-02 changes. DEV-01A Systems owns tuning, DEV-01B Gameplay owns actions, DEV-01C/D QA covers isolation and dispatch. Integration owns the build and playtest handoff.
+
+## NS-02 · Loud or quiet?
+
+Compare [two ways into Night Shift](Payroll-Night-Shift.md#ns-02-route-experiment). Anthony accepted movement for now and requested this pass. Keep the layout for comparison. The uncoached NS-01 review below remains open.
+
+- Base 59e4a65 plus the working Night Shift build. NS02-A gameplay reviewed security bypasses, NS02-B level design reviewed routes and patrol sightlines, NS02-C QA reviewed the test gaps. Read-only assignments, integration owns all code and test changes.
+- Record the chosen approach, first detection, what the crew left behind and why. Check that the quieter return rewards spending a pick and that going loud feels exciting even when the counting door closes early.
+
+## NS-01 · Warehouse checks still open
+
+**Guard response review · NS-01D–F.** Anthony accepted the longer approach and upper wing for testing. The next review covers [guard behavior](Night-Shift-Guards.md), tactical movement and a fixed roster. Original Payroll is archived.
 
 **Player brief** — The van is hidden in a blind alley. Around the bend you hear the counting room above the machinery. Take the fast loading entrance or slip through staff, cross the pallet aisles, steal payroll and get back to the van when the shutter drops. The same room should feel different on the way out.
 
-**First pass** — One rough, walkable Unreal layout using the existing kit. Use the [floor plan](Payroll-Night-Shift.md) as a proposal. Start with alley, loading floor, counting room and staff return. Keep the current district selectable. Reuse the safe, guards, alarm, loot and van. Defer extra rooms, new AI, art, the pocket world and shop changes. If the score needs a temporary substitute, label it and test only navigation in that pass.
+**Current pass** — Listen for a shot in Security, wait eight seconds and check the Lockers defenders at the doorway. Test whether the player can read a guard’s response, break contact and reliably clear a room. Preserve the original district and Killhouse. Test the lockdown response without replacing fallen guards or creating a wave at the drill.
 
-**First assignment** — NS-01A, pb_level, read-only in Plugins/PointBlankRange/Source/PointBlankRange and Docs. Return a dependency list and a sketch of the first playable route before splitting layout work. Trace the current Payroll objective, guard routes, spawn and extraction coordinates before editing. Record the working base including local changes. Propose the smallest isolated layout switch and name its owner. No binary claims yet. The coordinator adds exact paths to the dispatch before assigning writers.
+**Assignment record** — Base `59e4a65`. NS-01A traced the district dependencies. NS-01B (pb_level, `codex/ns01-level`) delivered the warehouse in DockNightLayout.inl. The coordinator integrated gameplay, revised sightlines and lighting and owns the test build. Independent QA reviewed collision, pickup and route evidence. NS-01D gameplay, NS-01E multiplayer and NS-01F QA reviewed the guard changes independently. NS-01G animation, NS-01H gameplay and NS-01I QA independently traced slow guard movement using the working source and preview logs. Integration owns the code and runtime checks. No binary claims.
 
 | Test | What counts as a pass | Evidence still needed |
 | --- | --- | --- |
-| Entry | Spawn is out of sight. An uncoached player finds both entrances and explains their tradeoff. | First choice and seconds from van, plus eye-level view of the bend |
-| Room | No shot from spawn to score. A solo player reaches the safe by either route and can identify the way back. | Two continuous runs and a note on the longest stretch without a decision |
-| Lockdown | The direct return closes. A player outside can rejoin through staff. Nobody needs a reset or waypoint. | Same view before and after closure, plus host and guest observations |
-| Finish | A real payroll pickup reaches the van, pays once and survives a restart. The district still launches. | Settlement and restart logs, fallback launch result |
+| Entry | Spawn is out of sight. An uncoached player finds both entrances and explains their tradeoff. | Record which entrance the first player noticed, why and when. |
+| Room | No shot from spawn to score. The player identifies the return route. | Mark the longest stretch without a decision during live combat. |
+| Lockdown | The direct return closes. A player outside can rejoin through staff. | Leave a guest outside during lockdown and watch their return without directions. |
+| Finish | A real payroll pickup reaches the van, pays once and survives a restart. Dispatch offers only Tutorial and Night Shift. | Compare live extraction with the [scripted review](Playtest-History.md#ns-01-warehouse). |
 
 **Decision after review** — Keep if players understand the job and choose different approaches for a reason. If they get lost, change one sightline or landmark and replay. If both routes play identically, change the route before adding rooms. Write down the result even if the layout is discarded.
 
@@ -27,12 +40,14 @@
 
 | ID | Owner | Starts when | Deliverable |
 | --- | --- | --- | --- |
-| NS-02 | Gameplay | NS-01 route retained | Compare a loud run and a purchased-pick run. Tune only the highest-impact issue with pressure or loot choice. |
-| RF-01 | Multiplayer | The robbery works alone and the rift experiment is selected | Prove shared entry, optional loot and a safe return in one small test space. Preserve the current Dollhouse path. |
-| VS-01 | QA | The chosen robbery and rift are integrated | Run the [session acceptance checks](Roadmap.md#session-review) solo and with four players. |
+| VS-01 | QA | The three spaces are ready for pacing review | Run the [session acceptance checks](Roadmap.md#session-review) solo and with four players. |
 
-## Current baseline
+## Solo verification
 
-The existing district has a garage, Killhouse, Payroll, Daylight and a shared Dollhouse encounter. Prior scripted checks covered drill response, lockdown, single-use picks and settlement. They skip travel and cannot establish pacing. See [previous results](Playtest-History.md#safe-and-security-playtest). Earlier Ready, Review and Blocked labels in that archive are historical.
+Win64 Development Editor built successfully. The Tutorial first clear, replay and restart verified $900 after one pick purchase. Night Shift verified both routes and $35,400 after two payouts and one pick. The developer sandbox checked shortcuts, restart, invalid settings rejection and live reload without writing an operator save. Four-player verification and uncoached timing remain open.
 
-**Next handoff** — Replace this line with the tested revision and local changes, evidence location, highest-impact finding, decision and next owner. Move completed reports to history. Keep only the current brief and immediate dependencies here.
+## Historical baseline
+
+The archived district had a garage, Killhouse, Payroll, Daylight and a shared Dollhouse encounter. Prior scripted checks covered drill response, lockdown, single-use picks and settlement. They skip travel and cannot establish pacing. See [previous results](Playtest-History.md#safe-and-security-playtest). Earlier Ready, Review and Blocked labels in that archive are historical.
+
+**Handoff to Anthony** — Review the uncommitted NS-02 build on `59e4a65`. Check whether stair movement, alarm pressure and time to react feel fair. Can a crew break contact and explain where reinforcements came from? Keep or revise after playing. [Evidence](Playtest-History.md#ns-01-guard-response).

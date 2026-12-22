@@ -69,7 +69,7 @@ int LootValue(const ADock04State& State,EJob Kind)
         const int Index=uint8(Kind)-FirstFind;
         if (!State.Finds.IsValidIndex(Index)) return 0;
         const int Type=State.Finds[Index].Type;
-        return Type>0 && Type<=int(UE_ARRAY_COUNT(Catalog))?Catalog[Type-1].Value:0;
+        return Type>0 && Type<=int(UE_ARRAY_COUNT(Catalog))?FMath::RoundToInt(Catalog[Type-1].Value*DockDev::For(State).Loot):0;
     }
     return Kind==EJob::Specimen?ADock04State::SpecimenPrice:Kind==EJob::Cash?18000:Kind==EJob::Jewels?8000:Kind==EJob::Goods?4000:0;
 }
@@ -346,7 +346,8 @@ void ADock04Controller::ServerStoreFind_Implementation(uint8 Item,uint8 BoxId,ui
     auto* Op=Cast<ACoopOperator>(GetPawn());
     if (!State || !Op || Op->Life || State->Outcome ||
         (State->Deadline>0 && State->Deadline<=State->GetServerWorldTimeSeconds()) ||
-        !IsFind(EJob(Item)) || !State->Finds.IsValidIndex(Item-FirstFind) || BoxId>=ActiveBoxes(*State)) return;
+        !IsFind(EJob(Item)) || !State->Finds.IsValidIndex(Item-FirstFind) || BoxId>=ActiveBoxes(*State) ||
+        (State->IsNightShift() && BoxId==NightShift::SafeBox)) return;
     auto& F=State->Finds[Item-FirstFind];
     if (!F.Type || F.Stowed || F.Holder!=Op) return;
     if (!InReach(*Op,{EJob::Cash,BoxLocation(*State,BoxId),FString()}) || !FitsBox(*State,EJob(Item),BoxId,Target))
@@ -613,6 +614,9 @@ bool ADock04Controller::InputKey(const FInputKeyEventArgs& Params)
         if (Params.Event==IE_Released) return Super::InputKey(Params);
         return true;
     }
+    if (!bPacking && !DragItem && GetWorld())
+        if (auto* DevState=GetWorld()->GetGameState<ADock04State>(); DevState && DockDev::Enabled(*DevState) &&
+            DockDev::Handle(*this,*DevState,Params)) return true;
     if (!DragItem && DockUI().Handle(Params)) return true;
 #endif
     if (bPacking && !DragItem && Params.Event==IE_Pressed &&

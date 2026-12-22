@@ -29,7 +29,7 @@
     Redline->Image(GArt(EArt::Corner),GW-830,GH-330,830,330,FLinearColor::White,0,{-1,-1});
     for (int32 Slash=0;Slash<3;++Slash)
         Redline->Image(nullptr,GL+5+10*Slash,35,5,22,Amber,26);
-    Redline->Label(GL+48,35,TEXT("SAFEHOUSE   /   DOCK 04"),Paper,18,false,false,false,false,80);
+    Redline->Label(GL+48,35,TEXT("SAFEHOUSE   /   GARAGE"),Paper,18,false,false,false,false,80);
     Redline->Label(GR,35,FString::Printf(TEXT("CREW   %02d / 04     ·     READY   %02d / %02d"),CrewSize,int32(State->ReadyCount),CrewSize),
         Paper,18,false,true,false,false,64);
     Redline->Label(GR,63,PC->bReady?TEXT("YOU   /   READY"):TEXT("YOU   /   PREPARING"),PC->bReady?Mint:Gold,16,false,true);
@@ -43,8 +43,8 @@
         Redline->Label(GL,GH-185,TEXT("GARAGE   /   FROM ENTRY"),Gold,16,false,false,false,false,80);
         Redline->Label(GL,GH-154,TEXT("LEFT     /    Supplies and van"),Paper,19);
         Redline->Label(GL,GH-125,TEXT("RIGHT  /    Planning table and armory"),Paper,19);
-        Redline->Label(GR,GH-153,Mission,Gold,18,false,true,false,false,70);
-        Redline->Label(GR,GH-127,TEXT("THE COMPOUND"),Paper,33,false,true,false,true);
+        Redline->Label(GR,GH-153,TEXT("CREW CONTRACT"),Gold,18,false,true,false,false,70);
+        Redline->Label(GR,GH-127,Mission,Paper,33,false,true,false,true);
         Redline->Label(GR,GH-57,State->Contract?TEXT("Ready up at the van"):HostPlayer?
             TEXT("Choose a contract at the planning table"):TEXT("Waiting for the host to choose a contract"),Paper,18,false,true);
         if (Nearby)
@@ -97,7 +97,7 @@
         }
         Redline->Image(GArt(EArt::Plate),InfoX-30,GM-172,832,311);
         Redline->Image(nullptr,InfoX-30,GM-172,3,311,Amber);
-        Redline->Label(InfoX,GM-146,Vendor?TEXT("LOADOUT   /   PERSONAL"):TEXT("DOCK 04   /   CREW CONTRACT"),Gold,17,false,false,false,false,70);
+        Redline->Label(InfoX,GM-146,Vendor?TEXT("LOADOUT   /   PERSONAL"):TEXT("DISPATCH   /   CREW CONTRACT"),Gold,17,false,false,false,false,70);
         FString Action;
         if (Vendor)
         {
@@ -129,11 +129,11 @@
         {
             const int Job=Planning?HQ::JobId(Selected):State->Contract;
             const auto* Brief=Job?&HQ::Jobs[Job-1]:nullptr;
-            Redline->Label(InfoX,GM-108,Job==5?TEXT("KILLHOUSE"):TEXT("THE COMPOUND"),Paper,32,false,false,false,true);
-            Redline->Label(InfoX,GM-56,Job==5?TEXT("BASIC TRAINING"):Brief?Brief->Name:Mission,Gold,21);
+            Redline->Label(InfoX,GM-108,Job==6?TEXT("NIGHT SHIFT"):Job==5?TEXT("TUTORIAL"):TEXT("DISPATCH"),Paper,32,false,false,false,true);
+            Redline->Label(InfoX,GM-56,Job==6?TEXT("NS-01   /   PAYROLL"):Job==5?TEXT("BASIC TRAINING"):Brief?Brief->Name:Mission,Gold,21);
             Redline->Label(InfoX,GM+5,Brief?Brief->Brief:TEXT("Choose a job at the planning table."),Paper,19);
             Redline->Label(InfoX,GM+44,Brief?Brief->Access:TEXT("No active job"),Paper,19);
-            Redline->Label(InfoX,GM+86,Job==5?TEXT("Using a pick spends it, even in training."):TEXT("Start at dispatch. Equipped gear is at risk."),Muted,17);
+            Redline->Label(InfoX,GM+86,Job==6?TEXT("Bring a pick or defend the drill for 22s."):Job==5?TEXT("Using a pick spends it, even in training."):TEXT("Start at dispatch. Equipped gear is at risk."),Muted,17);
             if (Planning) Action=HostPlayer?TEXT("[ ENTER ]   SELECT CONTRACT"):TEXT("Only the host can choose a contract");
             else if (!State->Contract) Action=TEXT("Choose a contract at the planning table first");
             else if (!Selected) Action=PC->bReady?TEXT("[ ENTER ]   CANCEL READY"):TEXT("[ ENTER ]   READY UP");

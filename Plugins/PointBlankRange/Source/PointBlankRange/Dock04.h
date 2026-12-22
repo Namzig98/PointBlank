@@ -2,6 +2,7 @@
 
 #include "CoopRange.h"
 #include "DockImpactFX.h"
+#include "DockStimulus.h"
 #include "GameFramework/PlayerController.h"
 #include "Dock04.generated.h"
 
@@ -135,15 +136,24 @@ public:
     UPROPERTY(Replicated) int32 Contract=0;
     UPROPERTY(Replicated) int32 ReadyCount=0;
     static constexpr int TrainingAward=1500;
+    bool IsNightShift() const { return Contract==6 && !IsGarage(); }
     bool IsTraining() const { return Contract==5 && !IsGarage(); }
     UPROPERTY(ReplicatedUsing=ApplyProgress) uint8 TrainingDoor=0;
     UPROPERTY(Replicated) float LessonUntil=0;
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> TrainingDoors;
     void TickTraining();
+    void CheckNightShift();
+    bool bDevSandbox=false,bDevFreeze=false,bDevPanel=true;
+    int32 DevRow=0;
+    float DevDrillSeconds=22;
+    void DevAction(ADock04Controller& PC,int32 Action);
     UPROPERTY(Replicated) uint8 SecurityLevel=0;
     UPROPERTY(Replicated) float EscalateAt=0;
-    UPROPERTY(Replicated) bool bSecurityOff=false;
-    UPROPERTY(Replicated) uint16 OpenSafes=0;
+    UPROPERTY(ReplicatedUsing=ApplyProgress) bool bSecurityOff=false;
+    UPROPERTY(Replicated) float DeliveryUntil=0;
+    UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> LoadingBeams;
+    void PageReceiving();
+    UPROPERTY(ReplicatedUsing=ApplyProgress) uint16 OpenSafes=0;
     UPROPERTY(ReplicatedUsing=ApplyProgress) uint8 ClosedRoutes=0;
     UPROPERTY(ReplicatedUsing=ApplyProgress) TArray<float> DrillEnds;
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> RouteShutters;
@@ -151,6 +161,9 @@ public:
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> EscapeDoor;
     void UpdateShutters();
     bool bBackupSent=false;
+    UPROPERTY(ReplicatedUsing=ApplyProgress) bool bServiceOpen=false;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ServiceDoor;
+    void CallNightBackup();
     uint8 DrillPushes[2]={};
     float PushRetry[2]={};
     void SendDrillGuard(int Slot);
@@ -171,6 +184,10 @@ public:
     virtual bool Strike(const FHitResult& Hit,int32 Shooter,uint8 Slot) override;
     TSharedPtr<struct FDockNavigation> Navigation;
     bool PlayReport(const AActor& Shooter,uint8 Slot,int32 Sequence,bool Local);
+    bool ResolveShot(const FHitResult& Hit,uint8 Slot,bool Suppressed);
+    void EmitStimulus(const FDockStimulus& Event);
+    bool Obscured(FVector From,FVector To) const;
+    TArray<FDockSmoke> Smoke;
     void PresentStrike(const FHitResult& Hit,uint8 Slot);
     void CheckGuards(ACoopOperator& Player,float Dt);
     UPROPERTY(Replicated) FGuid RaidId;
@@ -311,6 +328,11 @@ class ADockNightState : public ADock04LockdownState
 };
 
 // The replicated state class selects the collision layout before BeginPlay on every peer.
+UCLASS()
+class ADockNightShiftState : public ADockExpeditionState
+{
+    GENERATED_BODY()
+};
 UCLASS()
 class ADockTrainingState : public ADockExpeditionState
 {

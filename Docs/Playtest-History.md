@@ -1,5 +1,58 @@
 # Vertical slice task board
 
+## NS-02 security and infiltration
+
+UE 5.9 Win64 Development at 59e4a65 plus working changes. Saved/Playtests/NS-02/20261222-022857-290-Scripted. Automated local tests on Ryzen 9 9950X3D and RTX 4080. Fixed simulation steps for paired runs. No real-time performance or difficulty conclusions.
+
+- Ranges/Test-NightShift.ps1 solo 51dc6eaabcd6 and -FullRoster 416bb9635d50. Loud route tripped beams, resisted the late panel reset, rerouted through Packing, drilled, loaded and paid. The loud traversal isolates the gates with no patrols and briefly teleports to the panel and back to test the reset. Quiet route bought and consumed one pick, paged idle staff, crouched past 7 or 13 active guards, cut sensors and extracted with no shots fired. $35,400 after two runs and restart.
+- -Pressure 9f06a3cbe521 isolated the other order. The test moved the operator to the panel, then payroll, then back to safety. The drill raised an alarm with sensors offline, redirected two defenders, triggered both shutters and dispatched two more guards. A firefight during the complete drill defense still needs player review.
+- -Crew -FixedCrew a361e87db9db. One host ran the paired route. Three local guests waited at the van and observed the closed gates on one run and offline sensors with payroll unlocked on the other. Two $18,000 settlements and restart left the host at $8,400 and guests at $9,000 each. Accelerated clients logged saved-move warnings. Test live split approaches and latency separately.
+- Early runs found exposed diagonal lanes in lockers and counting and a guard overlapping a new bench. Retested with cover and revised post 12. The -Awareness regression e6f620ec28c6 passed. Anthony owns the next uncoached review. Compare the time pressure of the one-use call with the drill defense before tuning.
+
+## NS-01 guard movement after gunfire
+
+UE 5.9 Win64 Development, working changes on 59e4a65. Evidence in Saved/Playtests/NS-01/20261222-020844-300-Scripted. Scripted local tests on RTX 4080 and Ryzen 9 9950X3D.
+
+- The last preview showed guard 0 down about six seconds before guard 1 took damage. The previous alert speed of 180 cm/s played the forward jog at 56% on axis. An early movement test also showed the responder waiting 1.35 s for the next decision after the initial sound.
+- Ranges/Test-NightShift.ps1 -Awareness, fixed 30 Hz. Run 347e1208eee2 measured 345.3 cm of travel and a peak of 350 cm/s at 0.83x jog playback. Reviewed NS01_Stride1 through 3. One guard approached and one held. Both covered the door at 1.45 s and 8.45 s and fired only after exposure.
+- Before and after shortening the stride, eight consecutive-frame samples per run qualified with both ankle heights under 13 cm for the sampled foot at speeds above 330 cm/s. Median planar travel fell from about 5 cm (cd0f15ae2c21) to 2 cm per frame. Two final readings exceeded 12 cm around a repeated socket pose. This sparse proxy does not establish a perfect foot plant.
+- Four local players passed stairs and dispatch in 6ec9893afb09 before the final stride correction. No remote visual review. Anthony to judge the naturalness of starts, turns and stops in a free encounter.
+
+## NS-01 adjacent room awareness
+
+UE 5.9 Win64 Development, base 59e4a65 plus local changes. Evidence in Saved/Playtests/NS-01/20261222-015726-460-Scripted. Run Ranges/Test-NightShift.ps1 -Awareness to repeat.
+
+- 5a8996fb1a1c placed two defenders facing away in Lockers and used the operator's trigger to kill a guard in Security. At 1.45 s and 8.45 s both defenders faced the door with weapons raised and zero shots. One advanced while the second stayed at his post. Return fire followed exposure. NS01_Attention.png shows the entry.
+- At the same obstructed position the test injected walk and sprint velocities through the movement component. Only sprint alerted the listener. The casualty passed the blocked view, exposed witness and repeat discovery checks. This isolates the defenders and teleports the operator between phases.
+- Four local players passed the stair and dispatch regression in 464872f7220c. Normal approach b7d506557445 passed before the final investigation destination restriction. The first concurrent rendered stair check hit a GPU crash. The solo rerun 83609fdfa087 passed both flights and dispatch when run separately.
+- Anthony owns the next feel check. Test other approaches, late arrivals after vigilance decays and player groups splitting between doors. The scripted doorway test covers one pair of rooms.
+
+## NS-01 guard response
+
+[Behavior and test controls](Night-Shift-Guards.md) · Local evidence `Saved/Playtests/NS-01/20261222-013825-761-Scripted` · UE 5.9 PointBlankEditor Win64 Development on `59e4a65` plus local changes. Automated clients capped at 30 fps. Ryzen 9 9950X3D and RTX 4080. No performance benchmark.
+
+- Tested garage departures with one, two, three and four local operators. Server and connected guests counted 7, 9, 11 and 13 starting posts respectively. Logs fdf40b85a7cd, 38cbd5734f26, 47aa0abf3c9e and 81fae0a2719f.
+- The solo and four-player fixtures isolated two defenders in succession. A reported position triggered a climb, the operator was exposed, each guard fired from an upper window and returned downstairs on losing contact. All three guest logs showed both firing events upstairs. Rendered solo captures NS01_WestFire and NS01_EastFire. The earlier district gantry regression 6aa13857 also passed both directions before perception integration.
+- Simulated hearing, occlusion, recognition, smoke expiry and directional flashes passed. The drill redirected a post without a new spawn. A nearby operator vetoed the service dispatch permanently. In a separate reset of that test, both responders entered from the concealed corridor once. The fixture explicitly invokes the lockdown handler. A separate normal approach b0acf06cb7b2 observed seven guards and no shots at spawn, then fire near staff.
+- Agent review found hearing priority, aim settling, blocked stair replanning and shot attribution risks. Integration changed these paths. Retest player obstruction on a busy flight, actual difficulty, fights across rooms, and long multiplayer runs manually. No new playable equipment. Anthony owns playtest feedback.
+
+## NS-01C service alley and upper wing
+
+Local review folder `Saved/Playtests/NS-01/20261222-011244-138-Scripted`, base `59e4a65` plus the NS-01 working changes. Anthony liked the original layout but could rush through it. The van moved 29 m west and 10 m farther back. The long view now ends at a signed turn. Two staircases link freight to four upstairs spaces with two optional loot boxes. The office and counting approaches gained staggered cover.
+
+- Live contact check `NS01_e89d733ac542` recorded seven guards, two upper posts moving, no shots at spawn and first fire 26.4 seconds after movement began. The first version took about 8 seconds. This is a scripted approach to staff. It stops at first contact.
+- Solo `Test_Night_5ec58d8ebc1a` reached the safe in 89.7 s via loading and the entire upstairs route, then 58.5 s via staff. The earlier staff test took 36.2 s. The ground comparison includes the office detour. These are waypoint walks with short capture pauses, no combat and no sprint. The first Records test stopped too far from the box. The revised position produced a search prompt.
+- Crew `Test_Night_1f4ee0333708` walked the same loading loop on the host, including both stairs. All three local clients observed shutter collision. Both scripted tests extracted twice and restored two receipts per player after restart. The solo balance was $35,400 and the host balance was $8,400 after the pick. The original district regression `Test_Slice_c6992a1a6024` passed six trips and restart.
+- Keep the upper wing optional for this review. Human route choice, full-fight pacing, guest traversal and difficulty remain open. The two upper guards defend their own floor.
+
+## NS-01 warehouse
+
+PointBlankEditor Win64 Development on base `59e4a65` with local NS-01 changes. Local review folder `Saved/Playtests/NS-01/20261222-005536-479-Scripted`. The first review caught a poor starting view and a last-leg teleport in the route test. Reoriented spawn, reduced lighting, added shutter ribs, isolated payroll from the optional loot pages and walked the whole return. Also moved the test waypoint inside the panel's reach after the first staff run failed.
+
+- `Ranges/Test-NightShift.ps1` (0a915dccd582) and `-Crew` (0178eda593da) passed. The host walked to the safe via loading in 35.9 s and staff in 36.2 s. Loading closed after 12 seconds of alarm during the 22-second drill. All three guests registered collision. The host took the case through staff to the van, then repeated via security with a purchased pick. Each trip paid $18,000 once. Fresh processes restored two receipts each, $35,400 solo or $8,400 host and $9,000 per guest.
+- These checks reposition in the garage, skip combat and accelerate departure. The local guests waited at the van. `-Contact` (257d6534c5a8) separately confirmed five live guards, no gunfire at spawn and shots outside staff. `Ranges/Test-Slice.ps1` (9a9dbf77b872) passed six district trips and restart.
+- **Open** — An uncoached run, guest re-entry, the full fight and pacing. The two approaches take almost identical time on foot. Anthony to review the choice before tuning. The close-up safe still has bright highlights.
+
 ## Safe and security playtest
 
 PB01-S, PB09-E and PB10-L integrated the alarm response, garage tools and oversized loot with the shared safe interaction. See [playtest controls](Garage.md#safe-playtest). The editor build, solo garage test, two Killhouse trips solo and with four local operators, and six solo contract trips passed. The solo contract restart restored $88,400 and the lockpick after losing the drill. The tutorial fixture resets the alarm after combat to check the camera separately, then triggers the drill and waits for backup. The contract fixture bypasses security escalation and travel on foot.
