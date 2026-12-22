@@ -1,5 +1,51 @@
 # Vertical slice task board
 
+## NS-06 Receiving and Security
+
+### Fruit Co overhead
+
+Blender 5.2 reload confirmed eight triangulated modules with closed edges, surface UVs and vertex colours. UE 5.9 checked the primary span of each FBX and finished the import with zero errors or warnings. The Win64 editor build passed. All three final standalone runs logged 100 truss sections and 37 fixtures. Original solid geometry and gameplay traces were unchanged.
+
+Saved/NS06/Overhead holds the 1600 by 900 Before and Final overhead cameras, FinalGame standard cameras and FinalFloor threshold checks. The first pass washed out the Security sign. Art reduced direct light and specular reflections, connected the sprinkler branch and checked the sign, 04 stencil and three red beams in the final views. Visual review only. No multiplayer test, packaged build or frame time profile.
+
+### Fruit Co floors
+
+The editor build and standalone floor material import passed. The final material saved with no warnings or errors. Saved/NS06/Floors contains matched Baseline and Detail views of the approach, doorway, desk and drain at 1600 by 900. Game captures check the regular Receiving review cameras. Both variants logged 25 wall runs and 16 full panels. The earlier drain looked white in direct light. The cast iron finish now separates the ribs from the channel. The white guide and 04 stencil line up with the Security threshold. The tile border and runner are material details. No collision or light edits. No packaged build, multiplayer session or GPU timing in this pass.
+
+### Fruit Co warehouse partitions
+
+The NS-06 editor build placed 16 full-size instanced masonry panels across 25 ground-floor partition runs with painted steel returns for short spans. Original solids and door openings still drive collision and navigation. The first test showed a fallback checker because the glTF parent lacked instancing support. The project material now supports Nanite and instancing with all three original textures. Asset reload passed with no warnings or errors.
+
+Saved/NS06/Wall contains Before and CoreRoom fixed cameras for Receiving, Checkpoint and Security. The UsualWall captures show both faces and the entrance under normal streaming. The StockPartitions flag restores the earlier dressed walls. The Bay and Repeat runs failed during startup with D3D12 material and GPU errors. The latter showed the Nanite shadow pass active. After moving panel shadows to the recessed cores, Core and CoreRepeat both completed the same offscreen test and CoreRoom passed with normal streaming. Stability beyond these checks remains unverified. The 139 m of partitions use 88 m of full-size panels on 13 runs and 51 m of painted sections including 12 short runs. No manual optimization, packaged build, multiplayer or performance test in this pass.
+
+### Fruit Co wall fit
+
+Blender 5.2 preserved 4,977,496 source triangles. UE 5.9 Nanite reported 4,977,304. A clean import and reload verified the material, floor pivot, 550 × 20 × 375 cm bounds and one box with zero warnings or errors. The first transfer mishandled invalid tangents. The corrected transfer preserves the original UVs, indices and three textures byte for byte.
+
+The editor build passed. Matched standalone cameras in Saved/NS06/Wall (Stock and Final, Front, Back and Jamb) show the logo on the Security side, the bottom rail on the floor and the 140 × 230 cm entrance clear. The brick face is recessed inside the rails. Original collision and navigation remain active. No traversal, multiplayer or performance test. Anthony approved the scale.
+
+Character and environment art started from 3d9c9b7 plus local Gangman work and pulled 1ed216d for the combined pass. The first base had a stale assertion after panel activation in both the stock and fitted runs. NS-05 corrected the expectation. Art kept the six room trims and labels and replaced repeated catalog imagery with 25 individual loot renders plus body armor.
+
+Local evidence under Saved/NS06 on Win64 Development Editor UE 5.9 and RTX 4080. Baseline, OriginalLighting and Integrated use the same Receiving, Checkpoint, Security and Container cameras at 1440 × 900, 83 degrees, 30 Hz simulation and no motion blur. Integrated c134285d shows the teal threshold, sign clear of the support, scale drawers, counter and a distinct top stripe on the case. The camera fixture freezes guards and places the operator near a locker for Pack. Inventory contents vary. Initial cold captures caught pending shaders and color texture compilation. The repeat GuardFinal f243afe0 showed Gangman dressed, firing and down on a scripted head hit. Unreal rebuilt the FBX bind pose after the known matrix warning.
+
+Scripted checks after NS-05 integration passed. Test-NightShift -Panel e0cb2e241723 covered lockdown, sensor cut, dye and repeat use. Solo -Cut f5a20ca591ac paid $8,700 and $4,500, verified seven quiet patrols with no shots and restored $12,600 after restart. Neither proves first-time recognition. Multiplayer, GPU cost, cooking and external Tripo generation were not tested. Anthony owns creative review.
+
+## NS-03 Gangman clothing and face
+
+Character art refined the guard for recognition before he fires. Compare Saved/Gangman/Polish/Daylight with Saved/Gangman/Tailoring/Finish using Gangman_fit_0.png and Gangman_fit_2.png. Both use the isolated 1920 × 1080 entry camera and a fixed 30 Hz simulation. The eye and hair edges are clearer. The new collar points and creases echo the gunman sheet. Iteration caught sleeve spikes and color bleeding inside the collar. The rig, grips, gameplay and level lighting remain unchanged.
+
+The final Blender check found 110,240 triangles, no nonmanifold edges, 30 weighted finger groups and three packed 4K maps. Unreal regenerated the bind pose following the existing FBX matrix warning. The Solo directory contains the main project scripted guard check. Anthony owns creative acceptance. No packaging, multiplayer or GPU cost measurements on this pass.
+
+## NS-03 Gangman facial planes
+
+Character art revisited the guard after the director flagged patchy skin and a rounded face. The player should recognize the threat before the pistol comes up. The Style B sculpt sharpens the brow, cheek and jaw. Original 4K maps replace the 2K rebake. The material softens skin highlights and local UV repairs remove shirt color from the boots. Routes, lighting and weapon behavior are unchanged.
+
+Local UE 5.9 evidence under Saved/Gangman/Polish compares Before and Sculpt with the same post 0 camera at 1600 × 1000, fixed 30 Hz and motion blur disabled. AI pose varies. Daylight/Gangman_fit_0.png uses a separate 1920 × 1080 review camera. Cheek shadows read more clearly in both views. Some softness remains around the hairline and shirt collar. The importer rebuilt the FBX bind pose after a matrix warning. The main Development Editor build succeeded and solo run Final/NS01_Gangman_39b1d1eb.log recorded patrol, one shot and a head hit that downed the guard. Anthony owns visual acceptance. Multiplayer, packaging and frame cost remain untested.
+
+## NS-03 Gangman
+
+UE 5.9 Win64 Development Editor, base 36aa148 plus the active Fruit Co. changes. Local evidence in `Saved/Playtests/NS-03/Gangman-20261221-231033/Final`. The stock and fitted review cameras follow post 0 near Lockers. AI movement and timing vary. The first review caught a skeleton scale mismatch and a high grip. The corrected main build loaded seven guards in solo run 2a084dd9. Post 0 traveled 165 cm from its patrol start, raised the pistol and fired. Health fell to 52. A scripted visibility trace hit the head, registered damage and downed the guard. The final capture shows the body on the floor. See the [review procedure](../ArtSource/Characters/Gangman/README.md). No packaged build, remote grip review or performance measurements on this revision.
+
 ## NS-02 security and infiltration
 
 UE 5.9 Win64 Development at 59e4a65 plus working changes. Saved/Playtests/NS-02/20261222-022857-290-Scripted. Automated local tests on Ryzen 9 9950X3D and RTX 4080. Fixed simulation steps for paired runs. No real-time performance or difficulty conclusions.

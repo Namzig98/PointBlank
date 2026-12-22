@@ -1,5 +1,5 @@
 // Combat and field gear resolve their staged textures only once per HUD.
-enum class EArt : uint8 { Pistol, Carbine, Rifle, Daypack, Operator, Armor, Cash, Ledger, Phone, Watch, Brush, Wordmark, Halo, Veil, Paint, Passport, Drive, Ingot, Cigars, Sapphire, Chip, Freight, Jewels, Badge, Seal, GlassPanel, CashTile, Tab, Hatch, Equipment, Backpack, Vicinity, Lockbox, Secure, Load, Escort, Extract, Board, Stay, Swash, Tick, Corner, Plate, GarageMark, Count };
+enum class EArt : uint8 { Pistol, Carbine, Rifle, Daypack, Operator, Armor, Cash, Ledger, Phone, Watch, Brush, Wordmark, Halo, Veil, Paint, Passport, Drive, Ingot, Cigars, Sapphire, Chip, Freight, Jewels, Badge, Seal, GlassPanel, CashTile, Tab, Hatch, Equipment, Backpack, Vicinity, Lockbox, Secure, Load, Escort, Extract, Board, Stay, Swash, Tick, Corner, Plate, GarageMark, GoldBars, LongCase, Manager, OffBooksCash, Stained, CustomsSeal, CashTips, ColdShipment, Manifest, Relay, SilverBars, StolenJewels, SealedKilo, Bonds, CipherKit, Count };
 if (GearIcons.IsEmpty())
 {
     const TCHAR* Names[]={TEXT("Pistol"),TEXT("Carbine"),TEXT("Rifle"),TEXT("Daypack"),
@@ -9,7 +9,8 @@ if (GearIcons.IsEmpty())
         TEXT("Proof/Equipment"),TEXT("Proof/Backpack"),TEXT("Proof/Vicinity"),TEXT("Proof/Lockbox"),
         TEXT("Combat/Secure"),TEXT("Combat/Load"),TEXT("Combat/Escort"),TEXT("Combat/Extract"),
         TEXT("Combat/Board"),TEXT("Combat/Stay"),TEXT("Combat/Swash"),TEXT("Combat/Tick"),
-        TEXT("Combat/Corner"),TEXT("Combat/Plate"),TEXT("Garage/Signal")};
+        TEXT("Combat/Corner"),TEXT("Combat/Plate"),TEXT("Garage/Signal"),TEXT("GoldBars"),TEXT("LongCase"),TEXT("Manager"),TEXT("OffBooksCash"),TEXT("Stained"),
+        TEXT("CustomsSeal"),TEXT("CashTips"),TEXT("ColdShipment"),TEXT("Manifest"),TEXT("Relay"),TEXT("SilverBars"),TEXT("StolenJewels"),TEXT("SealedKilo"),TEXT("Bonds"),TEXT("CipherKit")};
     static_assert(UE_ARRAY_COUNT(Names)==uint8(EArt::Count));
     for (const TCHAR* Name : Names)
     {
@@ -33,6 +34,13 @@ if (GearIcons.IsEmpty())
             Kind==EArt::Sapphire || Kind==EArt::Chip || Kind==EArt::Seal) Size={72,72};
         else if (Kind==EArt::Drive) Size={96,60};
         else if (Kind==EArt::Passport) Size={60,80};
+        // Match the aspect ratio of the rendered props when prefiltering.
+        if (Kind==EArt::Watch) Size={36,60};
+        if (Kind==EArt::Phone) Size={36,60};
+        if (Kind==EArt::Ledger) Size={60,72};
+        if (Kind==EArt::LongCase) Size={192,64};
+        if (Kind==EArt::Manager || Kind==EArt::OffBooksCash || Kind==EArt::GoldBars || Kind==EArt::Stained)
+            Size={144,112};
         GearIcons.Add(UDockRedlineWidget::LoadArt(Path,Size.X,Size.Y));
     }
 }

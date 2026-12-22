@@ -91,6 +91,8 @@ static void DressShift(FDockBuilder& Map)
     Map.Sign({110,1431,128},-90,TEXT("INK 90s AFTER ALARM"),11,Rubber);
 }
 
+#include "DockFruitWalls.inl"
+
 void Build(FDockBuilder& Map)
 {
     using namespace Dock04;
@@ -109,8 +111,7 @@ void Build(FDockBuilder& Map)
                 { Grid.Walls[I]=0; break; }
         }
     }
-    for (const auto& B:FruitCo::Blocks)
-        Map.Box({B.X,B.Y,B.Z},{B.W,B.D,B.H},B.Color);
+    BuildPartitions(Map);
     // Ramp surface runs from the yard (-120) to the loading sill (0).
     Map.Box({-3110,-200,-70},{829,400,20},Tin,0,true,FMath::RadiansToDegrees(FMath::Atan2(120.,820.)));
     BuildVan(Map,FruitCo::VanLoading-VanRear,-1);
@@ -169,8 +170,14 @@ void Build(FDockBuilder& Map)
     Sign({-1687.5,1610,265},0,TEXT("EXIT"),20,Teal);
     Sign({-2470,1212.5,265},90,TEXT("EXIT"),20,Teal);
     Sign({-2682.5,850,282},0,TEXT("EXIT"),20,Teal);
+    Map.bOverhead=ReceivingArt::PrepareOverhead(Map);
     auto Strip=[&](FVector P,uint32 Tint,float Power,float Reach)
     {
+        if (Map.bOverhead && P.X>-2700 && P.Z!=624)
+        {
+            ReceivingArt::CeilingLight(Map,P,Tint,Power,Reach);
+            return;
+        }
         Map.Box(P,{185,24,9},Iron,0,false);
         Map.Box(P-FVector(0,0,6),{173,17,4},Tint,0,false);
         Map.Light(P-FVector(0,0,35),Power*.24f,Reach,Tint);

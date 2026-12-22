@@ -69,10 +69,10 @@ if (PC->bPacking && !Op->Life)
     auto LootArt=[&](EJob K,int X,int Y,int DX,int DY,bool Shadow=true)
     {
         static constexpr EArt FindArt[]={EArt::Phone,EArt::Passport,EArt::Ledger,EArt::Watch,EArt::Drive,
-            EArt::Ingot,EArt::Cash,EArt::Cigars,EArt::Sapphire,EArt::Chip,EArt::Ingot,EArt::Rifle,
-            EArt::Cash,EArt::Cash,EArt::Cash,
-            EArt::Seal,EArt::Cash,EArt::Freight,EArt::Ledger,EArt::Chip,
-            EArt::Ingot,EArt::Jewels,EArt::Freight,EArt::Ledger,EArt::Drive};
+            EArt::Ingot,EArt::Cash,EArt::Cigars,EArt::Sapphire,EArt::Chip,EArt::GoldBars,EArt::LongCase,
+            EArt::Manager,EArt::OffBooksCash,EArt::Stained,
+            EArt::CustomsSeal,EArt::CashTips,EArt::ColdShipment,EArt::Manifest,EArt::Relay,
+            EArt::SilverBars,EArt::StolenJewels,EArt::SealedKilo,EArt::Bonds,EArt::CipherKit};
         static_assert(UE_ARRAY_COUNT(FindArt)==UE_ARRAY_COUNT(Catalog));
         EArt Icon=EArt::Cash;
         if (IsFind(K))

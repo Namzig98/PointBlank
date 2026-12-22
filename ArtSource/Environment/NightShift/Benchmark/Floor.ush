@@ -1,0 +1,151 @@
+// Fruit Co night shift. XY in world cm. No translucent overlays on the floor.
+struct Slab
+{
+    float hash(float2 p)
+    {
+        float3 q=frac(p.xyx*float3(.1031,.1030,.0973));
+        q+=dot(q,q.yzx+33.33);
+        return frac((q.x+q.y)*q.z);
+    }
+    float noise(float2 p)
+    {
+        float2 i=floor(p), t=frac(p);
+        t=t*t*(3.-2.*t);
+        return lerp(lerp(hash(i),hash(i+float2(1,0)),t.x),
+                    lerp(hash(i+float2(0,1)),hash(i+1),t.x),t.y);
+    }
+    float box(float2 p,float2 halfsize,float aa)
+    {
+        float2 d=abs(p)-halfsize;
+        return 1.-smoothstep(-aa,aa,max(d.x,d.y));
+    }
+};
+Slab F;
+float2 p=PosWS.xy;
+float aa=clamp(.5*max(length(ddx(p)),length(ddy(p))),.09,4.);
+float2 r=float2(dot(p,float2(.8,.6)),dot(p,float2(-.6,.8)));
+float cloud=F.noise(r/89.)-.5;
+float dust=F.noise(p/22.)-.5;
+float grit=F.noise(r/4.6)-.5;
+float sand=(F.noise(p/.98)-.5)*saturate(1.3-aa);
+float weather=.52*cloud+.29*dust+.22*grit+.18*sand;
+if(Grate>.5)
+{
+    // Preserve the original geometry. Dark channel below the cast iron bars.
+    float frame=smoothstep(8.65,9.1,abs(p.x+2630.));
+    float bars=smoothstep(.43,.66,PosWS.z);
+    float rust=smoothstep(.17,.43,dust+.52*grit);
+    float3 iron=lerp(float3(.028,.035,.038),float3(.105,.13,.143),bars);
+    iron=lerp(iron,float3(.205,.215,.202),frame);
+    iron=lerp(iron,float3(.16,.072,.026),rust*.62);
+    return float4(iron*(1.+weather),.52+.23*rust);
+}
+float3 c=float3(.135,.145,.146)*(1.+weather);
+float rough=.65+.32*weather;
+float2 cell=float2(250,200);
+float2 origin=float2(-2690,-400);
+bool ground=abs(PosWS.z)<.25;
+float2 office=p-float2(-2200,850);
+float inset=min(500.-abs(office.x),350.-abs(office.y));
+bool secure=ground && inset>0.;
+if(secure)
+{
+    // Smaller sealed composition tiles inside the checkpoint. Inlaid perimeter.
+    cell=float2(50,50);
+    origin=float2(-2700,500);
+    float band=1.-smoothstep(37.-aa,37.+aa,inset);
+    float pin=1.-smoothstep(1.1-aa,1.1+aa,abs(inset-43.));
+    c=lerp(float3(.156,.19,.172),float3(.022,.063,.059),band);
+    c=lerp(c,float3(.43,.291,.102),pin);
+    c*=1.+.52*weather;
+    rough=.48+.22*weather;
+}
+else if(ground)
+{
+    // Sienna aggregate, scattered spalls and the dark apron at the loading dock.
+    float aggregate=smoothstep(.28,.48,grit+.55*sand+.36*dust);
+    c+=float3(.044,.025,.006)*aggregate;
+    c*=1.-.34*smoothstep(.29,.46,sand+.3*dust);
+    float2 lane=p-float2(-2000,-200);
+    float strip=abs(lane.y);
+    float laneMask=F.box(lane,float2(610,196),aa);
+    float wash=saturate(1.-abs(lane.x+630.)/375.-abs(lane.y)/580.+weather*1.65);
+    float damp=smoothstep(.54,.77,wash);
+    c*=1.-.32*damp;
+    rough=lerp(rough,.26,damp);
+    float edge=abs(p.x+2630.);
+    c*=1.-.56*F.box(float2(edge,lane.y),float2(13,201),aa);
+    c*=1.-.24*F.box(float2(edge,lane.y),float2(20.+weather*14.,204),aa+4.);
+    // Rubber tracks arc into the lane and feather along the polished wheel paths.
+    float sweep=max(0.,lane.x+150.);
+    float tire=abs(abs(lane.y+.00023*sweep*sweep+2.*dust)-75.);
+    float mark=(1.-smoothstep(5.,11.+aa,tire))*F.box(lane,float2(655,188),aa);
+    mark*=saturate(.54+1.7*weather+.53*(F.noise(p*float2(.018,.5))-.5));
+    c*=1.-.58*mark;
+    rough-=.15*mark;
+
+    float paint=laneMask*(1.-smoothstep(10.-aa,10.+aa,abs(strip-174.)));
+    float ivory=laneMask*(1.-smoothstep(2.-aa,2.+aa,abs(strip-157.)));
+    // A gap in the edge paint aligns to the Security entrance.
+    float2 door=p-float2(-2080,449);
+    float opening=F.box(door-float2(0,-475),float2(78,36),aa);
+    paint*=1.-opening;
+    ivory*=1.-opening;
+    float2 apron=p-float2(-2080,258);
+    float guides=F.box(float2(abs(apron.x)-101.,apron.y),float2(3.5,174),aa);
+    guides=max(guides,F.box(float2(abs(apron.x)-87.,abs(apron.y)-171.),float2(17.5,3),aa));
+    ivory=max(ivory,guides);
+    float2 hazard=door;
+    float warning=F.box(hazard,float2(100,14),aa);
+    float wave=abs(frac((hazard.x-hazard.y*.73)/33.)-.5);
+    c=lerp(c,float3(.017,.024,.025),warning);
+    paint=max(paint,warning*(1.-smoothstep(.25-aa/33.,.25+aa/33.,wave)));
+    float2 sill=p-float2(-2320,-418);
+    float end=F.box(sill,float2(300,11),aa);
+    c=lerp(c,float3(.024,.028,.032),end);
+    paint=max(paint,end*(1.-smoothstep(.25-aa/32.,.25+aa/32.,abs(frac((sill.x+sill.y)/32.)-.5))));
+    // The dock number is stencilled facing the approach from the truck lane.
+    float2 st=float2(-door.x,door.y+126.);
+    float2 zero=abs(st-float2(-24,0));
+    float outline=F.box(zero,float2(18,30),aa)-F.box(zero,float2(9,21),aa);
+    outline*=smoothstep(1.-aa,1.+aa,zero.y);
+    float2 four=st-float2(21,0);
+    float crossbar=F.box(four+float2(0,9),float2(21,4.5),aa);
+    float upright=F.box(four-float2(9,0),float2(4.5,30),aa);
+    float diagonal=F.box(float2(four.x+7.-four.y*.54,four.y-12.),float2(5.,18.),aa);
+    float digits=max(outline,max(diagonal,max(crossbar,upright)));
+    ivory=max(ivory,digits*.70);
+    float chips=grit+.67*sand+.50*dust+.26*cloud;
+    float cover=(1.-.91*smoothstep(.21,.43,chips))*(.88+.26*weather);
+    c=lerp(c,float3(.78,.365,.035),paint*cover);
+    c=lerp(c,float3(.68,.635,.49),ivory*cover);
+    rough=lerp(rough,.53,saturate((ivory+paint)*cover));
+    // Keep traffic dirt at the toe of partitions and away from the opening.
+    float toe=abs(door.y-51.);
+    c*=1.-.30*(1.-smoothstep(9.,34.+dust*12.,toe))*step(70.,abs(door.x))*step(abs(p.x+2200.),500.);
+}
+// Ribbed anti-fatigue runner and bevelled rubber binding, flush to the walkable surface.
+if(secure)
+{
+    float2 q=p-float2(-2364,886);
+    float2 d=abs(q)-float2(45,108);
+    float border=max(max(d.x,d.y),(d.x+d.y+7.)*.7071);
+    float mat=1.-smoothstep(-aa,aa,border);
+    float tread=1.-smoothstep(-8.-aa,-8.+aa,border);
+    float bead=1.-smoothstep(.58-aa,.58+aa,abs(border+4.));
+    float ribs=cos(q.x*1.9635)*saturate(1.-aa*.95);
+    float3 rubber=lerp(float3(.012,.017,.019),float3(.028,.043,.044)*(1.+.23*ribs+.42*weather),tread);
+    rubber=lerp(rubber,float3(.25,.155,.045),bead);
+    if(mat>0.) return float4(lerp(c,rubber,mat),lerp(rough,.74,mat));
+}
+float2 uv=(p-origin)/cell;
+float2 dist=abs(frac(uv+.5)-.5)*cell;
+float seam=min(dist.x,dist.y);
+float width=secure?.18:.48;
+float jointMask=1.-smoothstep(width-aa,width+aa,seam);
+float lip=1.-smoothstep(width,width+aa+1.1,seam);
+float grime=1.-smoothstep(.8,5.+4.*grit,seam);
+c*=1.+(F.hash(floor(uv))-.5)*(secure?.17:.12);
+c*=1.-.83*jointMask+.19*lip-.16*grime;
+rough+=.15*jointMask;
+return float4(max(c,.002),saturate(rough));

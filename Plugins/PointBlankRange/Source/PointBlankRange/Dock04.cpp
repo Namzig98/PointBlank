@@ -2,6 +2,7 @@
 #include "DockDevTuning.h"
 #include "Engine/Engine.h"
 #include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "DockMarket.h"
 #include "DockContracts.h"
@@ -21,6 +22,7 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/RectLightComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/TextRenderComponent.h"
@@ -51,6 +53,9 @@ struct FDockBuilder
     UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
     UMaterialInterface* Finish = LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
     TMap<uint32,UInstancedStaticMeshComponent*> Groups;
+    TMap<FName,UInstancedStaticMeshComponent*> Fittings;
+    bool bFruitPartitions=false;
+    bool bOverhead=false;
     int32 Boxes = 0;
 
     const TCHAR* Prefix;
@@ -136,7 +141,13 @@ struct FDockBuilder
 };
 }
 
+namespace ReceivingArt
+{
+    static bool PrepareOverhead(FDockBuilder& Map);
+    static void CeilingLight(FDockBuilder& Map,FVector P,uint32 Tint,float Power,float Reach);
+}
 #include "DockNightLayout.inl"
+#include "DockReceivingArt.inl"
 #include "DockKillhouse.inl"
 #include "DockGarageLayout.inl"
 #include "DockGarage.inl"
@@ -567,6 +578,8 @@ void ADock04State::BeginPlay()
     else Killhouse::Build(Map);
     BuildLockboxes(Map,*this);
     Safes::Build(Map);
+    ReceivingArt::Dress(Map);
+    ReceivingArt::Finish(Map);
     Map.FinishScene(IsNightShift());
     auto Prop = [&](FName Name,FVector Location,FVector Size,uint32 Color)
     {
@@ -688,10 +701,14 @@ void ADock04State::ImpactCue_Implementation(FVector_NetQuantize10 Point,FVector_
     DockSound::Contact(*GetWorld(),Point,EDockSurface(Surface),Slot);
 }
 
+#if !UE_BUILD_SHIPPING
+#include "DockArtReview.inl"
+#endif
 void ADock04State::Tick(float Dt)
 {
     AGameStateBase::Tick(Dt);
 #if !UE_BUILD_SHIPPING
+    if (IsNightShift() && GetNetMode()==NM_Standalone && FParse::Param(FCommandLine::Get(),TEXT("ReceivingReview"))) ReviewReceiving(*this);
     if (DockDev::Enabled(*this))
     {
         DockDev::Poll();
