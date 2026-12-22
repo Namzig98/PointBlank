@@ -4,7 +4,9 @@ if (PC->bPacking && !Op->Life)
     const float X0=(W/S-PackWidth)*.5f,CenterY=(H/S-PackHeight)*.5f;
     float Y0=CenterY;
     const FPackView Pack(*State,*Op);
-    const int Load=PackLoad(*State,*Op);
+    const int Load=PackLoad(*State,*Op),Capacity=PackCapacity(*Op);
+    const bool Expanded=Pack.BagRows>BasePackRows;
+    const int GridY=PackTop(Pack.BagRows);
     const int Occupied=OccupiedCells(*State,*Op);
     const int Page=FMath::Min(PC->LootPage,Pack.Pages()-1);
     const auto Drag=EJob(PC->DragItem), Hover=Pack.Hit(PC->PackCursor,Page,*PC);
@@ -14,9 +16,9 @@ if (PC->bPacking && !Op->Life)
     const bool Store=BoxPanel && Pack.BoxPage(Page) && Pack.BoxIndex==PC->DragBox && OnBox(BoxPoint(PC->PackCursor));
     const bool Dropping=Held && PC->bDragOut && !BoxPanel && FPackView::DropZone(PC->PackCursor);
     const bool TakingKey=Held && !Dragging && FPackView::Column(PC->PackCursor)==1;
-    const bool Preview=Dragging && OnGrid(GridPoint(PC->PackCursor));
-    const uint8 Target=TargetCell(*PC,PC->PackCursor);
-    const int PreviewMask=Preview?MaskOf(*State,Drag,Target):0;
+    const bool Preview=Dragging && OnGrid(GridPoint(PC->PackCursor,Pack.BagRows),Pack.BagRows);
+    const uint8 Target=TargetCell(*PC,PC->PackCursor,Pack.BagRows);
+    const int PreviewMask=Preview?MaskOf(*State,Drag,Target,Pack.BagRows):0;
     const bool Full=BoxPanel?(!Store || !FitsBox(*State,Drag,Pack.BoxIndex,BoxTarget(*PC,PC->PackCursor))):
         Preview && (!PreviewMask || (PreviewMask&OccupiedCells(*State,*Op,Drag)));
     const FLinearColor Glass(.005f,.006f,.009f,.82f),Tile(.012f,.014f,.018f,Tune[FDockUI::Tiles]),
@@ -61,17 +63,17 @@ if (PC->bPacking && !Op->Life)
     auto ItemName=[&](EJob Kind)->FString
     {
         if (IsFind(Kind)) return Catalog[State->Finds[uint8(Kind)-FirstFind].Type-1].Name;
-        return Kind==EJob::Cash?TEXT("Cash shipment"):Kind==EJob::Jewels?TEXT("Jewels"):
+        return Kind==EJob::Specimen?TEXT("Lab specimen"):Kind==EJob::Cash?TEXT("Cash shipment"):Kind==EJob::Jewels?TEXT("Jewels"):
             Kind==EJob::Goods?TEXT("Freight goods"):Kind==EJob::Badge?TEXT("Manager card"):TEXT("Freight seal");
     };
     auto ValueOf=[&](EJob Kind){ return LootValue(*State,Kind); };
     auto LootArt=[&](EJob K,int X,int Y,int DX,int DY,bool Shadow=true)
     {
         static constexpr EArt FindArt[]={EArt::Phone,EArt::Passport,EArt::Ledger,EArt::Watch,EArt::Drive,
-            EArt::Ingot,EArt::Cash,EArt::Cigars,EArt::Sapphire,EArt::Chip};
+            EArt::Ingot,EArt::Cash,EArt::Cigars,EArt::Sapphire,EArt::Chip,EArt::Ingot,EArt::Rifle};
         static_assert(UE_ARRAY_COUNT(FindArt)==UE_ARRAY_COUNT(Catalog));
         EArt Icon=K==EJob::Cash?EArt::Cash:K==EJob::Seal?EArt::Seal:K==EJob::Badge?EArt::Badge:
-            K==EJob::Jewels?EArt::Jewels:EArt::Freight;
+            K==EJob::Specimen?EArt::Sapphire:K==EJob::Jewels?EArt::Jewels:EArt::Freight;
         if (IsFind(K))
         {
             const int Index=State->Finds[uint8(K)-FirstFind].Type-1;
@@ -87,7 +89,7 @@ if (PC->bPacking && !Op->Life)
         if (IsFind(K)) return Catalog[State->Finds[uint8(K)-FirstFind].Type-1].Short;
         if (K==EJob::Badge) return TEXT("Card");
         if (K==EJob::Seal) return TEXT("Seal");
-        return K==EJob::Cash?TEXT("Cash"):K==EJob::Goods?TEXT("Goods"):TEXT("Jewels");
+        return K==EJob::Specimen?TEXT("Specimen"):K==EJob::Cash?TEXT("Cash"):K==EJob::Goods?TEXT("Goods"):TEXT("Jewels");
     };
     auto QuestItem=[](EJob K) { return K==EJob::Seal || K==EJob::Badge; };
     EJob Inspect=QuestItem(Drag)?Drag:QuestItem(Hover)?Hover:EJob::None;
@@ -95,7 +97,8 @@ if (PC->bPacking && !Op->Life)
     {
         const bool Unknown=UnknownCase(*PC,K),Active=PC->Searching==uint8(K);
         const bool Highlight=(!Held && Hover==K) || Active;
-        const bool Quest=QuestItem(K);
+        const bool Required=State->IsTraining() && !Unknown && IsFind(K) && State->Finds[uint8(K)-FirstFind].Type==Killhouse::Bills;
+        const bool Quest=QuestItem(K) || Required;
         const auto Tone=Quest?Mint:Unknown?Muted:Gold;
         Box(X,Y,DX,DY,Tile);
         if (!Unknown && !Quest)
@@ -126,7 +129,7 @@ if (PC->bPacking && !Op->Life)
             return;
         }
         LootArt(K,X,Y,DX,DY);
-        Print(X+6,Y+3,LabelFor(K,DX),White,DX<100?14:16);
+        Print(X+6,Y+3,LabelFor(K,DX),Required?Mint:White,DX<100?14:16);
         Print(X+DX-6,Y+DY-19,Quest?FString(TEXT("QUEST")):Money(ValueOf(K)),Quest?Mint:Gold,15,false,true);
     };
     const auto& Items=Pack.Nearby;
@@ -144,22 +147,22 @@ if (PC->bPacking && !Op->Life)
     }
     const int LootHeight=(InBox?500:380)+(Inspect!=EJob::None?80:0);
     Panel(20,318,550);
-    Panel(BagX,341,(State->Progress&SealFound) || State->bHasBadge?580:550);
+    Panel(BagX,341,(State->Progress&SealFound) || State->bHasBadge || State->IsTraining()?580:550);
     Panel(NearbyX,InBox?355:391,LootHeight);
     #include "DockEquipment.inl"
     Layer(EArt::Backpack,350,153,210,48);
-    Print(Right,160,FString::Printf(TEXT("%02d / %d CELLS"),Load,PackLimit),White,16,false,true);
+    Print(Right,160,FString::Printf(TEXT("%02d / %d CELLS"),Load,Capacity),White,16,false,true);
     Art(EArt::Daypack,Left,211,54,65);
-    Print(Left+65,221,TEXT("Daypack"),White,19);
-    Print(Left+65,247,FString::Printf(TEXT("%d cells free"),PackLimit-Load),Muted,15);
+    Print(Left+65,221,Expanded?TEXT("Daypack +"):TEXT("Daypack"),White,19);
+    Print(Left+65,247,FString::Printf(TEXT("%d cells free"),Capacity-Load),Muted,15);
     if ((State->Progress & ManifestRead) && State->Route && !SecurityOpen(*State))
     {
         Print(Right,214,TEXT("MANIFEST"),Mint,15,false,true);
         Print(Right,237,FString::Printf(TEXT("Freight 0%d"),State->Bay+1),White,16,false,true);
-        Print(Right,257,State->Route==1?TEXT("Code / Customs"):TEXT("Code / Relay"),White,16,false,true);
+        Print(Right,257,State->IsPayroll()?TEXT("Customs / Payroll"):State->IsWiretap()?TEXT("Tap / Relay"):State->Route==1?TEXT("Code / Customs"):TEXT("Code / Relay"),White,16,false,true);
     }
-    else Print(Right,221,TEXT("4 x 3"),Muted.CopyWithNewOpacity(.55f),30,true,true);
-    Box(Left,297,306,1,Line);
+    else Print(Right,221,Expanded?TEXT("4 x 4"):TEXT("4 x 3"),Muted.CopyWithNewOpacity(.55f),30,true,true);
+    if (!Expanded) Box(Left,297,306,1,Line);
     auto DrawCells=[&](int X,int Y,int Height,int Used)
     {
         for (int I=0;I<Columns*Height;++I)
@@ -170,7 +173,7 @@ if (PC->bPacking && !Op->Life)
             Frame(A,B,Pitch-3,Pitch-3,Line);
         }
     };
-    DrawCells(GridX,GridY,Rows,Occupied);
+    DrawCells(GridX,GridY,Pack.BagRows,Occupied);
     for (EJob K : Pack.Contents)
     {
         const uint8 Cell=PositionOf(*State,K);
@@ -181,24 +184,29 @@ if (PC->bPacking && !Op->Life)
     }
     auto DrawPlacement=[&](bool ToBox)
     {
-        const FIntPoint P=(ToBox?BoxPoint(PC->PackCursor):GridPoint(PC->PackCursor))-PC->GrabCell;
+        const FIntPoint P=(ToBox?BoxPoint(PC->PackCursor):GridPoint(PC->PackCursor,Pack.BagRows))-PC->GrabCell;
         const FIntPoint D=ShapeOf(*State,Drag,PC->bRotateItem);
         const FLinearColor Tint=Full?Red:Mint;
         for (int I=0;I<D.X;++I) for (int J=0;J<D.Y;++J)
         {
             const FIntPoint Cell(P.X+I,P.Y+J);
-            if (!(ToBox?OnBox(Cell):OnGrid(Cell))) continue;
+            if (!(ToBox?OnBox(Cell):OnGrid(Cell,Pack.BagRows))) continue;
             const int A=(ToBox?BoxX:GridX)+Cell.X*Pitch,B=(ToBox?BoxY:GridY)+Cell.Y*Pitch;
             Box(A,B,Pitch-3,Pitch-3,Tint.CopyWithNewOpacity(.32f));
             Frame(A,B,Pitch-3,Pitch-3,Tint);
         }
     };
     if (Preview) DrawPlacement(false);
-    Box(Left,582,306,1,Line);
-    Print(Left,601,TEXT("CARRIED VALUE"),White,17);
-    Print(Right,597,Money(StashValue(*State,*Op)),Gold,21,false,true);
+    Box(Left,Expanded?600:582,306,1,Line);
+    Print(Left,Expanded?607:601,TEXT("CARRIED VALUE"),White,17);
+    Print(Right,Expanded?603:597,Money(StashValue(*State,*Op)),Gold,21,false,true);
     // Quest items are crew-owned. Their tiles inspect the replicated access
     // state without creating a duplicate, sellable item in each player's bag.
+    if (State->IsTraining())
+    {
+        Print(Left,643,TEXT("REQUIRED    /    MARKED BILLS"),Mint,16);
+        Print(Left,670,TEXT("Choose a load. Extras are practice only."),White,15);
+    }
     int QuestX=Left;
     auto CrewTile=[&](EJob K)
     {
@@ -293,6 +301,9 @@ if (PC->bPacking && !Op->Life)
         Print(VX+30,InfoY+65,TEXT("Rummaging..."),White,17);
         Print(VR,InfoY+65,FString::Printf(TEXT("%d of %d"),FMath::Min(Known+1,Total),Total),Gold,17,false,true);
     }
+    else if (InBox && UsesSafeLayout(*State,Pack.BoxIndex) && !Over)
+        Print(VX,InfoY+65,Expanded?TEXT("Keep space for the shipment."):
+            State->IsTraining()?TEXT("Gold or rifle case. Leave room for bills."):TEXT("Gold or rifle case. Reserve 3 x 2 for cash."),Gold,15);
     else Print(VX,InfoY+65,Over?FString(TEXT("Release to drop")):FString(TEXT("Valuables stowed   +"))+Money(StowedValue(*State)),White,16);
     Y0=2*CenterY;
     Box(-X0,736,W/S,74,Ink);
@@ -314,6 +325,7 @@ if (PC->bPacking && !Op->Life)
         Held?FString(TEXT("Drag into backpack or release to cancel")):
         HotWeapon!=INDEX_NONE?FString(TEXT("Click to equip")):
         PC->MessageUntil>LocalTimeSeconds?PC->PackMessage:
+        State->IsTraining()?FString(PocketCount(*State,*Op)?TEXT("Take marked bills. E closes your pack."):TEXT("Wait for marked bills, then Ctrl + click")):
         PC->Searching?FString(TEXT("Stay close. Closing cancels search.")):FString(TEXT("[1 / 2 / 3] Equip")),Full?Red:Muted,16);
     Print(1010,763,Held?TEXT("Drag to move       [R]  Rotate"):TEXT("Ctrl + Click   Quick take"),White,17);
     Print(1320,763,TEXT("[I]  Close"),FPackView::CloseButton(PC->PackCursor,CenterY)?Gold:White,17);

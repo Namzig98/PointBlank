@@ -16,17 +16,42 @@ public:
     UPROPERTY(Replicated) int32 Retries=0;
     UFUNCTION() void HealthChanged();
     bool TryRevive();
-    int64 Balance=0;
+    UPROPERTY(Replicated) int64 Balance=0;
+    UPROPERTY(Replicated) int32 Stock=1;
+    UPROPERTY(Replicated) int32 Kit=1;
+    UPROPERTY(Replicated) bool bReady=false;
+    UPROPERTY(Replicated) bool bBankError=false;
+    int HQPanel=0, HQSelection=0;
+    FString HQNote, AccountSlot;
+    float NoteUntil=0;
+    bool bRegistered=false;
+    int HQHover=INDEX_NONE;
+    void SetGaragePanel(int Panel);
+    void GaragePointer(bool Click);
+    void GarageHit(FVector2D Point,float Width,float Height,bool Click);
+    bool GarageInput(const FInputKeyEventArgs& Params);
+    int HQStation() const;
+    void RegisterOperator();
+    void SettleRaid(class ADock04State& State);
+    void CheckGarage(class ADock04State& State);
+    UFUNCTION(Server,Reliable) void ServerRegister(FGuid Id);
+    UFUNCTION(Server,Reliable) void ServerStation(int32 Station,int32 Row);
+    UFUNCTION(Server,Reliable) void ServerHeal();
+    UFUNCTION(Client,Reliable) void ClientNotice(const FString& Note);
     float BuyHold=0;
     bool bStockChecked=false;
     void PrepareStock();
     bool BuyCharge();
-    bool bBankChecked=false, bBankError=false;
+    bool bBankChecked=false;
     float LastDamage=-100;
     void GuardHit();
     bool BreachInput();
     UFUNCTION(Server,Reliable) void ServerBreach(uint8 Mode,bool Held);
     uint8 HeldBreach=0;
+    UFUNCTION(Server,Reliable) void ServerDrill();
+    UPROPERTY(Replicated) int32 DialBox=-1;
+    UPROPERTY(Replicated) float DialStart=0;
+    UPROPERTY(Replicated) float WatchedSince=-1;
     virtual void PawnLeavingGame() override;
     virtual void OnUnPossess() override;
     UFUNCTION(Server, Reliable) void ServerDropShipment();
@@ -63,6 +88,11 @@ public:
     FString PackMessage;
     float MessageUntil=0;
     UFUNCTION(Server, Reliable) void ServerDepart();
+    UFUNCTION(Server, Reliable) void ServerUnloadCase();
+    FVector ScanOrigin=FVector::ZeroVector;
+    int32 ScanShots=0, ScanNumber=INDEX_NONE;
+    bool bOnReader=false;
+    UPROPERTY(Replicated) float DetectedAt=-100;
     UPROPERTY(ReplicatedUsing=PaymentChanged) int32 Payout=0;
     // 0 pending, 1 aboard, 2 missed, 3 dead, 4 failed job.
     UPROPERTY(ReplicatedUsing=PaymentChanged) uint8 ExitResult=0;
@@ -102,6 +132,41 @@ class ADock04State : public ACoopRangeState
     GENERATED_BODY()
 public:
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
+    UPROPERTY(Replicated) int32 Contract=0;
+    UPROPERTY(Replicated) int32 ReadyCount=0;
+    static constexpr int TrainingAward=1500;
+    bool IsTraining() const { return Contract==5 && !IsGarage(); }
+    UPROPERTY(ReplicatedUsing=ApplyProgress) uint8 TrainingDoor=0;
+    UPROPERTY(Replicated) float LessonUntil=0;
+    UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> TrainingDoors;
+    void TickTraining();
+    UPROPERTY(Replicated) uint8 SecurityLevel=0;
+    UPROPERTY(Replicated) float EscalateAt=0;
+    UPROPERTY(Replicated) bool bSecurityOff=false;
+    UPROPERTY(Replicated) uint16 OpenSafes=0;
+    UPROPERTY(ReplicatedUsing=ApplyProgress) uint8 ClosedRoutes=0;
+    UPROPERTY(ReplicatedUsing=ApplyProgress) TArray<float> DrillEnds;
+    UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> RouteShutters;
+    UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> MountedDrills;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> EscapeDoor;
+    void UpdateShutters();
+    bool bBackupSent=false;
+    uint8 DrillPushes[2]={};
+    float PushRetry[2]={};
+    void SendDrillGuard(int Slot);
+    float SecurityPoll=0;
+    float CameraPoll=0;
+    FVector SecurityPoint=FVector::ZeroVector;
+    void TickSecurity(float Dt);
+    void TickHeist(float Dt);
+    void RaiseSecurity(FVector Point,bool Loud);
+    bool IsPayroll() const { return Contract==3 && !IsGarage(); }
+    bool IsWiretap() const { return Contract==4 && !IsGarage(); }
+    UPROPERTY(Replicated) float UploadStart=-1;
+    void TickUplink();
+    bool IsGarage() const;
+    bool IsExpedition() const;
+    void RefreshCrew(AController* Leaving=nullptr);
     virtual double ShotDistance() const override { return 6500.; }
     virtual bool Strike(const FHitResult& Hit,int32 Shooter,uint8 Slot) override;
     TSharedPtr<struct FDockNavigation> Navigation;
@@ -115,6 +180,30 @@ public:
     // 0 live, 1 extracted, 2 wiped, 3 deadline without a passenger or shipment.
     UPROPERTY(Replicated) uint8 Outcome=0;
     void TickEscape();
+    // Server timestamps keep the reveal and collision in sync on all clients.
+    UPROPERTY(Replicated) float RiftStart=-1;
+    UPROPERTY(Replicated) bool bSealed=false;
+    UPROPERTY(Replicated) float ReleasedAt=-1;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ScanSheet;
+    UPROPERTY(Transient) TObjectPtr<UPointLightComponent> ReaderLight;
+    bool ExitLocked() const { return InRift() && ReleasedAt<0; }
+    void TickInspection(float AgeSeconds,float Previous);
+    bool bPreviewPlaced=false;
+    UPROPERTY(Replicated) FVector_NetQuantize SpecimenDrop=FVector::ZeroVector;
+    UPROPERTY(Transient) TObjectPtr<USceneComponent> ArtifactRoot;
+    UPROPERTY(Transient) TObjectPtr<USceneComponent> SpecimenRoot;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> LabDoor;
+    UPROPERTY(Transient) TArray<TObjectPtr<class UPointLightComponent>> LabBeacons;
+    bool InRift() const { return RiftStart>=0; }
+    float RiftAge() const { return float(GetServerWorldTimeSeconds())-RiftStart; }
+    bool CanInspect(const ACoopOperator& Op) const;
+    void StartSplit(ACoopOperator& Op);
+    void TickRift();
+    void CheckRift();
+    void CheckSlice();
+    bool bLabBuilt=false, bObserverVisible=false, bDoorApplied=false;
+    float LastRiftAge=-1;
+    static constexpr int SpecimenPrice=16000;
     // 0 on shelf, 1 in cartel custody, 2 intercepted, 3 stored at the depot.
     UPROPERTY(ReplicatedUsing=ApplyProgress) uint8 Transit=0;
     UPROPERTY(ReplicatedUsing=ApplyProgress) TObjectPtr<class ADockGuard> Courier;
@@ -201,6 +290,39 @@ private:
 
 UCLASS()
 class ADock04LockdownState : public ADock04State
+{
+    GENERATED_BODY()
+};
+
+UCLASS()
+class ADockGarageState : public ADock04State
+{
+    GENERATED_BODY()
+};
+UCLASS()
+class ADockExpeditionState : public ADock04State
+{
+    GENERATED_BODY()
+};
+UCLASS()
+class ADockNightState : public ADock04LockdownState
+{
+    GENERATED_BODY()
+};
+
+// The replicated state class selects the collision layout before BeginPlay on every peer.
+UCLASS()
+class ADockTrainingState : public ADockExpeditionState
+{
+    GENERATED_BODY()
+};
+UCLASS()
+class ADockPayrollState : public ADockExpeditionState
+{
+    GENERATED_BODY()
+};
+UCLASS()
+class ADockWiretapState : public ADockNightState
 {
     GENERATED_BODY()
 };

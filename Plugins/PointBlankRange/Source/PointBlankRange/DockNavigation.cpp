@@ -144,6 +144,7 @@ bool FDockNavigation::FloorPath(const AActor& Guard,FVector Start,EDockMove Move
         if (X<0 || Y<0 || X>=Width || Y>=Height || Walls[Y*Width+X]) return false;
         const FVector P=Point(Y*Width+X);
         if (Gate.IsValid && Gate.IsInsideOrOnXY(P)) return false;
+        for (const auto& Box:Shutters) if (Box.IsInsideOrOnXY(P)) return false;
         if (Detour && FVector::Dist2D(P,Avoid)<85) return false;
         return !Flank || FVector::Dist2D(P,Target)>=465;
     };

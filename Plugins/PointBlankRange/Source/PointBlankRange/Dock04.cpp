@@ -1,11 +1,14 @@
 #include "Dock04.h"
 #include "DockProof.h"
+#include "DockMarket.h"
 #include "DockRedlineWidget.h"
 #include "Misc/ScopeExit.h"
 #include "Engine/Texture2D.h"
 #include "AudioMixerBlueprintLibrary.h"
 #include "DockGuard.h"
 #include "DockSound.h"
+#include "Components/AudioComponent.h"
+#include "Sound/SoundWaveProcedural.h"
 #include "DockNavigation.h"
 #include "Net/UnrealNetwork.h"
 #include "InputCoreTypes.h"
@@ -46,7 +49,8 @@ struct FDockBuilder
     TMap<uint32,UInstancedStaticMeshComponent*> Groups;
     int32 Boxes = 0;
 
-    explicit FDockBuilder(ADock04State* InOwner) : Owner(InOwner) {}
+    const TCHAR* Prefix;
+    explicit FDockBuilder(ADock04State* InOwner,const TCHAR* InPrefix=TEXT("Dock04")) : Owner(InOwner),Prefix(InPrefix) {}
 
     void Box(FVector Center, FVector Size, uint32 RGB, double Yaw=0, bool Solid=true)
     {
@@ -57,7 +61,7 @@ struct FDockBuilder
         if (!Group)
         {
             Group = NewObject<UInstancedStaticMeshComponent>(Owner,
-                FName(*FString::Printf(TEXT("Dock04_%07x"), Key)));
+                FName(*FString::Printf(TEXT("%s_%07x"), Prefix, Key)));
             Group->SetMobility(EComponentMobility::Static);
             Group->SetNetAddressable();
             // The blockout uses one basic mesh material. Classify the
@@ -126,9 +130,22 @@ struct FDockBuilder
 };
 }
 
+#include "DockKillhouse.inl"
+#include "DockSecurity.inl"
+#include "DockGarageLayout.inl"
+#include "DockGarage.inl"
+#include "DockArtifact.inl"
+#include "DockDollhouse.inl"
+
+namespace Contracts
+{
+void Build(FDockBuilder& Map);
+const FVector PayrollCase(10000,-6400,21);
+}
+
 namespace
 {
-enum class EJob : uint8 { None, Manifest, Seal, Power, Cash, Load, Code, Goods, Jewels, Stow, Badge, Bypass };
+enum class EJob : uint8 { None, Manifest, Seal, Power, Cash, Load, Code, Goods, Jewels, Stow, Badge, Bypass, Specimen };
 constexpr uint8 ManifestRead=1, SealFound=2, PowerCut=4, Delivered=8, CodeFound=16;
 constexpr uint8 Access=SealFound|PowerCut;
 const FVector Dispatch(3690,-1180,130), Switch(6860,2290,149), Cash(12550,0,120), Van=Dock04::VanRear+FVector(0,0,108);
@@ -163,14 +180,22 @@ struct FTask
 TArray<FTask,TInlineAllocator<2>> Tasks(const ADock04State& State,const ACoopOperator& Player)
 {
     TArray<FTask,TInlineAllocator<2>> Result;
-    if (!SecurityOpen(State))
+    if (State.IsTraining()) return Result;
+    const bool Special=State.IsPayroll() || State.IsWiretap();
+    const bool Locked=!SecurityOpen(State);
+    // Breaching opens the vault, but cannot forge clearance or tap Relay.
+    if (Special || Locked)
     {
-        if (State.Route && (State.Progress & ManifestRead) && !(State.Progress & CodeFound))
-            Result.Add(FTask{EJob::Code,Ledger(State),State.Route==1 ?
-                TEXT("Customs  /  Copy vault code") : TEXT("Relay  /  Copy vault code")});
         if (!(State.Progress & ManifestRead))
             Result.Add(FTask{EJob::Manifest,Dispatch,TEXT("Dispatch  /  Read manifest")});
-        else if (!(State.Progress & SealFound))
+        else if (State.Route && !(State.Progress & CodeFound))
+            Result.Add(FTask{EJob::Code,Ledger(State),State.IsWiretap()?TEXT("Relay  /  Tap communications"):
+                State.IsPayroll()?TEXT("Customs  /  Clear payroll shipment"):State.Route==1 ?
+                TEXT("Customs  /  Copy vault code") : TEXT("Relay  /  Copy vault code")});
+    }
+    if (Locked)
+    {
+        if ((State.Progress & ManifestRead) && !(State.Progress & SealFound))
             Result.Add(FTask{EJob::Seal,Freight(State.Bay),FString::Printf(TEXT("Freight 0%d  /  Take seal"),State.Bay+1)});
         if (!(State.Progress & PowerCut))
             Result.Add(FTask{EJob::Power,Switch,TEXT("Power  /  Override security")});
@@ -179,11 +204,13 @@ TArray<FTask,TInlineAllocator<2>> Tasks(const ADock04State& State,const ACoopOpe
         if (State.bHasCharge || State.bHasBadge)
             Result.Add(FTask{EJob::Bypass,VaultMarker,TEXT("Vault  /  Bypass security")});
     }
-    if (!(State.Progress & Delivered) && Result.IsEmpty())
+    if (!(State.Progress & Delivered) && (State.IsPayroll() ? (State.Progress & CodeFound)!=0 : !Special && Result.IsEmpty()))
     {
         if (!IsValid(State.Carrier.Get()))
         {
-            if (State.Transit==1)
+            if (State.IsPayroll() && State.DropPoint.IsZero())
+                Result.Add(FTask{EJob::Cash,Contracts::PayrollCase,TEXT("Motor pool  /  Take payroll")});
+            else if (State.Transit==1)
                 Result.Add(FTask{EJob::None,State.CashTarget(),TEXT("Intercept cash courier")});
             else if (State.Transit || !State.DropPoint.IsZero())
                 Result.Add(FTask{EJob::Cash,State.CashTarget(),State.Transit==3 && State.DropPoint.X>9400 && State.DropPoint.Y<-4400
@@ -196,10 +223,12 @@ TArray<FTask,TInlineAllocator<2>> Tasks(const ADock04State& State,const ACoopOpe
     if (State.Route && !State.bBonusLoaded && ((State.Progress & ManifestRead) || State.bBreached))
     {
         if (State.HasBonus(&Player) && State.Carrier!=&Player)
-            Result.Add(FTask{EJob::Stow,Van,State.BonusKind==1 ?
+            Result.Add(FTask{EJob::Stow,Van,State.BonusKind==3?TEXT("Van  /  Stow specimen $16,000"):State.BonusKind==1 ?
                 TEXT("Van  /  Stow goods $4,000") : TEXT("Van  /  Stow jewels $8,000")});
         if (!State.BonusKind)
         {
+            if (State.InRift() && State.RiftAge()>=2)
+                Result.Add(FTask{EJob::Specimen,State.SpecimenDrop.IsZero()?RiftProps::Specimen:FVector(State.SpecimenDrop),TEXT("Inspect specimen")});
             auto AddCase=[&](bool Teller,FString Label)
             {
                 const bool Jewel=Teller!=State.bSwapCases;
@@ -225,7 +254,17 @@ bool InReach(const ACoopOperator& Player, const FTask& Task)
 }
 
 #include "TimerManager.h"
+namespace
+{
+bool BoxUnlocked(const ADock04State& State,int Index)
+{
+    if (!State.IsExpedition()) return true;
+    if (State.IsTraining()?Index!=0:(Index!=2 && Index!=9)) return true;
+    return (State.OpenSafes&(1u<<Index))!=0;
+}
+}
 #include "DockFinds.inl"
+#include "DockSafe.inl"
 #include "DockUITuning.inl"
 #include "DockPack.inl"
 
@@ -235,6 +274,19 @@ void ADock04Controller::PlayerTick(float Dt)
     if (!IsLocalController()) return;
     auto* State=GetWorld()->GetGameState<ADock04State>();
     if (!State) return;
+    if (State->IsGarage() || State->IsExpedition())
+    {
+        if (!bRegistered && GetPawn()) RegisterOperator();
+        if (GetWorld()->TimeSeconds>NoteUntil) HQNote.Reset();
+        if (FParse::Param(FCommandLine::Get(),TEXT("GarageCheck")) &&
+            FParse::Param(FCommandLine::Get(),TEXT("Dock04Check"))) CheckGarage(*State);
+        if (State->IsGarage())
+        {
+            if (HQPanel) GaragePointer(false);
+            return;
+        }
+        if (!bPacking && WasInputKeyJustPressed(EKeys::H)) ServerHeal();
+    }
     if (bSuppressShot && !IsInputKeyDown(EKeys::LeftMouseButton)) bSuppressShot=false;
     if (PackInput()) return;
     if (State->Outcome)
@@ -248,7 +300,7 @@ void ADock04Controller::PlayerTick(float Dt)
         if (HasAuthority() && GetWorld()->NextURL.IsEmpty() && (WasInputKeyJustPressed(EKeys::F5) || Repeat))
         {
             if (Repeat) TestedReplay=true;
-            const FString Options=State->IsA<ADock04LockdownState>()?TEXT("?Lockdown"):TEXT("");
+            const FString Options=State->IsExpedition()?TEXT("?Garage"):State->IsA<ADock04LockdownState>()?TEXT("?Lockdown"):TEXT("");
             GetWorld()->ServerTravel(TEXT("/Engine/Maps/Entry?game=/Script/PointBlankRange.Dock04Mode")+Options+
                 (GetNetMode()==NM_ListenServer?TEXT("?listen"):TEXT("")),true);
         }
@@ -256,7 +308,7 @@ void ADock04Controller::PlayerTick(float Dt)
     }
     PrepareStock();
     auto* Op=Cast<ACoopOperator>(GetPawn());
-    if (HasAuthority() && Op && !Op->Life && State->AtVan(*Op) && !State->bHasCharge &&
+    if (!State->IsExpedition() && HasAuthority() && Op && !Op->Life && State->AtVan(*Op) && !State->bHasCharge &&
         !SecurityOpen(*State) && Balance>=State->ChargePrice && IsInputKeyDown(EKeys::B))
     {
         const float Previous=BuyHold;
@@ -265,6 +317,8 @@ void ADock04Controller::PlayerTick(float Dt)
     }
     else BuyHold=0;
     if (BreachInput()) return;
+    if (Op && WasInputKeyJustPressed(EKeys::F) && Safes::Nearby(*State,*Op)>=0) ServerDrill();
+    if (State->InRift() && WasInputKeyJustPressed(EKeys::T)) ServerUnloadCase();
     if (WasInputKeyJustPressed(EKeys::V)) ServerDepart();
     else if (WasInputKeyJustPressed(EKeys::E)) ServerUse();
     else if (WasInputKeyJustPressed(EKeys::G)) ServerDropShipment();
@@ -300,7 +354,8 @@ int32 ADock04State::LoadedCount() const
 
 int32 ADock04State::CargoValue() const
 {
-    return StowedValue(*this)+((Progress & Delivered)?18000:0)+(bBonusLoaded?(BonusKind==1?4000:8000):0);
+    if (IsTraining()) return (Progress&Delivered)?TrainingAward:0;
+    return StowedValue(*this)+((Progress & Delivered)?(IsWiretap()?24000:18000):0)+(bBonusLoaded?(BonusKind==3?SpecimenPrice:BonusKind==1?4000:8000):0);
 }
 
 bool ADock04State::HasBonus(const ACoopOperator* Holder) const
@@ -318,7 +373,7 @@ void ADock04State::DropShipment(ACoopOperator* Holder,bool bManual,bool bBonusOn
     if (Find && Find->Holder!=Holder) return;
     const bool Main=!Find && !bBonusOnly && Carrier==Holder && !(Progress & Delivered);
     if (!Find && !Main && !HasBonus(Holder)) return;
-    FVector_NetQuantize& Spot=Find?Find->Drop:Main ? DropPoint : (BonusKind==1 ? GoodsDrop : JewelDrop);
+    FVector_NetQuantize& Spot=Find?Find->Drop:Main ? DropPoint : (BonusKind==3 ? SpecimenDrop : BonusKind==1 ? GoodsDrop : JewelDrop);
     // Try the carrier's facing first, then the space at their feet. Only
     // accept level, supported surfaces still reachable by the same operator.
     Spot=FVector::ZeroVector;
@@ -349,9 +404,9 @@ void ADock04State::DropShipment(ACoopOperator* Holder,bool bManual,bool bBonusOn
         {
             return !Other.IsZero() && FVector::DistSquared(Other,Center)<FMath::Square(92.);
         };
-        if (Occupied(DropPoint) || Occupied(GoodsDrop) || Occupied(JewelDrop) ||
+        if (Occupied(DropPoint) || Occupied(GoodsDrop) || Occupied(JewelDrop) || Occupied(SpecimenDrop) ||
             Finds.ContainsByPredicate([&](const FDockFind& F){ return Occupied(F.Drop); })) continue;
-        Spot=Center;
+        Spot=Center+FVector(0,0,(!Find && !Main && BonusKind==3)?8:0);
         break;
     }
     // No valid floor (for example in midair) restores the original pickup.
@@ -382,13 +437,25 @@ void ADock04Controller::UseNearby(uint8 Requested,uint8 Place)
 {
     auto* State=GetWorld()->GetGameState<ADock04State>();
     auto* Operator=Cast<ACoopOperator>(GetPawn());
-    if (!State || !Operator || State->Outcome ||
+    if (!State || State->IsGarage() || !Operator || State->Outcome ||
         (State->Deadline>0 && State->GetServerWorldTimeSeconds()>=State->Deadline)) return;
     if ((!Requested && TryRevive()) || Operator->Life) return;
+    if (!Requested && Safes::Interact(*State,*this,*Operator,false)) return;
+    if (!Requested && State->CanInspect(*Operator))
+    {
+        State->StartSplit(*Operator);
+        return;
+    }
     if (!Requested && State->AtVan(*Operator))
     {
         for (auto& F : State->Finds)
-            if (F.Holder==Operator) { F.Stowed=true; F.Holder=nullptr; State->ForceNetUpdate(); }
+            if (F.Holder==Operator)
+            {
+                F.Stowed=true;
+                F.Holder=nullptr;
+                if (State->IsTraining() && F.Type==Killhouse::Bills) State->Progress|=Delivered;
+                State->ForceNetUpdate();
+            }
     }
     if (GetNetMode()!=NM_Standalone && State->ReviewIndex==0 && FParse::Param(FCommandLine::Get(),TEXT("Dock04Cargo")) &&
         InReach(*Operator,{EJob::Cash,Cash,FString()}))
@@ -422,11 +489,13 @@ void ADock04Controller::UseNearby(uint8 Requested,uint8 Place)
         case EJob::Power: State->Progress |= PowerCut; break;
         case EJob::Badge: State->bHasBadge=true; break;
         case EJob::Code: State->Progress |= CodeFound; break;
+        case EJob::Specimen:
         case EJob::Goods:
         case EJob::Jewels:
-            State->BonusKind=Task.Kind==EJob::Goods ? 1 : 2;
+            State->BonusKind=Task.Kind==EJob::Specimen?3:Task.Kind==EJob::Goods ? 1 : 2;
             State->BonusCarrier=Operator;
-            if (State->BonusKind==1) State->GoodsDrop=FVector::ZeroVector;
+            if (State->BonusKind==3) State->SpecimenDrop=FVector::ZeroVector;
+            else if (State->BonusKind==1) State->GoodsDrop=FVector::ZeroVector;
             else State->JewelDrop=FVector::ZeroVector;
             break;
         case EJob::Stow:
@@ -456,6 +525,7 @@ void ADock04Mode::Logout(AController* Exiting)
         State->DropShipment(State->Carrier.Get());
     if (State && State->BonusCarrier && State->BonusCarrier->GetController()==Exiting)
         State->DropShipment(State->BonusCarrier.Get());
+    if (State && State->IsGarage()) State->RefreshCrew(Exiting);
     Super::Logout(Exiting);
 }
 
@@ -475,6 +545,22 @@ void ADock04State::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
     DOREPLIFETIME(ADock04State,Deadline);
     DOREPLIFETIME(ADock04State,bLeaving);
     DOREPLIFETIME(ADock04State,Passengers);
+    DOREPLIFETIME(ADock04State,RiftStart);
+    DOREPLIFETIME(ADock04State,ReleasedAt);
+    DOREPLIFETIME(ADock04State,SpecimenDrop);
+    DOREPLIFETIME(ADock04State,bSealed);
+    DOREPLIFETIME(ADock04State,SecurityLevel);
+    DOREPLIFETIME(ADock04State,EscalateAt);
+    DOREPLIFETIME(ADock04State,bSecurityOff);
+    DOREPLIFETIME(ADock04State,OpenSafes);
+    DOREPLIFETIME(ADock04State,ClosedRoutes);
+    DOREPLIFETIME(ADock04State,DrillEnds);
+    DOREPLIFETIME(ADock04State,TrainingDoor);
+    DOREPLIFETIME(ADock04State,LessonUntil);
+    DOREPLIFETIME(ADock04State,Contract);
+    DOREPLIFETIME(ADock04State,UploadStart);
+
+    DOREPLIFETIME(ADock04State,ReadyCount);
     DOREPLIFETIME(ADock04State,Outcome);
     DOREPLIFETIME(ADock04State,Finds);
     DOREPLIFETIME(ADock04State,Bay);
@@ -493,16 +579,39 @@ void ADock04State::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 
 void ADock04State::ApplyProgress()
 {
-    if (!Gate) return;
+    if (Navigation) Navigation->Shutters.Reset();
+    auto Block=[&](UStaticMeshComponent* Door,bool Closed)
+    {
+        Door->SetVisibility(Closed);
+        Door->SetCollisionEnabled(Closed?ECollisionEnabled::QueryAndPhysics:ECollisionEnabled::NoCollision);
+        if (Navigation && Closed) Navigation->Shutters.Add(Door->Bounds.GetBox().ExpandBy(40.));
+    };
+    if (EscapeDoor) Block(EscapeDoor,!ClosedRoutes);
+    for (int I=0;I<RouteShutters.Num();++I) Block(RouteShutters[I],ClosedRoutes&(1<<I));
+    for (int I=0;I<MountedDrills.Num();++I)
+        MountedDrills[I]->SetVisibility(DrillEnds.IsValidIndex(I) && DrillEnds[I]>0);
     for (int I=0;I<Finds.Num() && I<LooseFinds.Num();++I)
     {
         const bool Visible=!Finds[I].Drop.IsZero();
         LooseFinds[I]->SetVisibility(Visible);
         if (Visible) LooseFinds[I]->SetWorldLocation(FVector(Finds[I].Drop)-FVector(0,0,7));
     }
+    if (IsTraining())
+    {
+        for (int I=0;I<TrainingDoors.Num();++I)
+        {
+            const bool Closed=I>=TrainingDoor;
+            TrainingDoors[I]->SetVisibility(Closed);
+            TrainingDoors[I]->SetCollisionEnabled(Closed?ECollisionEnabled::QueryAndPhysics:ECollisionEnabled::NoCollision);
+        }
+        if (Navigation) Navigation->Gate=TrainingDoors.IsValidIndex(TrainingDoor)?
+            TrainingDoors[TrainingDoor]->Bounds.GetBox().ExpandBy(40.):FBox(ForceInit);
+        return;
+    }
+    if (!Gate) return;
     const bool Open=SecurityOpen(*this);
     CodeBook->SetWorldLocation(Ledger(*this));
-    CodeBook->SetVisibility(Route && !Open && (Progress & ManifestRead) && !(Progress & CodeFound));
+    CodeBook->SetVisibility(Route && (!Open || IsPayroll() || IsWiretap()) && (Progress & ManifestRead) && !(Progress & CodeFound));
     Badge->SetVisibility(Route && !Open && (Progress & ManifestRead) && !bHasBadge,true);
     GoodsCase->SetWorldLocation(CasePoint(*this,false));
     JewelCase->SetWorldLocation(CasePoint(*this,true));
@@ -511,8 +620,8 @@ void ADock04State::ApplyProgress()
     Gate->SetCollisionEnabled(Open ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
     Gate->SetVisibility(!Open);
     if (Navigation) Navigation->Gate=Open?FBox(ForceInit):Gate->Bounds.GetBox().ExpandBy(40.);
-    Shipment->SetWorldLocation(Transit?CashTarget():(DropPoint.IsZero()?Shelf:FVector(DropPoint)));
-    Shipment->SetVisibility(!IsValid(Carrier.Get()) && !(Progress & Delivered));
+    Shipment->SetWorldLocation(Transit?CashTarget():(DropPoint.IsZero()?(IsPayroll()?Contracts::PayrollCase:Shelf):FVector(DropPoint)));
+    Shipment->SetVisibility(!IsWiretap() && (!IsPayroll() || (Progress&CodeFound)) && !IsValid(Carrier.Get()) && !(Progress & Delivered));
 }
 
 ADock04Mode::ADock04Mode()
@@ -527,10 +636,19 @@ void ADock04Mode::InitGame(const FString& MapName, const FString& Options, FStri
     // Retain the crew rules and operator, skip the firing line starts.
     AGameModeBase::InitGame(MapName, Options, Error);
     GameSession->MaxPlayers = 4;
-    if (UGameplayStatics::HasOption(Options, TEXT("Lockdown")))
+    const bool Garage=UGameplayStatics::HasOption(Options,TEXT("Garage"));
+    if (Garage) GameStateClass=ADockGarageState::StaticClass();
+    else if (UGameplayStatics::HasOption(Options,TEXT("Expedition")))
+    {
+        if (UGameplayStatics::HasOption(Options,TEXT("Killhouse"))) GameStateClass=ADockTrainingState::StaticClass();
+        else if (UGameplayStatics::HasOption(Options,TEXT("Payroll"))) GameStateClass=ADockPayrollState::StaticClass();
+        else if (UGameplayStatics::HasOption(Options,TEXT("Wiretap"))) GameStateClass=ADockWiretapState::StaticClass();
+        else GameStateClass=UGameplayStatics::HasOption(Options,TEXT("Lockdown"))?ADockNightState::StaticClass():ADockExpeditionState::StaticClass();
+    }
+    else if (UGameplayStatics::HasOption(Options, TEXT("Lockdown")))
         GameStateClass = ADock04LockdownState::StaticClass();
     for (int32 I=0; I<4; ++I)
-        if (auto* Spot = GetWorld()->SpawnActor<APlayerStart>(Dock04::Spawn(I), FRotator(0,Dock04::SpawnYaw,0)))
+        if (auto* Spot = GetWorld()->SpawnActor<APlayerStart>(Garage?FVector(-620,-225+150*I,92):Dock04::Spawn(I), FRotator(0,Garage?0:Dock04::SpawnYaw,0)))
             Spot->PlayerStartTag = TEXT("Crew");
 }
 
@@ -539,23 +657,60 @@ void ADock04State::BeginPlay()
     // The co-op range owns a separate room, targets and benchmark.
     AGameStateBase::BeginPlay();
     SetActorHiddenInGame(false);
+    if (IsGarage())
+    {
+        FDockBuilder Room(this);
+        DockGarage::Build(Room);
+        if (FParse::Param(FCommandLine::Get(),TEXT("SliceCheck"))) SetActorTickEnabled(true);
+        return;
+    }
     const bool Locked = IsA<ADock04LockdownState>();
     if (HasAuthority()) Navigation=MakeShared<FDockNavigation>();
+    if (IsExpedition()) Contract=IsA<ADockTrainingState>()?5:IsA<ADockPayrollState>()?3:IsA<ADockWiretapState>()?4:Locked?2:1;
     FDockBuilder Map(this);
-    Dock04::Build(Map, Locked);
-    BuildLockboxes(Map,*this);
+    if (IsTraining()) { Killhouse::Build(Map); BuildLockboxes(Map,*this); }
+    else
+    {
+        Dock04::Build(Map, Locked);
+        Contracts::Build(Map);
+        BuildLockboxes(Map,*this);
+    }
+    if (IsExpedition()) Safes::Build(Map);
     Map.FinishScene(Locked);
-    if (HasAuthority())
+    auto DressReceiving=[&](FName Label,const TCHAR* Path)
+    {
+        auto* BayAsset=LoadObject<UStaticMesh>(nullptr,Path);
+        if (!BayAsset) return;
+        auto* Skin=NewObject<UStaticMeshComponent>(this,Label);
+        Skin->SetStaticMesh(BayAsset);
+        Skin->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Skin->SetCanEverAffectNavigation(false);
+        const TMap<FName,uint32> Colors={{TEXT("M_PB_Teal"),0x25646A},{TEXT("M_PB_Shade"),0x152A31},
+            {TEXT("M_PB_Ochre"),0xE49D38},{TEXT("M_PB_Wheat"),0xF1D8A1},
+            {TEXT("M_PB_Steel"),0x789093},{TEXT("M_PB_Oxide"),0x914630}};
+        for (const auto& Pair:Colors)
+        {
+            const int Index=Skin->GetMaterialIndex(Pair.Key);
+            if (!ensure(Index!=INDEX_NONE)) continue;
+            auto* Surface=UMaterialInstanceDynamic::Create(Map.Finish,Skin);
+            Surface->SetVectorParameterValue(TEXT("Color"),FLinearColor::FromSRGBColor(Paint(Pair.Value)));
+            Skin->SetMaterial(Index,Surface);
+        }
+        Skin->RegisterComponent();
+    };
+    if (!IsTraining()) DressReceiving(TEXT("Bay01"),TEXT("/Game/PointBlank/Environment/Dock04/Bay/SM_PB_Bay_01.SM_PB_Bay_01"));
+    if (!IsTraining()) DressReceiving(TEXT("ReceivingWings"),TEXT("/Game/PointBlank/Environment/Dock04/Receiving/SM_PB_Receiving.SM_PB_Receiving"));
+    if (HasAuthority() && !IsTraining())
     {
         Bay=FMath::RandRange(0,2);
         bSwapCases=FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")) ?
             FParse::Param(FCommandLine::Get(),TEXT("SwapCases")) : FMath::RandBool();
-        if (!FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")) || FParse::Param(FCommandLine::Get(),TEXT("Dock04Raid"))
+        if (IsExpedition() || FParse::Param(FCommandLine::Get(),TEXT("RiftPreview")) || FParse::Param(FCommandLine::Get(),TEXT("RiftCheck")) || !FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")) || FParse::Param(FCommandLine::Get(),TEXT("Dock04Raid"))
             || FParse::Param(FCommandLine::Get(),TEXT("Dock04District")))
         {
             int32 Selected=FMath::RandRange(1,2);
             FParse::Value(FCommandLine::Get(),TEXT("Dock04Route="),Selected);
-            Route=FMath::Clamp(Selected,1,2);
+            Route=IsPayroll()?1:IsWiretap()?2:FMath::Clamp(Selected,1,2);
             UE_LOG(LogTemp,Display,TEXT("Dock04 code route=%d freight=%d"),Route,Bay+1);
         }
         if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")) &&
@@ -574,12 +729,50 @@ void ADock04State::BeginPlay()
         Mesh->RegisterComponent();
         return Mesh;
     };
-    for (int I=0; I<FindCount; ++I)
+    if (IsExpedition())
+    {
+        if (HasAuthority()) DrillEnds.SetNumZeroed(Safes::Sites(*this).Num());
+        for (const auto& Site:Safes::Sites(*this))
+        {
+            auto* Drill=Prop(*FString::Printf(TEXT("SafeDrill%d"),Site.Box),
+                BoxLocation(*this,Site.Box)+FVector(0,0,9),{31,19,34},0xE98920);
+            Drill->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            MountedDrills.Add(Drill);
+        }
+        if (IsTraining())
+        {
+            EscapeDoor=Prop(TEXT("SideExit"),Killhouse::Bypass,{26,240,294},Dock04::Teal);
+            RouteShutters.Add(Prop(TEXT("CashShutter"),Killhouse::Door(2),{28,300,294},Dock04::Red));
+        }
+        else
+        {
+            RouteShutters.Add(Prop(TEXT("ReceivingShutter"),{0,0,230},{26,700,460},Dock04::Red));
+            RouteShutters.Add(Prop(TEXT("MotorPoolShutter"),{6000,-6400,217},{26,720,434},Dock04::Red));
+        }
+    }
+    for (int I=0; I<(IsTraining()?PerBox:FindCount); ++I)
     {
         auto* Parcel=Prop(*FString::Printf(TEXT("LooseFind%d"),I),FVector::ZeroVector,{36,28,22},0xF2A52E);
         Parcel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Parcel->SetVisibility(false);
         LooseFinds.Add(Parcel);
+    }
+    if (IsTraining())
+    {
+        for (int I=0;I<Killhouse::DoorCount;++I)
+        {
+            auto* Door=Prop(*FString::Printf(TEXT("TrainingDoor%d"),I),Killhouse::Door(I),{26,300,294},Dock04::Iron);
+            Door->ComponentTags.Add(TEXT("PBMetal"));
+            TrainingDoors.Add(Door);
+        }
+        ApplyProgress();
+        if (GetNetMode()!=NM_DedicatedServer)
+        {
+            Impacts.Prepare(*GetWorld());
+            LoadReports();
+        }
+        SetActorTickEnabled(true);
+        return;
     }
     Gate=Prop(TEXT("VaultDoor"),{9000,0,160},{48,360,320},0xBB4128);
     Gate->ComponentTags.Add(TEXT("PBMetal"));
@@ -603,6 +796,12 @@ void ADock04State::BeginPlay()
     GoodsCase->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     JewelCase->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     CodeBook->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    RiftProps::Build(Map);
+    LabDoor=Prop(TEXT("LabShutter"),{0,0,700},{28,700,460},0x395763);
+    LabDoor->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    LabDoor->SetVisibility(false);
+    LabDoor->ComponentTags.Add(TEXT("PBMetal"));
+    TickRift();
     ApplyProgress();
     const bool Review=FParse::Param(FCommandLine::Get(),TEXT("Dock04Check"));
     if (HasAuthority() && (!Review || FParse::Param(FCommandLine::Get(),TEXT("Dock04Guards"))
@@ -620,6 +819,11 @@ void ADock04State::BeginPlay()
     SetActorTickEnabled(Review || GetNetMode()!=NM_DedicatedServer);
 }
 
+#include "DockRift.inl"
+#include "DockContracts.inl"
+#if !UE_BUILD_SHIPPING
+#include "DockSliceCheck.inl"
+#endif
 #include "DockHUD.inl"
 #include "DockPackCheck.inl"
 #include "DockFindCheck.inl"
@@ -805,6 +1009,64 @@ void ADock04State::ImpactCue_Implementation(FVector_NetQuantize10 Point,FVector_
 void ADock04State::Tick(float Dt)
 {
     AGameStateBase::Tick(Dt);
+    if (HasAuthority() && IsExpedition() && !Outcome) TickHeist(Dt);
+#if !UE_BUILD_SHIPPING
+    if (FParse::Param(FCommandLine::Get(),TEXT("SliceCheck")) && FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")))
+    {
+        if (IsTraining()) { TickEscape(); TickTraining(); }
+        else if (!IsGarage()) { TickRift(); TickUplink(); }
+        CheckSlice();
+        return;
+    }
+#endif
+    if (IsGarage()) return;
+    if (IsTraining())
+    {
+        Impacts.Tick(Dt);
+        if (HasAuthority())
+        {
+            TickSurvival(Dt);
+            TickEscape();
+            TickTraining();
+            for (TActorIterator<ACoopOperator> It(GetWorld());It;++It)
+                if (It->Issued && !It->Reserve[It->WeaponSlot])
+                {
+                    It->Reserve[It->WeaponSlot]=30;
+                    It->ForceNetUpdate();
+                }
+        }
+        return;
+    }
+    TickRift();
+#if !UE_BUILD_SHIPPING
+    // Separate, disposable solo preview. The ordinary contract still starts empty.
+    if (bReview && GetNetMode()==NM_Standalone && !IsExpedition() &&
+        FParse::Param(FCommandLine::Get(),TEXT("RiftPreview")))
+    {
+        if (!bPreviewPlaced)
+        {
+            auto* PC=GetWorld()->GetFirstPlayerController();
+            auto* Op=PC?Cast<ACoopOperator>(PC->GetPawn()):nullptr;
+            if (!Op || GFrameCounter<=SceneBuiltFrame+1) return;
+            bPreviewPlaced=true;
+            Progress=ManifestRead|Access|CodeFound;
+            Carrier=Op;
+            Op->SetActorLocation({12425,350,92});
+            PC->SetControlRotation({-7,0,0});
+            ApplyProgress();
+        }
+        TickSurvival(Dt);
+        TickEscape();
+        Impacts.Tick(Dt);
+        return;
+    }
+#endif
+    if (bReview && !IsExpedition() && FParse::Param(FCommandLine::Get(),TEXT("RiftCheck")))
+    {
+        CheckRift();
+        return;
+    }
+    if (bReview && IsExpedition() && FParse::Param(FCommandLine::Get(),TEXT("GarageCheck"))) return;
     Impacts.Tick(Dt);
     const bool RaidCheck=bReview && FParse::Param(FCommandLine::Get(),TEXT("Dock04Raid"));
     const bool DistrictCheck=bReview && FParse::Param(FCommandLine::Get(),TEXT("Dock04District"));
@@ -823,6 +1085,7 @@ void ADock04State::Tick(float Dt)
     if (HasAuthority() && (!bReview || RaidCheck || DistrictCheck))
     {
         TickSurvival(Dt);
+        TickUplink();
         TickEscape();
     }
     if (DistrictCheck && FParse::Param(FCommandLine::Get(),TEXT("Dock04Finds")))

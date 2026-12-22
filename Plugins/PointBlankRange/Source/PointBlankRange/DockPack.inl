@@ -2,9 +2,14 @@
 // ownership, so picking up a case and packing it are one server operation.
 namespace
 {
-constexpr int Columns=4,Rows=3,PackLimit=Columns*Rows;
+constexpr int Columns=4,BasePackRows=3;
+int PackRows(const ACoopOperator& Player) { return BasePackRows+((Player.Issued & 128)?1:0); }
+int PackCapacity(const ACoopOperator& Player) { return Columns*PackRows(Player); }
+// Keep the quest tiles and cell pitch fixed. Use the space above the
+// divider and carried value for the extra row.
+int PackTop(int Height) { return Height>BasePackRows?288:330; }
 constexpr int BagX=343,NearbyX=1029,PackWidth=1440,PackHeight=810;
-constexpr int GridX=BagX+17,GridY=330,Pitch=77;
+constexpr int GridX=BagX+17,Pitch=77;
 constexpr uint8 Rotated=16,AutoCell=255;
 constexpr float RummageSeconds=2.2f;
 bool UnknownCase(const ADock04Controller& PC,EJob Kind)
@@ -13,7 +18,7 @@ bool UnknownCase(const ADock04Controller& PC,EJob Kind)
 }
 bool UsesGrid(EJob Item)
 {
-    return Item==EJob::Cash || Item==EJob::Goods || Item==EJob::Jewels || IsFind(Item);
+    return Item==EJob::Cash || Item==EJob::Goods || Item==EJob::Jewels || Item==EJob::Specimen || IsFind(Item);
 }
 bool IsPickup(EJob Item)
 {
@@ -21,12 +26,12 @@ bool IsPickup(EJob Item)
 }
 EJob BonusItem(const ADock04State& State)
 {
-    return State.BonusKind==1?EJob::Goods:EJob::Jewels;
+    return State.BonusKind==3?EJob::Specimen:State.BonusKind==1?EJob::Goods:EJob::Jewels;
 }
 // Low four bits index the top left cell. Bit four turns the footprint.
 FIntPoint ShapeOf(const ADock04State& State,EJob Item,bool Turn=false)
 {
-    FIntPoint Size=Item==EJob::Cash?FIntPoint(3,2):Item==EJob::Goods?FIntPoint(2,2):FIntPoint(1,1);
+    FIntPoint Size=(Item==EJob::Cash || Item==EJob::Specimen)?FIntPoint(3,2):Item==EJob::Goods?FIntPoint(2,2):FIntPoint(1,1);
     const int Index=uint8(Item)-FirstFind;
     if (IsFind(Item) && State.Finds.IsValidIndex(Index) && State.Finds[Index].Type)
     {
@@ -42,7 +47,7 @@ uint8 PositionOf(const ADock04State& State,EJob Item)
     if (IsFind(Item)) return State.Finds[uint8(Item)-FirstFind].Cell;
     return Item==EJob::Cash?State.CashCell:State.BonusCell;
 }
-int MaskOf(const ADock04State& State,EJob Item,uint8 Cell,int Height=Rows)
+int MaskOf(const ADock04State& State,EJob Item,uint8 Cell,int Height)
 {
     const FIntPoint P=Anchor(Cell),D=ShapeOf(State,Item,Cell&Rotated);
     if (Cell>=32 || P.X+D.X>Columns || P.Y+D.Y>Height) return 0;
@@ -66,7 +71,7 @@ int LootValue(const ADock04State& State,EJob Kind)
         const int Type=State.Finds[Index].Type;
         return Type>0 && Type<=int(UE_ARRAY_COUNT(Catalog))?Catalog[Type-1].Value:0;
     }
-    return Kind==EJob::Cash?18000:Kind==EJob::Jewels?8000:Kind==EJob::Goods?4000:0;
+    return Kind==EJob::Specimen?ADock04State::SpecimenPrice:Kind==EJob::Cash?18000:Kind==EJob::Jewels?8000:Kind==EJob::Goods?4000:0;
 }
 int StashValue(const ADock04State& State,const ACoopOperator& Player)
 {
@@ -77,7 +82,7 @@ int StashValue(const ADock04State& State,const ACoopOperator& Player)
 int OccupiedCells(const ADock04State& State,const ACoopOperator& Player,EJob Ignore=EJob::None)
 {
     int Mask=0;
-    EachCargo(State,Player,[&](EJob K){ if (K!=Ignore) Mask|=MaskOf(State,K,PositionOf(State,K)); });
+    EachCargo(State,Player,[&](EJob K){ if (K!=Ignore) Mask|=MaskOf(State,K,PositionOf(State,K),PackRows(Player)); });
     return Mask;
 }
 int PackLoad(const ADock04State& State,const ACoopOperator& Player)
@@ -87,13 +92,13 @@ int PackLoad(const ADock04State& State,const ACoopOperator& Player)
 bool PlaceCargo(ADock04State& State,const ACoopOperator& Player,EJob Item,uint8 Cell)
 {
     const int Used=OccupiedCells(State,Player,Item);
-    auto Fits=[&](uint8 C){ const int Mask=MaskOf(State,Item,C); return Mask && !(Mask&Used); };
+    auto Fits=[&](uint8 C){ const int Mask=MaskOf(State,Item,C,PackRows(Player)); return Mask && !(Mask&Used); };
     if (Cell==AutoCell)
     {
         // Prefer the displayed orientation, then try a quarter turn without repacking.
-        for (uint8 I=0;I<PackLimit;++I) if (Fits(I)) { Cell=I; break; }
+        for (uint8 I=0;I<PackCapacity(Player);++I) if (Fits(I)) { Cell=I; break; }
         if (Cell==AutoCell)
-            for (uint8 I=0;I<PackLimit;++I) if (Fits(I|Rotated)) { Cell=I|Rotated; break; }
+            for (uint8 I=0;I<PackCapacity(Player);++I) if (Fits(I|Rotated)) { Cell=I|Rotated; break; }
     }
     if (!Fits(Cell)) return false;
     if (IsFind(Item)) State.Finds[uint8(Item)-FirstFind].Cell=Cell;
@@ -101,15 +106,15 @@ bool PlaceCargo(ADock04State& State,const ACoopOperator& Player,EJob Item,uint8 
     else State.BonusCell=Cell;
     return true;
 }
-FIntPoint GridPoint(FVector2D P)
+FIntPoint GridPoint(FVector2D P,int Height=BasePackRows)
 {
-    return {FMath::FloorToInt32((P.X-GridX)/Pitch),FMath::FloorToInt32((P.Y-GridY)/Pitch)};
+    return {FMath::FloorToInt32((P.X-GridX)/Pitch),FMath::FloorToInt32((P.Y-PackTop(Height))/Pitch)};
 }
-bool OnGrid(FIntPoint P) { return P.X>=0 && P.Y>=0 && P.X<Columns && P.Y<Rows; }
-uint8 TargetCell(const ADock04Controller& PC,FVector2D Point)
+bool OnGrid(FIntPoint P,int Height) { return P.X>=0 && P.Y>=0 && P.X<Columns && P.Y<Height; }
+uint8 TargetCell(const ADock04Controller& PC,FVector2D Point,int Height)
 {
-    const FIntPoint P=GridPoint(Point)-PC.GrabCell;
-    return OnGrid(P)?uint8(P.X+P.Y*Columns+(PC.bRotateItem?Rotated:0)):AutoCell;
+    const FIntPoint P=GridPoint(Point,Height)-PC.GrabCell;
+    return OnGrid(P,Height)?uint8(P.X+P.Y*Columns+(PC.bRotateItem?Rotated:0)):AutoCell;
 }
 constexpr int BoxX=NearbyX+25,BoxY=198,BoxRows=4;
 int BoxOccupied(const ADock04State& State,int BoxId)
@@ -126,7 +131,7 @@ int BoxOccupied(const ADock04State& State,int BoxId)
 bool FitsBox(const ADock04State& State,EJob K,int BoxId,uint8 Target)
 {
     const int Mask=MaskOf(State,K,Target,BoxRows);
-    return IsFind(K) && Mask && !(Mask&BoxOccupied(State,BoxId));
+    return IsFind(K) && Mask && BoxId>=0 && BoxId<ActiveBoxes(State) && BoxUnlocked(State,BoxId) && !(Mask&BoxOccupied(State,BoxId));
 }
 // A failed floor drop can no longer assume the original space is still free.
 void RecoverFind(ADock04State& State,int I)
@@ -134,9 +139,10 @@ void RecoverFind(ADock04State& State,int I)
     auto& F=State.Finds[I];
     const auto K=EJob(FirstFind+I);
     if (FitsBox(State,K,F.BoxId,F.BoxCell)) return;
-    for (int N=0;N<int(UE_ARRAY_COUNT(Lockboxes));++N)
+    for (int N=0;N<ActiveBoxes(State);++N)
     {
-        const int Id=(F.BoxId+N)%UE_ARRAY_COUNT(Lockboxes);
+        const int Id=(F.BoxId+N)%ActiveBoxes(State);
+        if (!BoxUnlocked(State,Id)) continue;
         const int Used=BoxOccupied(State,Id);
         for (uint8 Cell=0;Cell<32;++Cell)
         {
@@ -144,6 +150,9 @@ void RecoverFind(ADock04State& State,int I)
             if (Mask && !(Mask&Used)) { F.BoxId=Id; F.BoxCell=Cell; return; }
         }
     }
+    // Fragmented free cells can strand a 3x3 case. Leave it loose above its
+    // original box so the recovery path never produces overlapping items.
+    F.Drop=BoxLocation(State,F.BoxId)+FVector(0,0,28);
 }
 FIntPoint BoxPoint(FVector2D P)
 {
@@ -160,8 +169,9 @@ struct FPackView
 {
     TArray<EJob,TInlineAllocator<4>> Nearby,Contents;
     const ADock04State& District;
+    const int BagRows;
     int BoxIndex=INDEX_NONE,BoxCount=0;
-    FPackView(const ADock04State& State,const ACoopOperator& Player) : District(State)
+    FPackView(const ADock04State& State,const ACoopOperator& Player) : District(State),BagRows(PackRows(Player))
     {
         for (const auto& Task : Tasks(State,Player))
             if (IsPickup(Task.Kind) && InReach(Player,Task)) Nearby.Add(Task.Kind);
@@ -240,10 +250,10 @@ struct FPackView
         if (Side<0) return EJob::None;
         if (Side)
         {
-            const auto Pos=GridPoint(P);
-            if (OnGrid(Pos))
+            const auto Pos=GridPoint(P,BagRows);
+            if (OnGrid(Pos,BagRows))
                 for (auto K : Contents)
-                    if (MaskOf(District,K,PositionOf(District,K)) & (1<<(Pos.Y*Columns+Pos.X))) return K;
+                    if (MaskOf(District,K,PositionOf(District,K),BagRows) & (1<<(Pos.Y*Columns+Pos.X))) return K;
             return EJob::None;
         }
         Page=FMath::Clamp(Page,0,Pages()-1);
@@ -334,12 +344,12 @@ void ADock04Controller::ServerStoreFind_Implementation(uint8 Item,uint8 BoxId,ui
 {
     auto* State=GetWorld()->GetGameState<ADock04State>();
     auto* Op=Cast<ACoopOperator>(GetPawn());
-    if (!State || !State->Route || !Op || Op->Life || State->Outcome ||
+    if (!State || !Op || Op->Life || State->Outcome ||
         (State->Deadline>0 && State->Deadline<=State->GetServerWorldTimeSeconds()) ||
-        !IsFind(EJob(Item)) || !State->Finds.IsValidIndex(Item-FirstFind) || BoxId>=UE_ARRAY_COUNT(Lockboxes)) return;
+        !IsFind(EJob(Item)) || !State->Finds.IsValidIndex(Item-FirstFind) || BoxId>=ActiveBoxes(*State)) return;
     auto& F=State->Finds[Item-FirstFind];
     if (!F.Type || F.Stowed || F.Holder!=Op) return;
-    if (!InReach(*Op,{EJob::Cash,Lockboxes[BoxId],FString()}) || !FitsBox(*State,EJob(Item),BoxId,Target))
+    if (!InReach(*Op,{EJob::Cash,BoxLocation(*State,BoxId),FString()}) || !FitsBox(*State,EJob(Item),BoxId,Target))
     {
         ClientPackNotice(TEXT("Cannot place here. Item kept in backpack."));
         return;
@@ -512,7 +522,7 @@ void ADock04Controller::PackPointer(FVector2D Point,bool Pressed,bool Released,b
         const uint8 Origin=bDragOut && DragItem?PositionOf(*State,EJob(DragItem)):
             DragBox!=INDEX_NONE && IsFind(EJob(DragItem))?State->Finds[DragItem-FirstFind].BoxCell:0;
         bRotateItem=(Origin&Rotated)!=0;
-        GrabCell=bDragOut?GridPoint(Point)-Anchor(Origin):FIntPoint::ZeroValue;
+        GrabCell=bDragOut?GridPoint(Point,View.BagRows)-Anchor(Origin):FIntPoint::ZeroValue;
         if (DragItem && !bDragOut && View.BoxPage(LootPage))
         {
             const auto R=View.ItemRect(View.Nearby.IndexOfByKey(EJob(DragItem)),*this);
@@ -534,9 +544,10 @@ void ADock04Controller::PackPointer(FVector2D Point,bool Pressed,bool Released,b
         else if (bDragOut && FPackView::DropZone(Point)) ServerPack(Item,true);
         else if (Side==1)
         {
-            const uint8 Target=TargetCell(*this,Point);
+            const int Height=PackRows(*Op);
+            const uint8 Target=TargetCell(*this,Point,Height);
             if (!UsesGrid(EJob(Item))) ServerPack(Item,false);
-            else if (Target!=AutoCell && OnGrid(GridPoint(Point))) ServerPack(Item,false,Target,bDragOut);
+            else if (Target!=AutoCell && OnGrid(GridPoint(Point,Height),Height)) ServerPack(Item,false,Target,bDragOut);
             else ClientPackNotice_Implementation(TEXT("Drop inside the backpack grid."));
         }
     }
@@ -584,6 +595,8 @@ bool ADock04Controller::PackInput()
 // finish between ticks, in which case polling sees only its end point.
 bool ADock04Controller::InputKey(const FInputKeyEventArgs& Params)
 {
+    if (GetWorld() && GetWorld()->GetGameState<ADockGarageState>())
+        return GarageInput(Params) || Super::InputKey(Params);
 #if !UE_BUILD_SHIPPING
     if (Params.Key==EKeys::F6 && bPacking && FParse::Param(FCommandLine::Get(),TEXT("DockUI")))
     {

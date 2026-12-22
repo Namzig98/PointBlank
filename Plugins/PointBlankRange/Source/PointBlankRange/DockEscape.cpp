@@ -34,9 +34,10 @@ void ADock04Controller::ServerDepart_Implementation()
     auto* Op=Cast<ACoopOperator>(GetPawn());
     if (!State || !State->HasAuthority() || State->Outcome || State->bLeaving ||
         !(State->Progress & ShipmentLoaded) || !Op || Op->Life!=0 || !State->AtVan(*Op)) return;
+    if (State->ExitLocked()) return;
     const float Now=float(State->GetServerWorldTimeSeconds());
     if (State->Deadline<=Now) return;
-    State->Deadline=FMath::Min(State->Deadline,Now+DepartureSeconds);
+    State->Deadline=FMath::Min(State->Deadline,Now+(State->IsTraining()?5.f:DepartureSeconds));
     State->bLeaving=true;
     State->ForceNetUpdate();
     UE_LOG(LogTemp,Display,TEXT("Dock departure called seconds=%.2f"),State->Deadline-Now);
@@ -65,7 +66,7 @@ void ADock04State::TickEscape()
     if (!RaidId.IsValid())
     {
         RaidId=FGuid::NewGuid();
-        Deadline=Now+JobSeconds;
+        Deadline=Now+(IsTraining()?300.f:JobSeconds);
         ForceNetUpdate();
     }
     if (Passengers!=Aboard)
@@ -77,14 +78,15 @@ void ADock04State::TickEscape()
 
     // Freeze the result before publishing any operator's share. The penalties
     // are forfeited, never redistributed to players who did make the van.
-    Outcome=!CanContinue ? 2 : Aboard>0 && (Progress & ShipmentLoaded) ? 1 : 3;
-    const int32 Share=Outcome==1 ? CargoValue()/Crew.Num() : 0;
+    Outcome=!CanContinue ? 2 : !ExitLocked() && Aboard>0 && (Progress & ShipmentLoaded) ? 1 : 3;
+    const int32 Share=Outcome==1 ? (IsTraining()?TrainingAward:CargoValue()/Crew.Num()) : 0;
     for (ADock04Controller* PC : Crew)
     {
         const auto* Op=CastChecked<ACoopOperator>(PC->GetPawn());
         const bool Boarded=Op->Life==0 && AtVan(*Op);
         PC->ExitResult=Outcome!=1 ? 4 : Op->Life==2 ? 3 : Boarded ? 1 : 2;
         PC->Payout=PC->ExitResult==1 ? Share : PC->ExitResult==3 ? Share/2 : 0;
+        if (IsExpedition()) PC->SettleRaid(*this);
         PC->ForceNetUpdate();
         UE_LOG(LogTemp,Display,TEXT("Dock exit player=%s result=%d payout=%d"),
             *GetNameSafe(PC),PC->ExitResult,PC->Payout);

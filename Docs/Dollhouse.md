@@ -1,6 +1,6 @@
 # The Dollhouse playtest
 
-> This guide describes the local prototype. It requires a gameplay revision containing `Dollhouse.cmd`. The design update alone does not include the launcher.
+> This guide covers the district prototype before the [Night Shift redesign](Payroll-Night-Shift.md). Build PointBlankEditor before launching [`Dollhouse.cmd`](../Dollhouse.cmd).
 
 Run `Dollhouse.cmd` for a guard-free solo preview with a disposable profile. You start beside the artifact with the shipment in your backpack. For the full heist start a garage job. Ignore the artifact to extract normally.
 

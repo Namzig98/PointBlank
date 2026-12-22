@@ -1,6 +1,6 @@
 # Garage playtest
 
-> This guide describes the local prototype. It requires a gameplay revision containing `Garage.cmd`. The design update alone does not include the launcher.
+> This guide covers the district prototype before the [Night Shift redesign](Payroll-Night-Shift.md). Build PointBlankEditor before launching [`Garage.cmd`](../Garage.cmd).
 
 Run `Garage.cmd` for solo or `Garage.cmd host` for a four-seat listen server. Other machines with the same build can run `Play.cmd`, then use the Unreal console command `open <host-ip>`. Join before the crew launches. The direct `Dock04.cmd` shortcut still starts a practice raid with its original weapon rules.
 

@@ -12,6 +12,7 @@ struct FDockNavigation
     FVector Origin;
     int32 Width=0, Height=0;
     TArray<uint8> Walls;
+    TArray<FBox> Shutters;
     FBox Gate=FBox(ForceInit);
 
     void AddBox(FVector Center,FVector Size);

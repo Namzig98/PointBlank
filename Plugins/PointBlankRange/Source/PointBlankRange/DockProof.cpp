@@ -17,10 +17,11 @@ namespace DockProofStyle
     const FLinearColor Paper=Hex(TEXT("FFF2DF")), Steel=Hex(TEXT("D4D2C8")), Gold=Hex(TEXT("FFD180")),
         Night=Hex(TEXT("101215")), Rule=FLinearColor(1,1,1,.15f);
 }
-using namespace DockProofStyle;
+
 
 UCanvasPanelSlot* UDockProof::Place(UWidget* Child,float X,float Y,float W,float H)
 {
+    using namespace DockProofStyle;
     auto* Layout=Board->AddChildToCanvas(Child);
     Layout->SetPosition({X,Y});
     Layout->SetSize({W,H});
@@ -29,6 +30,7 @@ UCanvasPanelSlot* UDockProof::Place(UWidget* Child,float X,float Y,float W,float
 
 void UDockProof::Image(const TCHAR* Name,float X,float Y,float W,float H,FLinearColor Tint)
 {
+    using namespace DockProofStyle;
     auto* Layer=WidgetTree->ConstructWidget<UImage>();
     if (Name)
     {
@@ -49,12 +51,14 @@ void UDockProof::Image(const TCHAR* Name,float X,float Y,float W,float H,FLinear
 
 void UDockProof::Rect(float X,float Y,float W,float H,FLinearColor Tint)
 {
+    using namespace DockProofStyle;
     Image(nullptr,X,Y,W,H,Tint);
 }
 
 UTextBlock* UDockProof::Label(const TCHAR* Text,float X,float Y,float W,float H,int Size,
     FLinearColor Ink,bool Right,FName Weight,int Tracking)
 {
+    using namespace DockProofStyle;
     auto* Line=WidgetTree->ConstructWidget<UTextBlock>();
     auto Face=FCoreStyle::GetDefaultFontStyle(Weight,Size);
     Face.LetterSpacing=Tracking;
@@ -70,6 +74,7 @@ UTextBlock* UDockProof::Label(const TCHAR* Text,float X,float Y,float W,float H,
 
 void UDockProof::Panel(float X,float W)
 {
+    using namespace DockProofStyle;
     auto* Blur=WidgetTree->ConstructWidget<UBackgroundBlur>();
     Blur->SetBlurStrength(9.f);
     Place(Blur,X,130,W,550);
@@ -78,6 +83,7 @@ void UDockProof::Panel(float X,float W)
 
 void UDockProof::Item(float X,float Y,float W,float H,FLinearColor Tint,bool Cash)
 {
+    using namespace DockProofStyle;
     if (Cash) Image(TEXT("Proof/CashTile"),X,Y,W,H);
     else Rect(X,Y,W,H,FLinearColor(.03f,.032f,.036f,.30f));
     Rect(X,Y,W,1,Tint);
@@ -88,6 +94,7 @@ void UDockProof::Item(float X,float Y,float W,float H,FLinearColor Tint,bool Cas
 
 void UDockProof::Equipment()
 {
+    using namespace DockProofStyle;
     Panel(20,318);
     Image(TEXT("Proof/Equipment"),29,153,210,48);
     Label(TEXT("OPERATOR A"),188,159,131,24,11,Steel,true,TEXT("BoldCondensed"),65);
@@ -126,6 +133,7 @@ void UDockProof::Equipment()
 
 void UDockProof::Backpack()
 {
+    using namespace DockProofStyle;
     Panel(343,341);
     Image(TEXT("Proof/Backpack"),350,153,210,48);
     Label(TEXT("07 / 12 CELLS"),525,159,142,24,11,Steel,true,TEXT("BoldCondensed"),60);
@@ -150,6 +158,7 @@ void UDockProof::Backpack()
 
 void UDockProof::NativeOnInitialized()
 {
+    using namespace DockProofStyle;
     Super::NativeOnInitialized();
     auto* Fit=WidgetTree->ConstructWidget<UScaleBox>();
     WidgetTree->RootWidget=Fit;
@@ -206,6 +215,7 @@ void UDockProof::NativeOnInitialized()
 
 void UDockProof::ToggleScene()
 {
+    using namespace DockProofStyle;
     const bool Live=Sample->GetVisibility()!=ESlateVisibility::Collapsed;
     Sample->SetVisibility(Live?ESlateVisibility::Collapsed:ESlateVisibility::Visible);
     Mode->SetText(FText::FromString(Live?TEXT("LIVE SANDBOX"):TEXT("MATCHED SCENE")));

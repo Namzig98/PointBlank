@@ -63,17 +63,22 @@ void ADockGuard::Deploy(UWorld& World,int32 BayIndex)
     for (int32 I=0; I<Count; ++I)
     {
         const auto& P=Posts[I];
-        const FTransform T(FRotator(0,P.Yaw-180,0),P.Start);
-        auto* G=World.SpawnActorDeferred<ADockGuard>(StaticClass(),T);
-        if (!ensure(G)) continue;
-        G->Post=I;
-        G->A=P.Start;
-        G->Goal=G->B=P.End;
-        G->Watch=T.Rotator().Vector()*-1;
-        G->Hold=.4f+.19f*I;
-        G->Scan=.02f*I;
-        G->FinishSpawning(T);
+        SpawnPost(World,I,P.Start,P.End,P.Yaw);
     }
+}
+
+void ADockGuard::SpawnPost(UWorld& World,int Index,FVector Start,FVector End,double Yaw)
+{
+    const FTransform T(FRotator(0,Yaw-180,0),Start);
+    auto* G=World.SpawnActorDeferred<ADockGuard>(StaticClass(),T);
+    if (!ensure(G)) return;
+    G->Post=Index;
+    G->A=Start;
+    G->Goal=G->B=End;
+    G->Watch=T.Rotator().Vector()*-1;
+    G->Hold=.4f+.19f*Index;
+    G->Scan=.02f*Index;
+    G->FinishSpawning(T);
 }
 
 void ADockGuard::BeginPlay()
@@ -514,7 +519,7 @@ void ADockGuard::Advance(float Dt)
     const FVector Here=GetActorLocation();
     const bool Stair=FMath::Abs(Goal.Z-Here.Z)>.01;
     const FVector Dir=(Goal-Here).GetSafeNormal2D();
-    double Step=FMath::Min(FVector::Dist2D(Here,Goal),Dt*(Stair?148.:bEvacuating?215.:Duty==EDockDuty::Flank?245.:Alerted()?180.:116.));
+    double Step=FMath::Min(FVector::Dist2D(Here,Goal),Dt*(Stair?148.:(bEvacuating || DrillOrderUntil>0)?215.:Duty==EDockDuty::Flank?245.:Alerted()?180.:116.));
     if (Hold>0 || SinceImpact<.48f || Stance.Grounded || Stance.Knee) Step=0;
     const bool Transit=Step>0 && (Stair || bEvacuating || Duty==EDockDuty::Flank || Alert==EDockAlert::Return);
     const FVector Look=Transit?Dir:Alerted()?(Focus-Here).GetSafeNormal2D():Hold>0?Watch:(Dir+Watch*.90).GetSafeNormal2D();
@@ -578,6 +583,30 @@ void ADockGuard::Engage(float Dt)
             }
         }
         else ConsiderGantry();
+    }
+    // Drill responders know the work site, never a hidden operator's position.
+    // Drop the approach order on contact so normal cover and firing take over.
+    if (DrillOrderUntil>0)
+    {
+        if (bSaw || GetWorld()->GetTimeSeconds()>=DrillOrderUntil || FVector::Dist2D(GetActorLocation(),DrillGoal)<65)
+        {
+            DrillOrderUntil=0;
+            Route.Reset();
+            Decision=0;
+        }
+        else
+        {
+            bAiming=false;
+            Memory=FMath::Max(Memory,2.f);
+            if (!FollowPath(Dt) && Decision<=0)
+            {
+                Decision=.45f;
+                Navigate(EDockMove::Patrol,DrillGoal);
+            }
+            if (Route.IsEmpty()) Goal=GetActorLocation();
+            Advance(Dt);
+            return;
+        }
     }
     if (bEvacuating && Post==7 && bSaw) bEvacuating=false;
     if (bEvacuating)
@@ -748,6 +777,7 @@ bool ADock04State::Strike(const FHitResult& Hit,int32 Shooter,uint8 Slot)
 {
     if (!HasAuthority()) return false;
     for (TActorIterator<ADockGuard> It(GetWorld()); It; ++It) It->Hear(Hit,Slot);
+    if (IsExpedition()) RaiseSecurity(Hit.TraceStart,false);
     PresentStrike(Hit,Slot);
     auto* Guard=Cast<ADockGuard>(Hit.GetActor());
     return Guard && Guard->ReceiveShot(Hit,Slot);
@@ -763,7 +793,17 @@ void ADock04Controller::OnPossess(APawn* PawnToOwn)
 void ADock04Controller::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(ADock04Controller,Balance);
+    DOREPLIFETIME(ADock04Controller,Kit);
+    DOREPLIFETIME(ADock04Controller,DialBox);
+    DOREPLIFETIME(ADock04Controller,DialStart);
+    DOREPLIFETIME(ADock04Controller,WatchedSince);
+    DOREPLIFETIME(ADock04Controller,Stock);
+    DOREPLIFETIME(ADock04Controller,bReady);
+    DOREPLIFETIME(ADock04Controller,bBankError);
+    DOREPLIFETIME(ADock04Controller,DetectedAt);
     DOREPLIFETIME(ADock04Controller,Health);
+
     DOREPLIFETIME(ADock04Controller,Retries);
     DOREPLIFETIME(ADock04Controller,ExitResult);
     DOREPLIFETIME(ADock04Controller,Payout);
@@ -780,8 +820,14 @@ void ADock04Controller::GuardHit()
     auto* State=GetWorld()->GetGameState<ADock04State>();
     if (!HasAuthority() || !Op || Op->Life || !State || State->Outcome || Safe(Op->GetActorLocation())) return;
     HealthChanged();
-    Health=FMath::Max(0,Health-12);
+    Health=FMath::Max(0,Health-(State->IsTraining()?6:(Kit&16)?8:12));
     UE_LOG(LogTemp,Display,TEXT("Dock guard damage remaining=%d"),Health);
+    if (Health<=0 && (Kit&64))
+    {
+        Kit&=~64;
+        Health=35;
+        ClientPackNotice(TEXT("Emergency injector used"));
+    }
     if (Health<=0)
     {
         State->DropShipment(Op);

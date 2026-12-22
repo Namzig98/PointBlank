@@ -8,6 +8,7 @@ public class PointBlankRange : ModuleRules {
  PrivateDependencyModuleNames.Add("SlateCore");
  foreach (var Layer in new[]{"Backpack","Equipment","Glass","CashTile","Hatch","Tab","Lockbox","Vicinity"})
      RuntimeDependencies.Add("$(PluginDir)/Resources/Dock04/Proof/"+Layer+".png", StagedFileType.UFS);
+ RuntimeDependencies.Add("$(PluginDir)/Resources/Dock04/Garage/*.png", StagedFileType.UFS);
  RuntimeDependencies.Add("$(PluginDir)/Resources/Dock04/Combat/*.png", StagedFileType.UFS);
  PrivateDependencyModuleNames.Add("UMG");
  PrivateDependencyModuleNames.Add("ImageCore");

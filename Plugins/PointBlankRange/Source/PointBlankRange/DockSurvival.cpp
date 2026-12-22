@@ -8,7 +8,7 @@
 bool ACoopOperator::CanOperate() const
 {
     const auto* Dock=GetWorld()->GetGameState<ADock04State>();
-    return !Life && (!Dock || !Dock->Outcome);
+    return !Life && (!Dock || (!Dock->IsGarage() && !Dock->Outcome && (!Dock->IsExpedition() || Issued)));
 }
 
 void ACoopOperator::ApplyLife()

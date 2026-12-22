@@ -1,5 +1,5 @@
 // Combat and field gear resolve their staged textures only once per HUD.
-enum class EArt : uint8 { Pistol, Carbine, Rifle, Daypack, Operator, Armor, Cash, Ledger, Phone, Watch, Brush, Wordmark, Halo, Veil, Paint, Passport, Drive, Ingot, Cigars, Sapphire, Chip, Freight, Jewels, Badge, Seal, GlassPanel, CashTile, Tab, Hatch, Equipment, Backpack, Vicinity, Lockbox, Secure, Load, Escort, Extract, Board, Stay, Swash, Tick, Corner, Plate, Count };
+enum class EArt : uint8 { Pistol, Carbine, Rifle, Daypack, Operator, Armor, Cash, Ledger, Phone, Watch, Brush, Wordmark, Halo, Veil, Paint, Passport, Drive, Ingot, Cigars, Sapphire, Chip, Freight, Jewels, Badge, Seal, GlassPanel, CashTile, Tab, Hatch, Equipment, Backpack, Vicinity, Lockbox, Secure, Load, Escort, Extract, Board, Stay, Swash, Tick, Corner, Plate, GarageMark, Count };
 if (GearIcons.IsEmpty())
 {
     const TCHAR* Names[]={TEXT("Pistol"),TEXT("Carbine"),TEXT("Rifle"),TEXT("Daypack"),
@@ -9,14 +9,15 @@ if (GearIcons.IsEmpty())
         TEXT("Proof/Equipment"),TEXT("Proof/Backpack"),TEXT("Proof/Vicinity"),TEXT("Proof/Lockbox"),
         TEXT("Combat/Secure"),TEXT("Combat/Load"),TEXT("Combat/Escort"),TEXT("Combat/Extract"),
         TEXT("Combat/Board"),TEXT("Combat/Stay"),TEXT("Combat/Swash"),TEXT("Combat/Tick"),
-        TEXT("Combat/Corner"),TEXT("Combat/Plate")};
+        TEXT("Combat/Corner"),TEXT("Combat/Plate"),TEXT("Garage/Signal")};
     static_assert(UE_ARRAY_COUNT(Names)==uint8(EArt::Count));
     for (const TCHAR* Name : Names)
     {
         const FString Path=FPaths::ProjectPluginsDir()/TEXT("PointBlankRange/Resources/Dock04")/(FString(Name)+TEXT(".png"));
         const auto Kind=EArt(GearIcons.Num());
         FIntPoint Size(0,0);
-        if (Kind>=EArt::Secure && Kind<=EArt::Stay) Size={264,32};
+        if (Kind==EArt::GarageMark) Size={540,150};
+        else if (Kind>=EArt::Secure && Kind<=EArt::Stay) Size={264,32};
         else if (Kind==EArt::Swash) Size={248,13};
         else if (Kind==EArt::Tick) Size={20,12};
         else if (Kind>=EArt::Equipment && Kind<=EArt::Lockbox) Size={210,48};

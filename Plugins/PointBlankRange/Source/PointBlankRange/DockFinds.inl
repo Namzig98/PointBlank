@@ -12,8 +12,16 @@ constexpr FFindSpec Catalog[]={
     {TEXT("Marked bills"),TEXT("Bills"),500},
     {TEXT("Smuggled cigars"),TEXT("Cigars"),450,2,1},
     {TEXT("Cut sapphire"),TEXT("Gem"),1600},
-    {TEXT("Black market chip"),TEXT("Chip"),1400}
+    {TEXT("Black market chip"),TEXT("Chip"),1400},
+    {TEXT("Bonded gold"),TEXT("Gold"),4500,3,3},
+    {TEXT("Rifle case"),TEXT("Rifle"),2400,4,1}
 };
+// Random bins use 2x2 quadrants. Only safes have room for the two oversized finds.
+constexpr uint8 StandardFindTypes=10;
+bool UsesSafeLayout(const ADock04State& State,int I)
+{
+    return State.IsExpedition() && (State.IsTraining() || I==2 || I==9);
+}
 const FVector Lockboxes[]={
     {-1770,970,86},{1380,-3090,86},{2620,-850,86}, // receiving, workshop, dispatch
     {-1840,5830,86},{1830,6960,86},{6130,6730,86}, // service, admin, relay
@@ -36,22 +44,31 @@ int PocketCount(const ADock04State& State,const ACoopOperator& Op)
     for (const auto& F : State.Finds) N+=F.Holder==&Op;
     return N;
 }
+int ActiveBoxes(const ADock04State& State)
+{
+    if (State.IsTraining()) return State.TrainingDoor==Killhouse::DoorCount?1:0;
+    return State.Route?int(UE_ARRAY_COUNT(Lockboxes)):0;
+}
+FVector BoxLocation(const ADock04State& State,int Index)
+{
+    return State.IsTraining()?Killhouse::Chest:Lockboxes[Index];
+}
 int ReachableBox(const ADock04State& State,const ACoopOperator& Op)
 {
-    if (State.Route)
-        for (int I=0;I<int(UE_ARRAY_COUNT(Lockboxes));++I)
-            if (InReach(Op,{EJob::Cash,Lockboxes[I],FString()})) return I;
+    for (int I=0;I<ActiveBoxes(State);++I)
+        if (BoxUnlocked(State,I) && InReach(Op,{EJob::Cash,BoxLocation(State,I),FString()})) return I;
     return INDEX_NONE;
 }
 TArray<EJob,TInlineAllocator<4>> NearbyFinds(const ADock04State& State,const ACoopOperator& Op)
 {
     TArray<EJob,TInlineAllocator<4>> Result;
-    if (!State.Route) return Result;
+    if (!ActiveBoxes(State)) return Result;
     for (int I=0;I<State.Finds.Num();++I)
     {
         const auto& F=State.Finds[I];
         if (!F.Type || F.Stowed || F.Holder) continue;
-        const FVector Point=F.Drop.IsZero()?Lockboxes[F.BoxId]:FVector(F.Drop);
+        if (F.Drop.IsZero() && !BoxUnlocked(State,F.BoxId)) continue;
+        const FVector Point=F.Drop.IsZero()?BoxLocation(State,F.BoxId):FVector(F.Drop);
         if (InReach(Op,{EJob::Cash,Point,FString()})) Result.Add(EJob(FirstFind+I));
     }
     return Result;
@@ -59,25 +76,33 @@ TArray<EJob,TInlineAllocator<4>> NearbyFinds(const ADock04State& State,const ACo
 void BuildLockboxes(FDockBuilder& Map,ADock04State& State)
 {
     using namespace Dock04;
-    if (State.HasAuthority()) State.Finds.SetNum(FindCount);
-    for (int I=0; I<int(UE_ARRAY_COUNT(Lockboxes)); ++I)
+    const int Count=State.IsTraining()?1:int(UE_ARRAY_COUNT(Lockboxes));
+    if (State.HasAuthority()) State.Finds.SetNum(Count*PerBox);
+    for (int I=0; I<Count; ++I)
     {
         if (State.HasAuthority())
         {
             TArray<uint8> Choices;
-            for (uint8 J=1;J<=UE_ARRAY_COUNT(Catalog);++J) Choices.Add(J);
-            const int N=FMath::RandRange(2,PerBox);
+            for (uint8 J=1;J<=StandardFindTypes;++J) Choices.Add(J);
+            // G G G B    Gold and the long case cannot share the basic 4x3 pack.
+            // G G G S    The final column fits both bills and a compact gem.
+            // G G G .
+            // R R R R
+            constexpr uint8 SafeTypes[]={11,12,Killhouse::Bills,9};
+            constexpr uint8 SafeCells[]={0,12,3,7};
+            const bool SafeLayout=UsesSafeLayout(State,I);
+            const int N=SafeLayout?PerBox:FMath::RandRange(2,PerBox);
             for (int J=0;J<N;++J)
             {
-                const int K=FMath::RandRange(0,Choices.Num()-1);
+                const int K=SafeLayout?0:FMath::RandRange(0,Choices.Num()-1);
                 auto& Find=State.Finds[I*PerBox+J];
-                Find.Type=Choices[K];
+                Find.Type=SafeLayout?SafeTypes[J]:Choices[K];
                 Find.BoxId=I;
-                Find.BoxCell=(J%2)*2+(J/2)*8;
-                Choices.RemoveAtSwap(K);
+                Find.BoxCell=SafeLayout?SafeCells[J]:(J%2)*2+(J/2)*8;
+                if (!SafeLayout) Choices.RemoveAtSwap(K);
             }
         }
-        const FVector P=Lockboxes[I]-FVector(0,0,86);
+        const FVector P=BoxLocation(State,I)-FVector(0,0,86);
         if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Finds")))
         {
             const FBox Bounds=FBox::BuildAABB(P+FVector(0,0,38),FVector(51,36,37));

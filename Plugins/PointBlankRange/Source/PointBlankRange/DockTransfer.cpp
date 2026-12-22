@@ -44,7 +44,7 @@ FVector ADock04State::CashTarget() const
 
 void ADock04State::TickTransfer(float Dt)
 {
-    if (!Shipment || !Gate || Outcome) return;
+    if (IsPayroll() || IsWiretap() || !Shipment || !Gate || Outcome) return;
     if (HasAuthority() && !bCheckedTransfer)
     {
         bCheckedTransfer=true;

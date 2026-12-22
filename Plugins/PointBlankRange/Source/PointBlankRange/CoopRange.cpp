@@ -171,6 +171,8 @@ void ACoopOperator::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
     DOREPLIFETIME(ACoopOperator, Shots);
     DOREPLIFETIME(ACoopOperator, ConfirmedHits);
     DOREPLIFETIME(ACoopOperator, Reloads);
+    DOREPLIFETIME(ACoopOperator, Issued);
+    DOREPLIFETIME(ACoopOperator, Reserve);
     DOREPLIFETIME(ACoopOperator, Magazines);
     DOREPLIFETIME(ACoopOperator, LastShotSlot);
     DOREPLIFETIME(ACoopOperator, bReloading);
@@ -256,9 +258,22 @@ void ACoopOperator::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
         Rig->View->SetWorldLocationAndRotation(OutResult.Location, OutResult.Rotation);
 }
 
+void ACoopOperator::IssueGear(int32 Gear)
+{
+    Issued=Gear;
+    WeaponSlot=(Gear&4)?2:(Gear&2)?1:0;
+    for (int I=0;I<3;++I)
+    {
+        Magazines[I]=(Gear&(1<<I))?RangeWeapons::Slots[I].Capacity:0;
+        Reserve[I]=Magazines[I]*((Gear&8)?5:2);
+    }
+    ForceNetUpdate();
+}
+
 void ACoopOperator::ServerEquip_Implementation(uint8 Slot)
 {
     if (!CanOperate() || Slot >= UE_ARRAY_COUNT(Magazines) || Slot == WeaponSlot) return;
+    if (Issued && !(Issued&(1<<Slot))) return;
     GetWorldTimerManager().ClearTimer(ReloadTimer);
     bReloading = false;
     WeaponSlot = Slot;
@@ -308,7 +323,7 @@ void ACoopOperator::ClientStartRound_Implementation(int32 Number)
 
 void ACoopOperator::ServerReload_Implementation()
 {
-    if (!CanOperate() || bReloading || Ammo() == Spec().Capacity) return;
+    if ((Issued && !Reserve[WeaponSlot]) || !CanOperate() || bReloading || Ammo() == Spec().Capacity) return;
     bReloading = true;
     GetWorldTimerManager().SetTimer(ReloadTimer, this, &ACoopOperator::FinishReload, Spec().ReloadSeconds, false);
     ForceNetUpdate();
@@ -317,7 +332,10 @@ void ACoopOperator::ServerReload_Implementation()
 void ACoopOperator::FinishReload()
 {
     if (!CanOperate()) { bReloading=false; return; }
-    Magazines[WeaponSlot] = Spec().Capacity;
+    const int Need=Spec().Capacity-Ammo();
+    const int Fill=Issued?FMath::Min(Need,Reserve[WeaponSlot]):Need;
+    Magazines[WeaponSlot]+=Fill;
+    if (Issued) Reserve[WeaponSlot]-=Fill;
     ++Reloads;
     bReloading = false;
     ForceNetUpdate();
@@ -557,7 +575,7 @@ void ACoopOperator::Tick(float Dt)
     if (!PC || !PC->IsLocalController()) return;
     auto* State = GetWorld()->GetGameState<ACoopRangeState>();
     if (!State) return;
-    if (auto* DockPC=Cast<ADock04Controller>(PC); DockPC && (DockPC->bPacking || DockPC->bSuppressShot))
+    if (auto* DockPC=Cast<ADock04Controller>(PC); DockPC && (DockPC->HQPanel || DockPC->bPacking || DockPC->bSuppressShot))
     {
         auto* Movement=CastChecked<UCoopMovement>(GetCharacterMovement());
         Movement->bJog=Movement->bAim=false;
@@ -566,6 +584,16 @@ void ACoopOperator::Tick(float Dt)
     }
     if (State->IsA<ADock04State>() && FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")) &&
         FParse::Param(FCommandLine::Get(),TEXT("Dock04District")) && !FParse::Param(FCommandLine::Get(),TEXT("PackManual"))) return;
+    if (State->IsA<ADockGarageState>())
+    {
+        float X,Y;
+        PC->GetInputMouseDelta(X,Y);
+        PC->AddYawInput(X);
+        PC->AddPitchInput(-Y);
+        AddMovementInput(GetActorForwardVector(),PC->IsInputKeyDown(EKeys::W)-PC->IsInputKeyDown(EKeys::S));
+        AddMovementInput(GetActorRightVector(),PC->IsInputKeyDown(EKeys::D)-PC->IsInputKeyDown(EKeys::A));
+        return;
+    }
     if (!CanOperate())
     {
         auto* Target=Cast<ACoopOperator>(PC->GetViewTarget());

@@ -126,6 +126,7 @@ void ADock04State::OpenBreach(bool Loud)
 {
     if (!HasAuthority() || bBreached || Outcome) return;
     bBreached=true;
+    if (Loud && IsExpedition()) RaiseSecurity(Panel,true);
     SetBreach(0);
     ApplyProgress();
     for (TActorIterator<ADockGuard> It(GetWorld());It;++It)

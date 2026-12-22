@@ -125,6 +125,9 @@ public:
     UPROPERTY(Replicated) bool bReloading = false;
     UPROPERTY(Replicated) int32 ConfirmedHits = 0;
     float HitTime = 0;
+    void IssueGear(int32 Gear);
+    UPROPERTY(Replicated) int32 Reserve[3]={};
+    UPROPERTY(Replicated) int32 Issued=0;
     void SelectWeapon(uint8 Slot) { ServerEquip(Slot); }
     int32 LoadedRounds(uint8 Slot) const { return Slot<UE_ARRAY_COUNT(Magazines)?Magazines[Slot]:0; }
     int32 Ammo() const { return Magazines[WeaponSlot]; }

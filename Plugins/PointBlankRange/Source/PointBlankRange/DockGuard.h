@@ -22,6 +22,7 @@ public:
     virtual void BeginPlay() override;
     virtual void Tick(float Dt) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+    static void SpawnPost(UWorld& World,int Index,FVector Start,FVector End,double Yaw);
     static void Deploy(UWorld& World,int32 BayIndex);
     void Hear(const FHitResult& Hit,uint8 Slot);
     void Noise(FVector Where,float Radius,float Muffled,bool Urgent=false);
@@ -44,6 +45,8 @@ private:
     bool bSaw=false;
     // Server orders. The point guard breaks off to engage a visible attacker.
     bool bEvacuating=false;
+    float DrillOrderUntil=0;
+    FVector DrillGoal=FVector::ZeroVector;
     FVector TransferGoal=FVector::ZeroVector;
     FVector Goal, Watch;
     TWeakObjectPtr<ACoopOperator> Threat;

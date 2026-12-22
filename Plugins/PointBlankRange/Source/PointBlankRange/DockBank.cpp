@@ -1,6 +1,9 @@
 #include "DockBank.h"
 #include "Dock04.h"
 #include "Engine/World.h"
+#include "DockMarket.h"
+#include "EngineUtils.h"
+#include "Engine/GameInstance.h"
 #include "Kismet/GameplayStatics.h"
 
 namespace
@@ -26,7 +29,7 @@ void ADock04Controller::PrepareStock()
 {
     if (bStockChecked || !HasAuthority() || !IsLocalController()) return;
     auto* State=GetWorld()->GetGameState<ADock04State>();
-    if (!State || !State->Route) return;
+    if (!State || State->IsExpedition() || !State->Route) return;
     bStockChecked=true;
     FString Slot;
     auto* Bank=ReadBank(Slot);
@@ -41,7 +44,7 @@ bool ADock04Controller::BuyCharge()
 {
     auto* State=GetWorld()->GetGameState<ADock04State>();
     auto* Op=Cast<ACoopOperator>(GetPawn());
-    if (!HasAuthority() || !IsLocalController() || !State || !State->Route || State->Outcome ||
+    if (!HasAuthority() || !IsLocalController() || !State || State->IsExpedition() || !State->Route || State->Outcome ||
         State->Deadline<=State->GetServerWorldTimeSeconds() || !Op || Op->Life || !State->AtVan(*Op) ||
         State->bHasCharge || State->bBreached || State->bLeaving || (State->Progress&23)==23) return false;
     FString Slot;
@@ -63,6 +66,12 @@ bool ADock04State::SpendCharge()
     if (!HasAuthority() || !bHasCharge || bBreached || Outcome || GetNetMode()==NM_DedicatedServer) return false;
     FString Slot;
     auto* Bank=ReadBank(Slot);
+    if (IsExpedition())
+    {
+        bHasCharge=false;
+        ForceNetUpdate();
+        return true;
+    }
     if (!Bank || !Bank->bStoredCharge) return false;
     Bank->bStoredCharge=false;
     if (!UGameplayStatics::SaveGameToSlot(Bank,Slot,0)) return false;
@@ -77,7 +86,7 @@ void ADock04Controller::PaymentChanged()
     if (!IsLocalController() || bBankChecked || !ExitResult) return;
     const auto* State=GetWorld()->GetGameState<ADock04State>();
     // State and owner use different actor channels. PlayerTick retries until both arrive.
-    if (!State || !State->Outcome || !State->RaidId.IsValid()) return;
+    if (!State || State->IsExpedition() || !State->Outcome || !State->RaidId.IsValid()) return;
     if (State->Outcome==1 && (ExitResult==1 || ExitResult==3) && Payout<=0) return;
     bBankChecked=true;
     FString Slot;
@@ -96,3 +105,4 @@ void ADock04Controller::PaymentChanged()
     UE_LOG(LogTemp,Display,TEXT("Dock bank award=%d balance=%lld receipts=%d error=%d"),
         Payout,Balance,Bank->Receipts.Num(),bBankError);
 }
+#include "DockProgression.inl"

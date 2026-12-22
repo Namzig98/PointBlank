@@ -1,0 +1,163 @@
+// Garage layout in 1280 x 720 design units. The controller owns selection and
+// transactions. No optimistic purchases or ready flags in this view.
+{
+    const float GW=W/LayoutScale,GH=H/LayoutScale;
+    const float GL=52,GR=GW-52,GC=GW*.5f,GM=GH*.5f;
+    const FLinearColor Paper(1,.875f,.68f),Amber(1,.46f,.055f),Coal(.009f,.013f,.016f),Rule(1,.89f,.7f,.26f);
+    const auto GArt=[&](EArt Index){return GearIcons[uint8(Index)].Get();};
+    const auto Dollars=[](int64 Amount){return TEXT("$")+FText::AsNumber(Amount).ToString();};
+    const auto Stripe=[&](float X,float Y,float Width,float Height)
+    {
+        Redline->Image(nullptr,X,Y,Width-104,Height,Amber);
+        Redline->Image(GArt(EArt::Tab),X+Width-104,Y,104,Height,Amber,0,{1,-1});
+        Redline->Image(GArt(EArt::Swash),X+Width-164,Y+Height-5,144,13,FLinearColor::White,-3);
+    };
+    const TCHAR* Stations[]={TEXT("GARAGE"),TEXT("ARMORY"),TEXT("SUPPLIES"),TEXT("PLAN HEIST"),TEXT("DEPLOY")};
+    const int32 Station=FMath::Clamp<int32>(PC->HQPanel,0,4);
+    const bool HostPlayer=PC->HasAuthority();
+    const int32 CrewSize=State->PlayerArray.Num();
+    const TCHAR* Mission=State->Contract?HQ::Jobs[State->Contract-1].Name:TEXT("NO CONTRACT");
+    const bool AllReady=CrewSize>0 && State->ReadyCount==CrewSize;
+    if (Station)
+    {
+        Redline->Image(nullptr,0,0,GW,GH,FLinearColor(.005f,.009f,.015f,.45f));
+        Redline->Image(GArt(EArt::Plate),0,0,GC+490,GH);
+    }
+    Redline->Image(GArt(EArt::Corner),0,0,720,315);
+    Redline->Image(GArt(EArt::Corner),GW-680,0,680,260,FLinearColor::White,0,{-1,1});
+    Redline->Image(GArt(EArt::Corner),0,GH-425,920,425,FLinearColor::White,0,{1,-1});
+    Redline->Image(GArt(EArt::Corner),GW-830,GH-330,830,330,FLinearColor::White,0,{-1,-1});
+    for (int32 Slash=0;Slash<3;++Slash)
+        Redline->Image(nullptr,GL+5+10*Slash,35,5,22,Amber,26);
+    Redline->Label(GL+48,35,TEXT("SAFEHOUSE   /   DOCK 04"),Paper,18,false,false,false,false,80);
+    Redline->Label(GR,35,FString::Printf(TEXT("CREW   %02d / 04     ·     READY   %02d / %02d"),CrewSize,int32(State->ReadyCount),CrewSize),
+        Paper,18,false,true,false,false,64);
+    Redline->Label(GR,63,PC->bReady?TEXT("YOU   /   READY"):TEXT("YOU   /   PREPARING"),PC->bReady?Mint:Gold,16,false,true);
+    Redline->Image(nullptr,GL,GH-73,GR-GL,1,Rule);
+    Redline->Label(GL,GH-57,TEXT("PERSONAL CASH"),Paper,17,false,false,false,false,52);
+    Redline->Label(GL+146,GH-61,Dollars(PC->Balance),Gold,22,false,false,false,true);
+    if (!Station)
+    {
+        const int32 Nearby=FMath::Clamp<int32>(PC->HQStation(),0,4);
+        Redline->Image(GArt(EArt::GarageMark),GL,71,252,70);
+        Redline->Label(GL,GH-185,TEXT("GARAGE   /   FROM ENTRY"),Gold,16,false,false,false,false,80);
+        Redline->Label(GL,GH-154,TEXT("LEFT     /    Supplies and van"),Paper,19);
+        Redline->Label(GL,GH-125,TEXT("RIGHT  /    Planning table and armory"),Paper,19);
+        Redline->Label(GR,GH-153,Mission,Gold,18,false,true,false,false,70);
+        Redline->Label(GR,GH-127,TEXT("THE COMPOUND"),Paper,33,false,true,false,true);
+        Redline->Label(GR,GH-57,State->Contract?TEXT("Ready up at the van"):HostPlayer?
+            TEXT("Choose a contract at the planning table"):TEXT("Waiting for the host to choose a contract"),Paper,18,false,true);
+        if (Nearby)
+        {
+            Stripe(GC-136,GM+90,272,49);
+            Redline->Label(GC-108,GM+101,FString::Printf(TEXT("[ E ]    %s"),Stations[Nearby]),Coal,22,false,false,false,true);
+        }
+    }
+    else
+    {
+        const bool Vendor=Station<=2;
+        const bool Planning=Station==3;
+        namespace UI=DockStationUI;
+        const int32 Rows=UI::Rows(Station);
+        const int32 Selected=FMath::Clamp<int32>(PC->HQSelection,0,Rows-1);
+        const int32 First=Station==2?3:0;
+        const float GX=GC+UI::ListX+14,GY=GM+UI::ListY,InfoX=GC+72;
+        Redline->Image(GArt(EArt::GarageMark),GX,GM-247,324,90);
+        Redline->Label(GX,GM-147,Stations[Station],Paper,20,false,false,false,true,78);
+        for (int32 Row=0;Row<Rows;++Row)
+        {
+            const bool Active=Row==Selected;
+            const int32 I=First+Row;
+            const float RY=GY+Row*UI::RowPitch(Station);
+            FString Title,Status;
+            if (Vendor)
+            {
+                Title=FString(HQ::Items[I].Name).ToUpper();
+                if (I==8 && !HostPlayer) Status=TEXT("HOST ONLY");
+                else if (!I || (PC->Kit & (1<<I))) Status=TEXT("EQUIPPED");
+                else if (PC->Stock & (1<<I)) Status=TEXT("OWNED");
+                else Status=Dollars(HQ::Items[I].Price);
+            }
+            else if (Planning)
+            {
+                Title=HQ::Jobs[HQ::JobId(Row)-1].Name;
+                if (State->Contract==HQ::JobId(Row)) Status=TEXT("SELECTED");
+            }
+            else
+            {
+                Title=Row?TEXT("LAUNCH HEIST"):PC->bReady?TEXT("CANCEL READY"):TEXT("READY UP");
+                if (Row && !HostPlayer) Status=TEXT("HOST ONLY");
+                else if (Row && !AllReady) Status=TEXT("WAITING");
+            }
+            if (Active) Stripe(GX-14,RY,UI::RowW,UI::RowH(Station));
+            else if (PC->HQHover==Row)
+                Redline->Image(nullptr,GX-14,RY,UI::RowW,UI::RowH(Station),Amber.CopyWithNewOpacity(.24f));
+            Redline->Label(GX+4,RY+(Station==2?6:10),Title,Active?Coal:Paper,22,false,false,false,true);
+            Redline->Label(GX+422,RY+(Station==2?9:13),Status,Active?Coal:Gold,17,false,true);
+        }
+        Redline->Image(GArt(EArt::Plate),InfoX-30,GM-172,832,311);
+        Redline->Image(nullptr,InfoX-30,GM-172,3,311,Amber);
+        Redline->Label(InfoX,GM-146,Vendor?TEXT("LOADOUT   /   PERSONAL"):TEXT("DOCK 04   /   CREW CONTRACT"),Gold,17,false,false,false,false,70);
+        FString Action;
+        if (Vendor)
+        {
+            const int32 I=First+Selected;
+            const bool Owned=!!(PC->Stock & (1<<I));
+            const bool Equipped=!!(PC->Kit & (1<<I));
+            Redline->Label(InfoX,GM-110,FString(HQ::Items[I].Name).ToUpper(),Paper,30,false,false,false,true);
+            Redline->Label(InfoX,GM-60,HQ::Items[I].Detail,White,18);
+            if (Station==1)
+            {
+                const EArt Guns[]={EArt::Pistol,EArt::Carbine,EArt::Rifle};
+                Redline->Image(GArt(Guns[I]),InfoX,GM-16,I?344:130,I==2?86:I?92:104);
+            }
+            else
+            {
+                if (I==4 || I==7)
+                    Redline->Image(GArt(I==4?EArt::Armor:EArt::Daypack),InfoX,GM-12,I==4?90:81,90);
+                Redline->Label(InfoX,GM+96,I==8?TEXT("TEAM STOCK   /   HOST ONLY"):
+                    ((1<<I)&HQ::PickKit)?TEXT("ONE SAFE   /   DRILL INCLUDED"):TEXT("LIMIT   /   ONE PER OPERATOR"),Gold,16);
+            }
+            if (!I) Action=TEXT("Standard issue   /   Always equipped");
+            else if (I==8 && !HostPlayer) Action=TEXT("Only the host can manage the team's C4");
+            else if (Equipped) Action=TEXT("[ ENTER ]   UNEQUIP");
+            else if (Owned) Action=TEXT("[ ENTER ]   EQUIP");
+            else if (PC->Balance<HQ::Items[I].Price) Action=TEXT("Need ")+Dollars(HQ::Items[I].Price-PC->Balance)+TEXT(" more");
+            else Action=TEXT("[ ENTER ]   BUY + EQUIP    /    ")+Dollars(HQ::Items[I].Price);
+        }
+        else
+        {
+            const int Job=Planning?HQ::JobId(Selected):State->Contract;
+            const auto* Brief=Job?&HQ::Jobs[Job-1]:nullptr;
+            Redline->Label(InfoX,GM-108,Job==5?TEXT("KILLHOUSE"):TEXT("THE COMPOUND"),Paper,32,false,false,false,true);
+            Redline->Label(InfoX,GM-56,Job==5?TEXT("BASIC TRAINING"):Brief?Brief->Name:Mission,Gold,21);
+            Redline->Label(InfoX,GM+5,Brief?Brief->Brief:TEXT("Choose a job at the planning table."),Paper,19);
+            Redline->Label(InfoX,GM+44,Brief?Brief->Access:TEXT("No active job"),Paper,19);
+            Redline->Label(InfoX,GM+86,Job==5?TEXT("Using a pick spends it, even in training."):TEXT("Start at dispatch. Equipped gear is at risk."),Muted,17);
+            if (Planning) Action=HostPlayer?TEXT("[ ENTER ]   SELECT CONTRACT"):TEXT("Only the host can choose a contract");
+            else if (!State->Contract) Action=TEXT("Choose a contract at the planning table first");
+            else if (!Selected) Action=PC->bReady?TEXT("[ ENTER ]   CANCEL READY"):TEXT("[ ENTER ]   READY UP");
+            else if (!HostPlayer) Action=TEXT("Only the host can launch");
+            else Action=AllReady?TEXT("[ ENTER ]   LAUNCH HEIST"):TEXT("Waiting for everyone to ready up");
+        }
+        const bool Enabled=Action.StartsWith(TEXT("[ ENTER ]"));
+        const bool Hot=Enabled && PC->HQHover==UI::Confirm;
+        if (Enabled)
+        {
+            Redline->Image(nullptr,GC+UI::ActionX,GM+UI::ActionY,UI::ActionW,UI::ActionH,Hot?Amber:Coal);
+            Redline->Image(nullptr,GC+UI::ActionX,GM+UI::ActionY,3,UI::ActionH,Amber);
+        }
+        Redline->Label(InfoX,GM+165,Action,Hot?Coal:Enabled?Gold:Muted,21,false,false,false,true);
+        const bool CloseHot=PC->HQHover==UI::Close;
+        Redline->Label(GR-174,GH-57,TEXT("CLICK  /  WHEEL   TO SELECT"),Paper,17,false,true);
+        Redline->Image(nullptr,GR-UI::CloseW,GH-66,UI::CloseW,UI::CloseH,CloseHot?Amber:Coal);
+        Redline->Label(GR-UI::CloseW*.5f,GH-57,TEXT("CLOSE   [ ESC ]"),CloseHot?Coal:Paper,17,false,false,true);
+        if (Vendor && PC->HQNote.IsEmpty())
+            Redline->Label(GC,GH-113,TEXT("Reserve ammo is limited. Equipped gear is lost on failure."),Paper,18,false,false,true);
+    }
+    if (!PC->HQNote.IsEmpty())
+    {
+        Redline->Image(nullptr,GC-290,GH-121,580,40,Coal);
+        Redline->Label(GC,GH-112,PC->HQNote,Gold,18,false,false,true);
+    }
+}
