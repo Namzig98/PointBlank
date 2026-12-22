@@ -460,6 +460,7 @@ void ADock04State::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
     DOREPLIFETIME(ADock04State,TrainingDoor);
     DOREPLIFETIME(ADock04State,LessonUntil);
     DOREPLIFETIME(ADock04State,Contract);
+    DOREPLIFETIME(ADock04State,BriefRoute);
 
     DOREPLIFETIME(ADock04State,ReadyCount);
     DOREPLIFETIME(ADock04State,Outcome);

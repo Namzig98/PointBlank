@@ -168,6 +168,7 @@ void ADock04Controller::ServerStation_Implementation(int32 Station,int32 Row)
     {
         if (!IsLocalController()) return;
         State->Contract=HQ::JobId(Row);
+        State->BriefRoute=State->Contract==6?FMath::Clamp(PlanRoute,0,2):0;
         for (TActorIterator<ADock04Controller> It(GetWorld());It;++It) It->bReady=false;
         ClientNotice(FString(HQ::Job(State->Contract).Name)+TEXT(" selected"));
     }

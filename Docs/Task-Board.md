@@ -8,6 +8,12 @@
 
 Integration owns the [player and mission boundaries](Technical-Standards.md#player-and-mission-boundaries). Level design owns the Night Shift layout separately. Keep the current playable layout available through review of the Blender pass.
 
+## NS-07 · Crew plan and replacement gear
+
+Systems and UI, based on 1ed216d. Decide how to enter and how much to spend on replacing gear. Review at dispatch, either shop and the van. The host brief should agree across the crew, all entrances stay open and restocking should charge only for missing items. No map edits or changes to settlement. Anthony owns play review.
+
+Win64 editor build and Garage solo (3632677bf13b) and four-process crew (bdf8d27761e5) passed. Reviewed plan, loadout and van at 1280x800. Solo exercised route hit testing and restock rules. QA still needs to confirm actual mouse drags, shop shortcuts and guest route display. [Controls](Garage.md).
+
 ## Garage mechanics
 
 Systems owns the [personal loadout](Garage.md#personal-loadout) and server transaction rules. Level design owns replacement geometry and the [station anchors](Garage.md#replacement-garage-handoff). Both current layouts stay playable while the maps are in development.

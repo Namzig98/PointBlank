@@ -70,6 +70,7 @@ int Rows(int Panel) { return Panel==HQ::LoadoutPanel?HQ::ItemCount-1:Panel==1?3:
 
 void ADock04Controller::SetGaragePanel(int Panel)
 {
+    GearDrag=INDEX_NONE;
     HQPanel=Panel;
     HQSelection=0;
     HQHover=INDEX_NONE;
@@ -113,6 +114,9 @@ void ADock04Controller::GarageHit(FVector2D Point,float Width,float Height,bool 
         if (Inside(CX+ListX,CY+ListY+I*RowPitch(HQPanel),RowW,RowH(HQPanel))) HQHover=I;
     if (Inside(CX+ActionX,CY+ActionY,ActionW,ActionH)) HQHover=Confirm;
     if (Inside(Width-52-CloseW,Height-66,CloseW,CloseH)) HQHover=Close;
+    if (Click && HQPanel==3 && HQSelection==1)
+        for (int I=0;I<3;++I)
+            if (Inside(CX+290,CY-79+I*40,260,39)) { PlanRoute=I; HQNote.Reset(); return; }
     if (!Click || HQHover==INDEX_NONE) return;
     HQNote.Reset();
     if (HQHover==Close) SetGaragePanel(0);
@@ -135,6 +139,7 @@ void ADock04Controller::ConfirmGarageSelection(bool StashPurchase)
 bool ADock04Controller::GarageInput(const FInputKeyEventArgs& Params)
 {
     const auto Key=Params.Key;
+#include "DockGearDrag.inl"
     if (HQPanel && Params.Event==IE_DoubleClick && Key==EKeys::LeftMouseButton) return true;
     // Refresh held state every frame (including after focus loss), then apply
     // events in order so fast Ctrl-release + recall cannot overwrite a preset.
@@ -157,6 +162,17 @@ bool ADock04Controller::GarageInput(const FInputKeyEventArgs& Params)
         return false;
     }
     if (Params.Event!=IE_Pressed) return false;
+    if (HQPanel==3 && HQSelection==1 && (Key==EKeys::Q || Key==EKeys::R))
+    {
+        PlanRoute=(PlanRoute+(Key==EKeys::R?1:2))%3;
+        HQNote.Reset();
+        return true;
+    }
+    if ((HQPanel==1 || HQPanel==2) && (GarageModifiers&12) && (Key==EKeys::One || Key==EKeys::Two))
+    {
+        ServerGear(EDockGearAction::RestockPreset,Key==EKeys::One?0:1);
+        return true;
+    }
     if (Key==EKeys::L)
     {
         SetGaragePanel(HQPanel==HQ::LoadoutPanel?0:HQ::LoadoutPanel);

@@ -118,8 +118,11 @@ void ADock04Controller::CheckGarage(ADock04State& State)
             Press(EKeys::Enter);
             ensureAlways(State.Contract==5 && HQ::JobCount()==2);
             Press(EKeys::Down);
+            Press(EKeys::R);
+            ensureAlways(PlanRoute==1 && State.Contract==5);
+            GarageHit({940,370},1280,720,true);
             Press(EKeys::Enter);
-            ensureAlways(State.Contract==6);
+            ensureAlways(State.Contract==6 && State.BriefRoute==2);
             ServerStation(3,2);
             ensureAlways(State.Contract==6);
         }
@@ -205,6 +208,10 @@ void ADock04Controller::CheckGarage(ADock04State& State)
             ensureAlways(Test.Change(EDockGearAction::SavePreset,0,0,Feedback));
             Test.Stock=Test.Kit=3; // Simulate loss of the 7.62 on deployment.
             ensureAlways(!Test.Change(EDockGearAction::ApplyPreset,0,0,Feedback) && Test.Kit==3 && !Test.Cash);
+            ensureAlways(!Test.Change(EDockGearAction::RestockPreset,0,1,Feedback) && Test.Stock==3);
+            Test.Cash=7200;
+            ensureAlways(!Test.Change(EDockGearAction::RestockPreset,0,0,Feedback) && Test.Cash==7200);
+            ensureAlways(Test.Change(EDockGearAction::RestockPreset,0,2,Feedback) && Test.Kit==5 && Test.Stock==7 && !Test.Cash);
             auto* Garage=CastChecked<ADockGarageState>(&State);
             ensureAlways(!Garage->NearbyStation(DockGarage::Armory+FVector(0,0,350)));
             // Stand in for a designer-placed marker without editing either map.

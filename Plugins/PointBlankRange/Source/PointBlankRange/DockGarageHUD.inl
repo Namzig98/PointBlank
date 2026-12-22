@@ -149,6 +149,10 @@
         {
             const int Job=Planning?HQ::JobId(Selected):State->Contract;
             const auto* Brief=Job?&HQ::Job(Job):nullptr;
+            if (Planning && Job==6)
+#include "DockPlanning.inl"
+            else
+            {
             Redline->Label(InfoX,GM-108,Job==6?TEXT("NIGHT SHIFT"):Job==5?TEXT("TUTORIAL"):TEXT("DISPATCH"),Paper,32,false,false,false,true);
             Redline->Label(InfoX,GM-56,Job==6?TEXT("NIGHT CREW   /   PAYROLL"):Job==5?TEXT("BASIC TRAINING"):Brief?Brief->Name:Mission,Gold,21);
             Redline->Label(InfoX,GM+5,Brief?Brief->Brief:TEXT("Choose a job at the planning table."),Paper,19);
@@ -156,6 +160,9 @@
             if (Job==6 && !Planning)
                 Redline->Label(InfoX,GM+86,TEXT("Gear at risk   /   ")+Dollars(HQ::Value(PC->Kit)),Gold,18);
             else Redline->Label(InfoX,GM+86,Job==6?TEXT("Check the Dispatch board for priority freight."):Job==5?TEXT("Using a pick spends it, even in training."):TEXT("Start at dispatch. Equipped gear is at risk."),Muted,17);
+            }
+            if (Job==6 && State->Contract==6)
+                Redline->Label(InfoX,GM+125,FString(TEXT("Crew plan   /   "))+(State->BriefRoute==2?TEXT("Reefer"):State->BriefRoute==1?TEXT("Loading"):TEXT("Staff")),Gold,16);
             if (Planning) Action=HostPlayer?TEXT("[ ENTER ]   SELECT CONTRACT"):TEXT("Only the host can choose a contract");
             else if (!State->Contract) Action=TEXT("Choose a contract at the planning table first");
             else if (!Selected) Action=PC->bReady?TEXT("[ ENTER ]   CANCEL READY"):TEXT("[ ENTER ]   READY UP");
@@ -176,6 +183,11 @@
         Redline->Label(GR-UI::CloseW*.5f,GH-57,TEXT("CLOSE   [ ESC ]"),CloseHot?Coal:Paper,17,false,false,true);
         if (Vendor && !Locker && PC->HQNote.IsEmpty())
             Redline->Label(GC,GH-113,TEXT("SHIFT + ENTER   /   Buy unowned gear directly into your stash"),Paper,18,false,false,true);
+#include "DockGearSlots.inl"
+        if (Vendor && !Locker)
+            for (int P=0;P<HQ::PresetCount;++P)
+                if (PC->Presets[P])
+                    Redline->Label(InfoX,GM-210+P*27,FString::Printf(TEXT("SHIFT + %d   /   Restock + equip    "),P+1)+Dollars(HQ::Value(PC->Presets[P]&~PC->Stock)),Paper,16);
     }
     if (!PC->HQNote.IsEmpty())
     {

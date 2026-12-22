@@ -11,6 +11,12 @@ From the entrance, head right for planning and the weapon wall. Supplies are on 
 3. Everyone readies at the van. The host selects Launch heist.
 4. Secure the shipment and load the van. Use **V** to call departure once loaded. Get aboard before the deadline. The host presses **F5** at the results screen to bring the crew home.
 
+## NS-07 planning and replacement
+
+At the planning table select Night Shift and click Staff, Loading or Reefer, or cycle with Q and R. The diagram is schematic. Enter publishes the host choice and resets ready votes. Check the crew plan at the van. All approaches remain open.
+
+Open L and drag owned rows onto Equip or Stash. Release elsewhere to cancel. Save the equipped set with Ctrl + 1 or 2. At either shop, Shift + 1 or 2 buys missing pieces at the displayed total and equips that set immediately. This spends cash. Plain 1 or 2 in the locker only uses owned items.
+
 ## Personal loadout
 
 Press **L** anywhere in the Garage to open or close the personal loadout. You can also switch directly from a shop. The pistol and drill are always available. Equipped value is the current catalog cost of optional gear, before contract-specific loaners.

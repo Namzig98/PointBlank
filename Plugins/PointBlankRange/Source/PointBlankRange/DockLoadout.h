@@ -7,7 +7,7 @@
 UENUM()
 enum class EDockGearAction : uint8
 {
-    Equip, Stash, BuyEquip, BuyStash, SavePreset, ApplyPreset, Strip
+    Equip, Stash, BuyEquip, BuyStash, SavePreset, ApplyPreset, Strip, RestockPreset
 };
 
 namespace HQ

@@ -28,6 +28,7 @@ public:
     UPROPERTY(Replicated) int32 Kit=1;
     UPROPERTY(Replicated) bool bReady=false;
     UPROPERTY(Replicated) bool bBankError=false;
+    int GearDrag=INDEX_NONE, PlanRoute=0;
     int HQPanel=0, HQSelection=0;
     FString HQNote, AccountSlot;
     float NoteUntil=0;
@@ -129,6 +130,7 @@ class ADock04State : public ACoopRangeState
     GENERATED_BODY()
 public:
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
+    UPROPERTY(Replicated) uint8 BriefRoute=0;
     UPROPERTY(Replicated) int32 Contract=0;
     UPROPERTY(Replicated) int32 ReadyCount=0;
     static constexpr int TrainingAward=1500;

@@ -4,7 +4,7 @@ bool HQ::FLoadout::Change(EDockGearAction Action,int Index,int NearbyStation,FSt
 {
     using ActionType=EDockGearAction;
     auto Reject=[&](const TCHAR* Reason) { Message=Reason; return false; };
-    if (Action==ActionType::SavePreset || Action==ActionType::ApplyPreset)
+    if (Action==ActionType::SavePreset || Action==ActionType::ApplyPreset || Action==ActionType::RestockPreset)
     {
         if (Index<0 || Index>=PresetCount) return Reject(TEXT("Invalid preset"));
         if (Action==ActionType::SavePreset)
@@ -16,6 +16,19 @@ bool HQ::FLoadout::Change(EDockGearAction Action,int Index,int NearbyStation,FSt
         const int Desired=Presets[Index];
         if (!Desired) return Reject(TEXT("Empty preset"));
         if (Desired!=NormalizeKit(Desired,PersonalMask)) return Reject(TEXT("Invalid preset"));
+        if (Action==ActionType::RestockPreset)
+        {
+            if (NearbyStation!=1 && NearbyStation!=2) return Reject(TEXT("Visit either shop"));
+            const int Missing=Desired&~Stock;
+            if (!Missing && Kit==Desired) return Reject(TEXT("Already equipped"));
+            const int Cost=Value(Missing);
+            if (Cash<Cost) return Reject(TEXT("Insufficient funds"));
+            Cash-=Cost;
+            Stock|=Missing;
+            Kit=Desired;
+            Message=FString::Printf(TEXT("Loadout %d equipped   /   $%d spent"),Index+1,Cost);
+            return true;
+        }
         if (Desired&~Stock)
         {
             Message=FString::Printf(TEXT("Missing gear   /   $%d to replace"),Value(Desired&~Stock));
