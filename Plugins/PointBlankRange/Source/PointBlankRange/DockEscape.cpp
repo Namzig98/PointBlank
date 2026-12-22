@@ -106,7 +106,8 @@ void ADock04State::TickEscape()
         const bool Boarded=Op->Life==0 && AtVan(*Op);
         PC->ExitResult=Outcome!=1 ? 4 : Op->Life==2 ? 3 : Boarded ? 1 : 2;
         PC->StyleBonus=NightPremium(IsNightShift() && Outcome==1,Boarded,AlarmSeconds>=0,Extras);
-        PC->Payout=PC->ExitResult==1 ? Share+PC->StyleBonus : PC->ExitResult==3 ? Share/2 : 0;
+        PC->OrderBonus=PC->ExitResult==1 && OrderFilled()?OrderReward:0;
+        PC->Payout=PC->ExitResult==1 ? Share+PC->StyleBonus+PC->OrderBonus : PC->ExitResult==3 ? Share/2 : 0;
         PC->SpentKit=PC->IssuedPersonalKit&~PC->Kit;
         PC->LostKit=(!IsTraining() && PC->ExitResult!=1)?(PC->IssuedPersonalKit&PC->Kit):0;
         PC->LostLoot=AbandonedValue(*Op);

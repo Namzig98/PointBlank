@@ -15,6 +15,35 @@ inline constexpr FItem Items[]={
     {TEXT("Field pack"),TEXT("Adds four backpack cells."),2600},
     {TEXT("Slim lockpick"),TEXT("Single use. Open one safe quietly."),600}
 };
+// Supplier terms apply to personal purchases only. Catalog values still
+// describe the gear at risk, regardless of when it was acquired.
+struct FSupplierTier { int Wins; int Percent; };
+inline constexpr FSupplierTier SupplierTiers[]={{1,10},{3,20},{5,30}};
+
+inline constexpr int Discount(int Extractions)
+{
+    int Percent=0;
+    for (const auto& Tier:SupplierTiers)
+    {
+        if (Extractions<Tier.Wins) break;
+        Percent=Tier.Percent;
+    }
+    return Percent;
+}
+
+inline constexpr int NextTier(int Extractions)
+{
+    for (const auto& Tier:SupplierTiers)
+        if (Extractions<Tier.Wins) return Tier.Wins;
+    return 0;
+}
+
+inline constexpr int Price(int Index,int Extractions)
+{
+    const int Rate=(Index==1 || Index==2 || Index==4)?Discount(Extractions):0;
+    return (Items[Index].Price*(100-Rate)+50)/100;
+}
+
 inline constexpr int PickKit=1<<9;
 // Skip the retired charge bit in existing operator saves.
 inline constexpr int ItemBit(int Index) { return Index==8?PickKit:1<<Index; }

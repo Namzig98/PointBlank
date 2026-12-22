@@ -33,6 +33,8 @@ void ADock04Controller::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
     DOREPLIFETIME(ADock04Controller,BestRaidCut);
     DOREPLIFETIME(ADock04Controller,LastRaidNet);
     DOREPLIFETIME(ADock04Controller,SettledRuns);
+    DOREPLIFETIME_CONDITION(ADock04Controller,Extractions,COND_OwnerOnly);
+    DOREPLIFETIME_CONDITION(ADock04Controller,OrderBonus,COND_OwnerOnly);
     DOREPLIFETIME(ADock04Controller,StyleBonus);
     DOREPLIFETIME(ADock04Controller,bNewBest);
 }
@@ -84,6 +86,7 @@ void ADock04Controller::ServerRegister_Implementation(FGuid Id)
     BestRaidCut=Bank->BestRaidCut;
     LastRaidNet=Bank->LastRaidNet;
     SettledRuns=Bank->SettledRuns;
+    Extractions=Bank->Extractions;
     if (State->IsExpedition())
     {
         auto& Manifest=GetGameInstance()->GetSubsystem<UDockManifest>()->Outbound;
@@ -138,6 +141,7 @@ void ADock04Controller::ServerGear_Implementation(EDockGearAction Action,int32 I
     if (!Bank) { ClientNotice(TEXT("Bank unavailable")); return; }
     HQ::FLoadout Next;
     Next.Cash=Bank->Cash;
+    Next.Extractions=Bank->Extractions;
     Next.Stock=(Bank->Stock&HQ::PersonalMask)|1;
     Next.Kit=HQ::NormalizeKit(Bank->Kit,Next.Stock);
     for (int I=0;I<HQ::PresetCount;++I) Next.Presets[I]=Bank->Presets[I];
@@ -301,6 +305,7 @@ void ADock04Controller::SettleRaid(ADock04State& State)
         if (bRecord) Bank->BestRaidCut=Payout;
         Bank->LastRaidNet=Payout-HQ::Value(SpentKit|LostKit);
         ++Bank->SettledRuns;
+        if (ExitResult==1) ++Bank->Extractions;
     }
     Bank->Cash+=Payout;
     Bank->Receipts.Add(State.RaidId);
@@ -310,5 +315,6 @@ void ADock04Controller::SettleRaid(ADock04State& State)
     BestRaidCut=Bank->BestRaidCut;
     LastRaidNet=Bank->LastRaidNet;
     SettledRuns=Bank->SettledRuns;
+    Extractions=Bank->Extractions;
     bNewBest=bRecord;
 }

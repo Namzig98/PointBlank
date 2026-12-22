@@ -37,6 +37,12 @@ Place static actors in the always-loaded level and assign **Actor Tags** in Unre
 
 With zero recognized tags the current greybox locations apply. With any recognized tag only tagged services are enabled. This prevents invisible shops at legacy coordinates. The markers only supply interactions. Replacing greybox generation, crew starts, travel URLs and layout-specific smoke test waypoints remains part of the map integration.
 
+## NS-13 · Supplier discounts
+
+Use Garage.cmd to keep progress across sessions. Personal Night Shift extractions earn 10% off at one, 20% at three and 30% at five. The discount applies to both rifles and body armor, including replacements through a preset. After one success a 7.62 costs $6,480 and armor costs $3,420. A quiet payroll alone pays $5,100. Add a $750 side order and at least $630 in extras solo to afford the rifle immediately.
+
+Only a successful boarding counts. Failures keep prior discounts. Tutorial clears do not count. Older profiles keep cash, kit and records but start at zero credited extractions because prior job counts include failures. Gear at risk and net on the report use list prices. The actual bill uses current supplier prices.
+
 ## NS-08 · Night Shift results
 
 Bring the payroll back and board the van to earn your cut. Two approaches can earn another $600 per passenger.

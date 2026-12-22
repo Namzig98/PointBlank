@@ -78,6 +78,12 @@ Build the warehouse as a separate greybox with existing props. Start with the al
 3. Compare a clean exit, an early breach return and a forced return with dimensional loot. Verify no duplicate payouts, stranded players or resurrected guards.
 4. Record time to the first decision, longest stretch without a choice, and the moment the crew decided to leave. The ten-minute deadline includes extraction. If players are bored between rooms, shorten the walk before adding enemies.
 
+## NS-13 · Side orders
+
+Press **I** to see two requested goods below the backpack. The server chooses from ordinary finds after placing the manager’s cut, premium freight and traced parcel. It prefers goods in separate containers. Search as usual. A mint outline marks a match once identified. Ordinary draws use five tickets for common goods below $700, three for uncommon goods below $1,200 and one for rare goods. Each bin draws without replacement.
+
+Anyone can stow either item at the van. Both lines must read **IN VAN**. Complete payroll and board to collect $750 per surviving passenger in addition to normal loot value and any $600 approach bonus. Duplicate items pay their ordinary value only. A partial order never blocks departure. The order resets on the next raid.
+
 ## NS-12 · One more stop?
 
 The crew has ten minutes including extraction. Dispatch reveals a traced parcel in Reefer, Lockers, Cold Store or Roof, separate from priority freight. The crew pass opens seals but leaves the tracker armed. Searching is safe. Packing the parcel with live sensors raises the alarm. Cut the panel first to protect the quiet run.

@@ -36,6 +36,7 @@ try {
         Wait-GarageLog 'Garage crew verified players=4'
     } else {
         $procs+=Start-GarageParticipant 0 $base
+        Wait-GarageLog 'Garage supplier verified armor=3040 tiers=3 cash=600'
         Wait-GarageLog 'Garage loadout verified presets=2 cash=600'
         Wait-GarageLog 'Garage dispatch verified tutorial=5 night=6 ready=1'
     }

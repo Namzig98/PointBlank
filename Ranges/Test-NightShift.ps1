@@ -1,10 +1,11 @@
-param([switch]$Yard,[switch]$Risk,[switch]$Panel,[switch]$Cut,[switch]$Crew,[switch]$High,[switch]$Failures,[switch]$Contact,[switch]$Stairs,[switch]$Roster,[switch]$Awareness,[switch]$Pressure,[switch]$FullRoster,[switch]$FixedCrew=$true,[ValidateRange(1,4)][int]$Players=1,[int]$Port=18130)
+param([switch]$Order,[switch]$Yard,[switch]$Risk,[switch]$Panel,[switch]$Cut,[switch]$Crew,[switch]$High,[switch]$Failures,[switch]$Contact,[switch]$Stairs,[switch]$Roster,[switch]$Awareness,[switch]$Pressure,[switch]$FullRoster,[switch]$FixedCrew=$true,[ValidateRange(1,4)][int]$Players=1,[int]$Port=18130)
 if ($Panel -and ($Crew -or $Players -ne 1 -or $Stairs -or $Contact -or $Roster -or $Awareness -or $Failures -or $Pressure -or $FullRoster -or $Cut -or $High)) { throw "Run -Panel separately" }
 if ($Failures -and ($FullRoster -or $Contact -or $Stairs -or $Pressure -or $Awareness -or $Roster)) { throw "Run -Failures separately" }
 if ($FullRoster -and ($Crew -or $Players -ne 1 -or $Stairs -or $Awareness -or $Pressure -or $Contact -or $Roster)) { throw "Run -FullRoster separately" }
 if ($Pressure -and ($Crew -or $Players -ne 1 -or $Roster -or $Awareness)) { throw "Run -Pressure separately" }
 if ($Risk -and $Yard) { throw "Run -Yard separately" }
-if ($Risk -or $Yard) {
+if ($Order -and ($Risk -or $Yard -or $Crew -or $Players -ne 1)) { throw "Run -Order separately" }
+if ($Risk -or $Yard -or $Order) {
     if ($Panel -or $Pressure -or ($Risk -and ($Crew -or $Players -ne 1)) -or $Failures -or $Contact -or $Awareness -or $Roster -or $FullRoster) { throw "Run -Risk or -Yard separately" }
     $Stairs=$true
 }
@@ -34,6 +35,7 @@ function Start-NightParticipant([int]$slot,[string]$url) {
     if ($Stairs) { $flags+=" -NightStairs -NightCrew=$Players -Dock04Guards" }
     if ($FullRoster) { $flags+=" -NightFullRoster" }
     if ($Yard) { $flags+=" -NightYard"; if (!$Crew) { $flags+=" -UseFixedTimeStep -FPS=30" } }
+    if ($Order) { $flags+=" -NightOrder -UseFixedTimeStep -FPS=30" }
     if ($Risk) { $flags+=" -NightRisk -UseFixedTimeStep -FPS=30" }
     if ($Pressure) { $flags+=" -NightPressure -UseFixedTimeStep -FPS=30 -Dock04Guards" }
     if ($Awareness) { $flags+=" -NightAwareness -UseFixedTimeStep -FPS=30" }
@@ -96,6 +98,7 @@ foreach ($pass in 0,1) {
         }
         if ($Stairs) {
             if ($Yard) { Wait-NightEvent "NS12 yard verified" }
+            elseif ($Order) { Wait-NightEvent "NS13 order verified" }
             elseif ($Risk) { Wait-NightEvent "NS12 risk verified" }
             elseif ($Pressure) { Wait-NightEvent "NS02 pressure verified" }
             elseif ($Awareness) { Wait-NightEvent "NS01 awareness verified" }
@@ -122,7 +125,18 @@ foreach ($pass in 0,1) {
             Select-String -Path $log -Pattern 'NS01 (attention|awareness verified|crew verified|cues verified|ascending|upper fire|descended|stairs verified|dispatch|roster verified)'
             continue
         }
+        $garageCapture="$root/Saved/Screenshots/WindowsEditor/NS08_Garage.png"
         Wait-NightEvent 'NS01 bank verified'
+        if (!$pass -and !$Crew -and !$Failures -and !$FullRoster) {
+            # Bank verification and the screenshot request happen on the same frame.
+            # Let Unreal finish writing the supplier view before stopping the process.
+            $limit=(Get-Date).AddSeconds(10)
+            while (!(Test-Path $garageCapture) -or (Get-Item $garageCapture).LastWriteTime -lt $procs[0].StartTime) {
+                if ((Get-Date) -gt $limit) { throw "Missing fresh garage capture for $tag" }
+                Start-Sleep -Milliseconds 150
+            }
+            Start-Sleep -Milliseconds 350
+        }
         if ($Failures -and !$pass) {
             if ($Crew -and (!(Select-String -Path $log -Pattern 'NS10 rescue by teammate verified' -Quiet) -or
                 !(Select-String -Path "$root/Saved/Logs/${tag}_0_[123].log" -Pattern 'NS10 guest verified treatment' -Quiet))) {

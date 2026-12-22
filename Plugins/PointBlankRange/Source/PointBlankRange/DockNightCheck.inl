@@ -181,6 +181,7 @@ void ADock04State::CheckNightShift()
                     ensureAlways(Bank && Bank->Receipts.Num()==2 && Member->Balance==LoudCut+QuietCut-(Member==Host?600:0) && !(Member->Kit&HQ::PickKit));
                 const int ExpectedBest=Failures?0:FMath::Max(LoudCut,QuietCut);
                 const int ExpectedNet=Failures?0:QuietCut-(Member==Host?HQ::Value(HQ::PickKit):0);
+                ensureAlways(Bank && Bank->Extractions==(Failures?0:2) && Member->Extractions==Bank->Extractions);
                 ensureAlways(Bank && Bank->SettledRuns==2 && Member->SettledRuns==2 && Bank->BestRaidCut==ExpectedBest && Bank->LastRaidNet==ExpectedNet);
                 ensureAlways(Member->BestRaidCut==ExpectedBest && Member->LastRaidNet==ExpectedNet);
             }
@@ -298,7 +299,7 @@ void ADock04State::CheckNightShift()
         for (auto* Member:Crew)
         {
             Member->SettleRaid(*this);
-            ensureAlways(!Member->Payout && !Member->Balance && !Member->bBankError);
+            ensureAlways(!Member->Extractions && !Member->OrderBonus && !Member->Payout && !Member->Balance && !Member->bBankError);
             ensureAlways(Member->LostKit==(Trip?0:2));
             ensureAlways(!Member->StyleBonus && !Member->BestRaidCut && Member->LastRaidNet==-HQ::Value(Trip?0:2));
         }
@@ -378,6 +379,71 @@ void ADock04State::CheckNightShift()
                 ensureAlways(Outside==2 && Shots==ReviewTime && !ClosedRoutes);
                 UE_LOG(LogTemp,Display,TEXT("NS12 yard verified guards=%d shots=%d van clear"),Outside,Shots);
                 ReviewIndex=4;
+            }
+            return;
+        }
+        if (FParse::Param(FCommandLine::Get(),TEXT("NightOrder")))
+        {
+            if (!ensureAlways(OrderTypes.Num()==2 && OrderTypes[0]!=OrderTypes[1])) return;
+            if (ReviewIndex<0)
+            {
+                ensureAlways(Op->TeleportTo(FruitCo::VanLoading+FVector(-145,0,96),FRotator::ZeroRotator));
+                ReviewIndex=0;
+            }
+            if (Now<Until) return;
+            if (ReviewIndex<4)
+            {
+                const uint8 Type=OrderTypes[ReviewIndex/2];
+                const int I=Finds.IndexOfByPredicate([Type](const FDockFind& F){return F.Type==Type;});
+                if (!ensureAlways(I>=0)) return;
+                if (!(ReviewIndex%2))
+                {
+                    Finds[I].Drop=Op->GetActorLocation();
+                    Host->ServerRummage(FirstFind+I);
+                    Until=Now+1.7;
+                }
+                else
+                {
+                    Host->ServerPack(FirstFind+I,false);
+                    ensureAlways(Finds[I].Holder==Op && !OrderFilled() && !Host->OrderBonus);
+                    if (ReviewIndex==1)
+                    {
+                        Host->ServerUse();
+                        ensureAlways(Finds[I].Stowed && !OrderFilled());
+                    }
+                    else Host->SetPacking(true);
+                    Until=Now+.55;
+                }
+                ++ReviewIndex;
+            }
+            else if (ReviewIndex==4)
+            {
+                FScreenshotRequest::RequestScreenshot(TEXT("NS13_Order.png"),true,false);
+                Until=Now+.5;
+                ++ReviewIndex;
+            }
+            else if (ReviewIndex==5)
+            {
+                Host->SetPacking(false);
+                Host->ServerUse();
+                ensureAlways(OrderFilled());
+                OpenSafes|=NightShift::Unlocked;
+                DropPoint=Op->GetActorLocation();
+                Host->ServerPack(uint8(EJob::Cash),false);
+                ensureAlways(Carrier==Op);
+                Host->ServerUse();
+                Host->ServerDepart();
+                ensureAlways(bLeaving);
+                ++ReviewIndex;
+            }
+            else if (ReviewIndex==6 && Outcome)
+            {
+                const int64 Old=Host->Balance;
+                Host->SettleRaid(*this);
+                ensureAlways(Outcome==1 && Host->OrderBonus==750 && Host->Payout==CargoValue()+Host->StyleBonus+750);
+                ensureAlways(Host->Extractions==1 && Host->Balance==Old && CrewPaid==Host->Payout);
+                UE_LOG(LogTemp,Display,TEXT("NS13 order verified bonus=%d payout=%d"),Host->OrderBonus,Host->Payout);
+                ++ReviewIndex;
             }
             return;
         }
@@ -1353,7 +1419,7 @@ void ADock04State::CheckNightShift()
             const int64 Old=Member->Balance;
             Member->SettleRaid(*this);
             const int ExpectedCut=Trip?QuietCut:LoudCut;
-            ensureAlways(CrewPaid==Count*ExpectedCut && Member->SettledRuns==Trip+1);
+            ensureAlways(CrewPaid==Count*ExpectedCut && Member->SettledRuns==Trip+1 && Member->Extractions==Trip+1);
             ensureAlways(Member->bNewBest==(!Trip || QuietCut>LoudCut));
             ensureAlways(Member->StyleBonus==((Trip || CheckCut)?600:0));
             ensureAlways(Member->Payout==ExpectedCut && Member->Balance==Old && !Member->bBankError);

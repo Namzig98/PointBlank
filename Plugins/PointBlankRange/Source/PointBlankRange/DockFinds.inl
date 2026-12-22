@@ -159,6 +159,51 @@ TArray<EJob,TInlineAllocator<4>> NearbyFinds(const ADock04State& State,const ACo
     return Result;
 }
 #include "DockRisk.inl"
+
+namespace Buyer
+{
+int Grade(uint8 Type)
+{
+    const int Value=Catalog[Type-1].Value;
+    return Value>=3000?3:Value>=1200?2:Value>=700?1:0;
+}
+int Draw(const TArray<uint8>& Pool)
+{
+    constexpr int Tickets[]={5,3,1,1};
+    int Total=0;
+    for (uint8 Type:Pool) Total+=Tickets[Grade(Type)];
+    int Roll=FMath::RandHelper(Total);
+    for (int I=0;I<Pool.Num();++I)
+        if ((Roll-=Tickets[Grade(Pool[I])])<0) return I;
+    return 0;
+}
+
+// Choose after all special slots have replaced their ordinary rolls.
+// Prefer two goods that cannot both be found in the same container.
+void Assign(ADock04State& State)
+{
+    TMap<uint8,int32> Locations;
+    for (int I=0;I<State.Finds.Num();++I)
+    {
+        const uint8 Type=State.Finds[I].Type;
+        if ((Type>=1 && Type<=10) || (Type>=16 && Type<=20))
+            Locations.FindOrAdd(Type)|=1<<(I/PerBox);
+    }
+    TArray<FIntPoint> Separate,Pairs;
+    for (const auto& A:Locations)
+        for (const auto& B:Locations)
+            if (A.Key<B.Key)
+            {
+                Pairs.Emplace(A.Key,B.Key);
+                if (!(A.Value&B.Value)) Separate.Emplace(A.Key,B.Key);
+            }
+    const auto& Options=Separate.IsEmpty()?Pairs:Separate;
+    State.OrderTypes.Reset();
+    if (Options.IsEmpty()) return;
+    const auto Pair=Options[FMath::RandHelper(Options.Num())];
+    State.OrderTypes={uint8(Pair.X),uint8(Pair.Y)};
+}
+}
 void BuildLockboxes(FDockBuilder& Map,ADock04State& State)
 {
     using namespace Dock04;
@@ -199,7 +244,7 @@ void BuildLockboxes(FDockBuilder& Map,ADock04State& State)
             const int PremiumSlot=I==PremiumBox?FMath::RandRange(0,N-1):INDEX_NONE;
             for (int J=0;J<N;++J)
             {
-                const int K=SafeLayout?0:FMath::RandRange(0,Choices.Num()-1);
+                const int K=SafeLayout?0:Buyer::Draw(Choices);
                 auto& Find=State.Finds[I*PerBox+J];
                 Find.Type=SafeLayout?SafeTypes[J]:Choices[K];
                 if (I==OffBooks::Office && J==0) Find.Type=OffBooks::Live;
@@ -257,6 +302,7 @@ void BuildLockboxes(FDockBuilder& Map,ADock04State& State)
     if (PremiumBox!=INDEX_NONE)
     {
         TraceParcel::Assign(State,PremiumBox);
+        Buyer::Assign(State);
         ensureAlways(Freight::SpecialBox(State)==PremiumBox && State.Finds[OffBooks::Index].Type==OffBooks::Live);
         UE_LOG(LogTemp,Display,TEXT("NS05 consignment assigned to %s"),Freight::Room(PremiumBox));
     }

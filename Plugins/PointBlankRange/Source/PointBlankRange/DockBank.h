@@ -33,5 +33,6 @@ public:
     UPROPERTY() int32 BestRaidCut=0;
     UPROPERTY() int32 LastRaidNet=0;
     UPROPERTY() int32 SettledRuns=0;
+    UPROPERTY() int32 Extractions=0;
     UPROPERTY() TArray<FGuid> Receipts;
 };

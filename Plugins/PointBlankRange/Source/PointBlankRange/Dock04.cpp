@@ -315,6 +315,14 @@ int32 ADock04State::AbandonedValue(const ACoopOperator& Op) const
     return Value;
 }
 
+bool ADock04State::OrderFilled() const
+{
+    if (!IsNightShift() || OrderTypes.Num()!=2 || OrderTypes[0]==OrderTypes[1]) return false;
+    for (uint8 Type:OrderTypes)
+        if (!Type || !Finds.ContainsByPredicate([Type](const FDockFind& F){return F.Type==Type && F.Stowed;})) return false;
+    return true;
+}
+
 int32 ADock04State::CargoValue() const
 {
     if (IsTraining()) return (Progress&Delivered)?TrainingAward:0;
@@ -406,6 +414,7 @@ void ADock04Controller::UseNearby(uint8 Requested,uint8 Place)
     }
     if (!Requested && State->AtVan(*Operator))
     {
+        const bool WasFilled=State->OrderFilled();
         for (auto& F : State->Finds)
             if (F.Holder==Operator)
             {
@@ -414,6 +423,8 @@ void ADock04Controller::UseNearby(uint8 Requested,uint8 Place)
                 if (State->IsTraining() && F.Type==Killhouse::Bills) State->Progress|=Delivered;
                 State->ForceNetUpdate();
             }
+        if (!WasFilled && State->OrderFilled())
+            ClientPackNotice(FString::Printf(TEXT("Side order secured. Board for +$%d each."),State->OrderReward));
     }
     for (const auto& Task : Tasks(*State,*Operator))
     {
@@ -486,6 +497,7 @@ void ADock04State::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
     DOREPLIFETIME(ADock04State,ReadyCount);
     DOREPLIFETIME(ADock04State,Outcome);
     DOREPLIFETIME(ADock04State,Finds);
+    DOREPLIFETIME(ADock04State,OrderTypes);
     DOREPLIFETIME(ADock04State,CashCell);
     DOREPLIFETIME(ADock04State,Carrier);
     DOREPLIFETIME(ADock04State,DropPoint);

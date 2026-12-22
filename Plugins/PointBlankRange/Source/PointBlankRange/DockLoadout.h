@@ -17,12 +17,17 @@ inline constexpr int LoadoutPanel=5;
 inline constexpr int PresetCount=2;
 inline constexpr int PrimaryMask=2|4;
 
-inline int Value(int Mask)
+inline constexpr int RestockCost(int Mask,int Extractions)
 {
     int Total=0;
     for (int I=1;I<ItemCount;++I)
-        if (Mask&ItemBit(I)) Total+=Items[I].Price;
+        if (Mask&ItemBit(I)) Total+=Price(I,Extractions);
     return Total;
+}
+
+inline int Value(int Mask)
+{
+    return RestockCost(Mask,0);
 }
 
 inline int NormalizeKit(int Kit,int Stock)
@@ -39,6 +44,7 @@ struct FLoadout
     int Stock=1;
     int Kit=1;
     int Presets[PresetCount]={};
+    int Extractions=0;
 
     bool Change(EDockGearAction Action,int Index,int NearbyStation,FString& Message);
 };

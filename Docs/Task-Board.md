@@ -8,6 +8,14 @@
 
 Integration owns the [player and mission boundaries](Technical-Standards.md#player-and-mission-boundaries). Level design owns the Night Shift layout separately. Keep the current playable layout available through review of the Blender pass.
 
+## NS-13 · Loot and supplier progression
+
+Integration, Systems 09, UI 10 and QA 12 on 49c2739. Decide whether to detour for a [two-item order](Payroll-Night-Shift.md#ns-13--side-orders) or leave with payroll. Only stowed goods qualify. A surviving passenger should see $750 once, the [next supplier tier](Garage.md#ns-13--supplier-discounts) and an affordable upgrade after returning. Existing combat, loss, security, payroll and map rules stand.
+
+**Scripted checks.** Win64 Development Editor, architecture and garage checks passed. Test-NightShift -Order moved an offshore drive and cigars to the alley for isolated rummage, pickup and stow checks. A partial order earned nothing. Settlement produced $7,350 including $750 once. Solo -Cut returned $13,800 after two runs and a lockpick purchase. -Failures returned $0 with zero credited extracts after wipe and timeout. Four-player -Crew -Cut passed two trips and restart with $10,650 on the host. Standard solo restart retained $9,000. The garage showed two credits, 10% off and a $6,480 rifle. Reviewed inventory and results captures at 1280 × 800 and wipe at 960 × 540.
+
+**Director review.** Anthony approved NS-13 for development after the garage playtest. During [VS-01](VS-01.md), Anthony and QA compare a payroll-only escape to chasing a side order. Check whether the first purchase changes the second loadout and whether the bonus warrants another search. Reward amounts and supplier thresholds remain tuning choices. A split delivery by two human players is unverified.
+
 ## NS-12 · Ten-minute Night Shift | VS-01 · Session review
 
 Integration, Gameplay 01 and Systems 09 on 9b32736. Decide whether the crew should risk a traced parcel or leave with payroll. [Rules](Payroll-Night-Shift.md#ns-12--one-more-stop) · [QA 12 baseline and retest](VS-01.md). One armed pickup should sound the alarm. Cutting the panel should keep both shutters open. Confirmed contact or drilling still brings armed defenders. Leave with $7,500 aboard and check for $8,100 solo including premium. No extension when calling departure late.

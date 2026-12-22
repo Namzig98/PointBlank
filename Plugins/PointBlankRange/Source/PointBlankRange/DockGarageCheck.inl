@@ -212,6 +212,65 @@ void ADock04Controller::CheckGarage(ADock04State& State)
             Test.Cash=7200;
             ensureAlways(!Test.Change(EDockGearAction::RestockPreset,0,0,Feedback) && Test.Cash==7200);
             ensureAlways(Test.Change(EDockGearAction::RestockPreset,0,2,Feedback) && Test.Kit==5 && Test.Stock==7 && !Test.Cash);
+            // NS-13. Exercise thresholds, cap and matched transactions at each tier.
+            constexpr int Rates[]={0,10,10,20,20,30,30};
+            constexpr int Goals[]={1,3,3,5,5,0,0};
+            constexpr int Prices[]={0,4500,7200,900,3800,1250,5000,2600,600};
+            static_assert(UE_ARRAY_COUNT(Prices)==HQ::ItemCount);
+            for (int Wins=0;Wins<=6;++Wins)
+            {
+                ensureAlways(HQ::Discount(Wins)==Rates[Wins] && HQ::NextTier(Wins)==Goals[Wins]);
+                for (int I=0;I<HQ::ItemCount;++I)
+                {
+                    const int Cost=(I==1 || I==2 || I==4)?Prices[I]*(100-Rates[Wins])/100:Prices[I];
+                    ensureAlways(HQ::Price(I,Wins)==Cost && HQ::Value(HQ::ItemBit(I))==Prices[I]);
+                    if (!I) continue;
+                    HQ::FLoadout Buyer;
+                    Buyer.Extractions=Wins;
+                    Buyer.Cash=Cost-1;
+                    const int Shop=I<=2?1:2;
+                    ensureAlways(!Buyer.Change(EDockGearAction::BuyEquip,I,Shop,Feedback) &&
+                        Buyer.Stock==1 && Buyer.Kit==1 && Buyer.Cash==Cost-1);
+                    Buyer.Cash=Cost;
+                    ensureAlways(Buyer.Change(EDockGearAction::BuyEquip,I,Shop,Feedback) &&
+                        Buyer.Stock==(1|HQ::ItemBit(I)) && Buyer.Kit==Buyer.Stock && !Buyer.Cash);
+                    Buyer.Cash=Cost;
+                    ensureAlways(!Buyer.Change(EDockGearAction::BuyStash,I,Shop,Feedback) && Buyer.Cash==Cost);
+                }
+                // Own the carbine already. Acquire only missing armor and a full-price pick.
+                HQ::FLoadout Refill;
+                Refill.Extractions=Wins;
+                Refill.Stock=3;
+                const int Desired=3|16|HQ::PickKit;
+                Refill.Presets[0]=Desired;
+                const int Due=3800*(100-Rates[Wins])/100+600;
+                ensureAlways(HQ::RestockCost(Desired&~Refill.Stock,Wins)==Due);
+                Refill.Cash=Due-1;
+                ensureAlways(!Refill.Change(EDockGearAction::RestockPreset,0,2,Feedback) &&
+                    Refill.Cash==Due-1 && Refill.Stock==3 && Refill.Kit==1 && Refill.Presets[0]==Desired);
+                Refill.Cash=Due;
+                ensureAlways(Refill.Change(EDockGearAction::RestockPreset,0,2,Feedback) &&
+                    Refill.Stock==Desired && Refill.Kit==Desired && !Refill.Cash);
+            }
+
+            // The disposable account owns the discount. A stash purchase must
+            // survive a disk reload without changing either saved loadout.
+            auto* SupplierBank=UDockBank::LoadExisting(AccountSlot);
+            if (!ensureAlways(SupplierBank && !SupplierBank->Extractions && !Extractions)) return;
+            SupplierBank->Extractions=3;
+            SupplierBank->Cash=3640;
+            if (!ensureAlways(SupplierBank->SaveTo(AccountSlot))) return;
+            Extractions=3;
+            Balance=3640;
+            const int PriorKit=Kit;
+            const int PriorStock=Stock;
+            ServerGear(EDockGearAction::BuyStash,4);
+            ensureAlways(Balance==600 && Stock==(PriorStock|16) && Kit==PriorKit);
+            const auto* Reloaded=UDockBank::LoadExisting(AccountSlot);
+            ensureAlways(Reloaded && Reloaded->Extractions==3 && Reloaded->Cash==600 &&
+                Reloaded->Stock==Stock && Reloaded->Kit==PriorKit && Reloaded->Presets[0]==3 &&
+                Reloaded->Presets[1]==PriorKit);
+            UE_LOG(LogTemp,Display,TEXT("Garage supplier verified armor=3040 tiers=3 cash=600"));
             auto* Garage=CastChecked<ADockGarageState>(&State);
             ensureAlways(!Garage->NearbyStation(DockGarage::Armory+FVector(0,0,350)));
             // Stand in for a designer-placed marker without editing either map.

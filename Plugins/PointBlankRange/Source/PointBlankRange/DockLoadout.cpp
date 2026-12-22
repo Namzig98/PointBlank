@@ -21,7 +21,7 @@ bool HQ::FLoadout::Change(EDockGearAction Action,int Index,int NearbyStation,FSt
             if (NearbyStation!=1 && NearbyStation!=2) return Reject(TEXT("Visit either shop"));
             const int Missing=Desired&~Stock;
             if (!Missing && Kit==Desired) return Reject(TEXT("Already equipped"));
-            const int Cost=Value(Missing);
+            const int Cost=RestockCost(Missing,Extractions);
             if (Cash<Cost) return Reject(TEXT("Insufficient funds"));
             Cash-=Cost;
             Stock|=Missing;
@@ -31,7 +31,7 @@ bool HQ::FLoadout::Change(EDockGearAction Action,int Index,int NearbyStation,FSt
         }
         if (Desired&~Stock)
         {
-            Message=FString::Printf(TEXT("Missing gear   /   $%d to replace"),Value(Desired&~Stock));
+            Message=FString::Printf(TEXT("Missing gear   /   $%d to replace"),RestockCost(Desired&~Stock,Extractions));
             return false;
         }
         if (Kit==Desired) return Reject(TEXT("Already equipped"));
@@ -53,8 +53,9 @@ bool HQ::FLoadout::Change(EDockGearAction Action,int Index,int NearbyStation,FSt
     {
         if (NearbyStation!=(Index<=2?1:2)) return Reject(TEXT("Visit the correct shop"));
         if (Stock&Bit) return Reject(TEXT("Already owned"));
-        if (Cash<Items[Index].Price) return Reject(TEXT("Insufficient funds"));
-        Cash-=Items[Index].Price;
+        const int Cost=Price(Index,Extractions);
+        if (Cash<Cost) return Reject(TEXT("Insufficient funds"));
+        Cash-=Cost;
         Stock|=Bit;
         if (Action==ActionType::BuyStash)
         {

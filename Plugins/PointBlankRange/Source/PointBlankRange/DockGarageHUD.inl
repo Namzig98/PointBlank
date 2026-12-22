@@ -36,6 +36,19 @@
     Redline->Image(nullptr,GL,GH-73,GR-GL,1,Rule);
     Redline->Label(GL,GH-57,TEXT("PERSONAL CASH"),Paper,17,false,false,false,false,52);
     Redline->Label(GL+146,GH-61,Dollars(PC->Balance),Gold,22,false,false,false,true);
+    const auto Quote=[&](int Index){return HQ::Price(Index,PC->Extractions);};
+    // Keep the same personal progression strip visible at every station.
+    const int NextGoal=HQ::NextTier(PC->Extractions);
+    const int Rate=HQ::Discount(PC->Extractions);
+    const FString TargetText=NextGoal?
+        FString::Printf(TEXT("%d / %d extracts    /    Next    %d%% off"),PC->Extractions,NextGoal,HQ::Discount(NextGoal)):
+        FString::Printf(TEXT("%d extracts    /    Maximum discount"),PC->Extractions);
+    Redline->Image(nullptr,GC-199,22,398,70,Ink);
+    Redline->Label(GC,28,Rate?FString::Printf(TEXT("SUPPLIER    /    %d%% OFF RIFLES + ARMOR"),Rate):
+        FString(TEXT("SUPPLIER    /    RIFLES + ARMOR")),Paper,17,false,false,true,true);
+    Redline->Label(GC,52,TargetText,Gold,16,false,false,true);
+    for (int I=0;I<5;++I)
+        Redline->Image(nullptr,GC-175+71*I,79,66,4,I<PC->Extractions?Amber:Rule);
     if (!Station)
     {
         const int32 Nearby=FMath::Clamp<int32>(PC->HQStation(),0,4);
@@ -45,8 +58,8 @@
             // Suggest an affordable unowned upgrade without spending or selecting it.
             int Upgrade=0;
             for (int I=1;I<HQ::ItemCount;++I)
-                if (!(PC->Stock&HQ::ItemBit(I)) && HQ::Items[I].Price<=PC->Balance &&
-                    HQ::Items[I].Price>HQ::Items[Upgrade].Price) Upgrade=I;
+                if (!(PC->Stock&HQ::ItemBit(I)) && Quote(I)<=PC->Balance &&
+                    Quote(I)>Quote(Upgrade)) Upgrade=I;
             const float CardHeight=Upgrade?96.f:68.f;
             Redline->Image(nullptr,GL,149,358,CardHeight,Ink);
             Redline->Image(nullptr,GL,149,3,CardHeight,Amber);
@@ -55,7 +68,7 @@
             Redline->Label(GL+14,183,TEXT("Last net after kit    ")+NetText,PC->LastRaidNet<0?Red:Mint,18);
             if (Upgrade)
                 Redline->Label(GL+14,211,FString(Upgrade<3?TEXT("Armory    /    "):TEXT("Supplies    /    "))+
-                    HQ::Items[Upgrade].Name+TEXT("    ")+Dollars(HQ::Items[Upgrade].Price),Paper,17);
+                    HQ::Items[Upgrade].Name+TEXT("    ")+Dollars(Quote(Upgrade)),Paper,17);
         }
         Redline->Label(GL,GH-185,TEXT("[ L ]   STASH  /  LOADOUT"),Gold,16,false,false,false,false,80);
         Redline->Label(GL,GH-154,TEXT("Armory and supplies   /   Buy gear"),Paper,19);
@@ -93,7 +106,7 @@
                 Title=FString(HQ::Items[I].Name).ToUpper();
                 if (!I || (PC->Kit & (HQ::ItemBit(I)))) Status=TEXT("EQUIPPED");
                 else if (PC->Stock & (HQ::ItemBit(I))) Status=TEXT("STASHED");
-                else Status=Locker?TEXT("NOT OWNED"):Dollars(HQ::Items[I].Price);
+                else Status=Locker?TEXT("NOT OWNED"):Dollars(Quote(I));
             }
             else if (Planning)
             {
@@ -135,7 +148,7 @@
                     {
                         Summary+=(Mask&4)?TEXT("7.62"):(Mask&2)?TEXT("5.56"):TEXT("Pistol");
                         Summary+=TEXT("   /   ")+Dollars(HQ::Value(Mask));
-                        if (Mask&~PC->Stock) Summary+=TEXT("   /   Missing gear");
+                        if (Mask&~PC->Stock) Summary+=TEXT("   /   Restock ")+Dollars(HQ::RestockCost(Mask&~PC->Stock,PC->Extractions));
                         else if (Mask==PC->Kit) Summary+=TEXT("   /   Active");
                     }
                     Redline->Label(InfoX,GM+12+P*32,Summary,Paper,18);
@@ -152,15 +165,18 @@
             {
                 if (I==4 || I==7)
                     Redline->Image(GArt(I==4?EArt::Armor:EArt::Daypack),InfoX,GM-12,I==4?90:81,90);
-            Redline->Label(InfoX,GM+96,
+                if (I!=4 || !Rate) Redline->Label(InfoX,GM+96,
                     ((HQ::ItemBit(I))&HQ::PickKit)?TEXT("ONE SAFE   /   DRILL INCLUDED"):TEXT("LIMIT   /   ONE PER OPERATOR"),Gold,16);
             }
+            const int Saved=HQ::Items[I].Price-Quote(I);
+            if (!Locker && Saved>0)
+                Redline->Label(InfoX,GM+96,TEXT("List  ")+Dollars(HQ::Items[I].Price)+TEXT("    /    Supplier saves  ")+Dollars(Saved),Mint,17);
             if (!I) Action=TEXT("Standard issue   /   Always equipped");
             else if (Equipped) Action=TEXT("[ ENTER ]   UNEQUIP");
             else if (Owned) Action=TEXT("[ ENTER ]   EQUIP");
-            else if (Locker) Action=(I<3?TEXT("Armory   /   "):TEXT("Supplies   /   "))+Dollars(HQ::Items[I].Price);
-            else if (PC->Balance<HQ::Items[I].Price) Action=TEXT("Need ")+Dollars(HQ::Items[I].Price-PC->Balance)+TEXT(" more");
-            else Action=TEXT("[ ENTER ]   BUY + EQUIP    /    ")+Dollars(HQ::Items[I].Price);
+            else if (Locker) Action=(I<3?TEXT("Armory   /   "):TEXT("Supplies   /   "))+Dollars(Quote(I));
+            else if (PC->Balance<Quote(I)) Action=TEXT("Need ")+Dollars(Quote(I)-PC->Balance)+TEXT(" more");
+            else Action=TEXT("[ ENTER ]   BUY + EQUIP    /    ")+Dollars(Quote(I));
         }
         else
         {
@@ -204,7 +220,7 @@
         if (Vendor && !Locker)
             for (int P=0;P<HQ::PresetCount;++P)
                 if (PC->Presets[P])
-                    Redline->Label(InfoX,GM-210+P*27,FString::Printf(TEXT("SHIFT + %d   /   Restock + equip    "),P+1)+Dollars(HQ::Value(PC->Presets[P]&~PC->Stock)),Paper,16);
+                    Redline->Label(InfoX,GM-210+P*27,FString::Printf(TEXT("SHIFT + %d   /   Restock + equip    "),P+1)+Dollars(HQ::RestockCost(PC->Presets[P]&~PC->Stock,PC->Extractions)),Paper,16);
     }
     if (!PC->HQNote.IsEmpty())
     {

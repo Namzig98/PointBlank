@@ -60,10 +60,22 @@ Row(L,M,266,TEXT("Payroll"),Dollars(Payroll),White);
 Row(L,M,300,TEXT("Extra valuables"),Dollars(Cargo-Payroll),White);
 Row(L,M,334,TEXT("Crew paid"),State->bDevSandbox?FString(TEXT("Practice")):Dollars(State->CrewPaid),Paper);
 Redline->Image(nullptr,L,Y+372,M-L,1,Rule);
-Row(L,M,386,TEXT("Guards down"),FString::FromInt(State->GuardsDown),White);
-Row(L,M,420,TEXT("Crew survived"),FString::Printf(TEXT("%d / %d"),State->Survived,State->DeployedCrew),White);
-Row(L,M,454,TEXT("Aboard at end"),FString::Printf(TEXT("%d / %d"),int32(State->Passengers),State->DeployedCrew),White);
+Row(L,M,378,TEXT("Guards down"),FString::FromInt(State->GuardsDown),White);
+Row(L,M,405,TEXT("Crew survived"),FString::Printf(TEXT("%d / %d"),State->Survived,State->DeployedCrew),White);
+Row(L,M,432,TEXT("Aboard at end"),FString::Printf(TEXT("%d / %d"),int32(State->Passengers),State->DeployedCrew),White);
 
+if (Paid)
+{
+    const int Wins=PC->Extractions;
+    const int Goal=HQ::NextTier(Wins);
+    const int Discount=HQ::Discount(Wins);
+    const bool Unlocked=PC->ExitResult==1 && Wins>0 && Discount>HQ::Discount(Wins-1);
+    Redline->Image(nullptr,L,Y+464,M-L,1,Rule);
+    Redline->Label(L,Y+472,Unlocked?TEXT("SUPPLIER UPGRADED"):TEXT("SUPPLIER"),Unlocked?Mint:Paper,17,false,false,false,true);
+    Redline->Label(M,Y+472,FString::Printf(TEXT("%d%% OFF RIFLES + ARMOR"),Discount),Gold,16,false,true);
+    Redline->Label(L,Y+498,Goal?FString::Printf(TEXT("%d / %d extracts    /    Next discount   %d%%"),Wins,Goal,HQ::Discount(Goal)):
+        FString::Printf(TEXT("%d extracts    /    Maximum discount"),Wins),Paper,17);
+}
 Redline->Label(P,Y+169,TEXT("YOUR PAYOUT"),Paper,18,false,false,false,true,55);
 Redline->Label(R,Y+169,Status,PC->ExitResult==1?Mint:Gold,18,false,true);
 Redline->Label(P,Y+201,PC->bBankError?FString(TEXT("SAVE FAILED")):State->bDevSandbox?FString(TEXT("TEST RUN")):
@@ -72,13 +84,12 @@ if (Paid && Reveal>=1.f && PC->BestRaidCut>0)
     Redline->Label(R,Y+216,PC->bNewBest?FString(TEXT("NEW BEST")):TEXT("BEST    ")+Dollars(PC->BestRaidCut),
         PC->bNewBest?Mint:Muted,19,false,true);
 const int32 Net=PC->Payout-HQ::Value(PC->SpentKit|PC->LostKit);
-if (Paid && PC->StyleBonus>0)
-    Row(P,R,260,TEXT("Base cut before bonus"),Dollars(PC->Payout-PC->StyleBonus),White);
-else
-    Row(P,R,260,TEXT("Bonus"),Paid?TEXT("None"):TEXT("--"),Muted);
-Row(P,R,290,TEXT("Net after kit costs"),Paid?(Net<0?TEXT("-")+Dollars(-Net):Dollars(Net)):FString(TEXT("--")),Paid && Net<0?Red:White);
-Row(P,R,320,TEXT("Bank balance"),Paid?Dollars(PC->Balance):FString(TEXT("Unavailable")),White);
-Row(P,R,350,TEXT("Loot left behind"),Dollars(PC->LostLoot),PC->LostLoot?Gold:White);
+Row(P,R,253,TEXT("Base cut"),Paid?Dollars(PC->Payout-PC->StyleBonus-PC->OrderBonus):FString(TEXT("--")),White);
+Row(P,R,278,TEXT("Side order"),Paid?(PC->OrderBonus?TEXT("+")+Dollars(PC->OrderBonus):FString(TEXT("None"))):FString(TEXT("--")),
+    Paid && PC->OrderBonus?Mint:Muted);
+Row(P,R,303,TEXT("Net at list prices"),Paid?(Net<0?TEXT("-")+Dollars(-Net):Dollars(Net)):FString(TEXT("--")),Paid && Net<0?Red:White);
+Row(P,R,328,TEXT("Bank balance"),Paid?Dollars(PC->Balance):FString(TEXT("Unavailable")),White);
+Row(P,R,353,TEXT("Loot left behind"),Dollars(PC->LostLoot),PC->LostLoot?Gold:White);
 Redline->Image(nullptr,P,Y+382,R-P,1,Rule);
 Redline->Label(P,Y+388,TEXT("YOUR KIT"),Paper,17,false,false,false,true,55);
 // Two columns fit all eight optional item types, even on a wipe.

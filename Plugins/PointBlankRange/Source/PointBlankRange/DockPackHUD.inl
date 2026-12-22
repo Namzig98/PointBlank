@@ -128,9 +128,16 @@ if (PC->bPacking && !Op->Life)
         if (IsFind(K) && Freight::IsSpecial(State->Finds[uint8(K)-FirstFind].Type))
         {
             Frame(X,Y,DX,DY,Gold);
-            Print(X+6,Y+DY-19,TEXT("RARE"),Gold,14,true);
+            Print(X+6,Y+DY-19,TEXT("PREMIUM"),Gold,14,true);
         }
         LootArt(K,X,Y,DX,DY);
+        if (State->IsNightShift() && IsFind(K))
+        {
+            const uint8 Type=State->Finds[uint8(K)-FirstFind].Type;
+            if (State->OrderTypes.Contains(Type)) Frame(X,Y,DX,DY,Mint);
+            else if (Type && Buyer::Grade(Type)<3)
+                Box(X,Y,3,DY,Buyer::Grade(Type)==2?Gold:Buyer::Grade(Type)==1?FLinearColor(.2f,.58f,1.f):Line);
+        }
         Print(X+6,Y+3,LabelFor(K,DX),Required?Mint:White,DX<100?14:16);
         if (IsFind(K) && State->Finds[uint8(K)-FirstFind].Type==TraceParcel::Type)
         {
@@ -152,7 +159,7 @@ if (PC->bPacking && !Op->Life)
     // that live outside the backpack grid.
     const int LootHeight=InBox?500:380;
     Panel(20,318,550);
-    Panel(BagX,341,State->IsTraining()?580:550);
+    Panel(BagX,341,State->OrderTypes.Num()==2?590:State->IsTraining()?580:550);
     Panel(NearbyX,InBox?355:391,LootHeight);
     #include "DockEquipment.inl"
     Layer(EArt::Backpack,350,153,210,48);
@@ -204,6 +211,26 @@ if (PC->bPacking && !Op->Life)
         Print(Left,643,TEXT("REQUIRED    /    MARKED BILLS"),Mint,16);
         Print(Left,670,TEXT("Choose a load. Extras are practice only."),White,15);
     }
+    if (State->OrderTypes.Num()==2)
+    {
+        Print(Left,635,TEXT("SIDE ORDER   /   STOW BOTH"),Mint,15,true);
+        Print(Right,635,FString::Printf(TEXT("+$%d each"),State->OrderReward),Gold,15,false,true);
+        for (int I=0;I<2;++I)
+        {
+            const uint8 Type=State->OrderTypes[I];
+            if (!Type || Type>UE_ARRAY_COUNT(Catalog)) continue;
+            bool Secured=false,Carried=false;
+            for (const auto& F:State->Finds)
+                if (F.Type==Type)
+                {
+                    Secured|=F.Stowed;
+                    Carried|=F.Holder!=nullptr;
+                }
+            Print(Left,658+I*21,Catalog[Type-1].Name,White,16);
+            Print(Right,658+I*21,Secured?TEXT("IN VAN"):Carried?TEXT("CARRIED"):TEXT("FIND"),
+                Secured?Mint:Carried?Gold:White,15,false,true);
+        }
+    }
     const int VX=BoxX,VR=InBox?VX+Columns*Pitch-3:NearbyX+366;
     const bool Over=Dropping && FPackView::Column(PC->PackCursor)==0;
     if (Over) Frame(NearbyX,130,InBox?355:391,LootHeight,Mint);
@@ -253,6 +280,13 @@ if (PC->bPacking && !Op->Life)
         const auto D=ShapeOf(*State,Focus,Dragging?PC->bRotateItem:
             (Pack.Contents.Contains(Focus)?(PositionOf(*State,Focus)&Rotated)!=0:
             InBox && IsFind(Focus) && (State->Finds[uint8(Focus)-FirstFind].BoxCell&Rotated)));
+        if (State->IsNightShift() && IsFind(Focus))
+        {
+            const uint8 Type=State->Finds[uint8(Focus)-FirstFind].Type;
+            constexpr const TCHAR* Grades[]={TEXT("COMMON"),TEXT("UNCOMMON"),TEXT("RARE"),TEXT("PREMIUM")};
+            const bool Wanted=State->OrderTypes.Contains(Type);
+            if (Type) Print(VX,InfoY+41,FString(Grades[Buyer::Grade(Type)])+(Wanted?TEXT("    /    SIDE ORDER"):TEXT("")),Wanted?Mint:White,14,true);
+        }
         if (IsFind(Focus) && State->Finds[uint8(Focus)-FirstFind].Type==TraceParcel::Type && TraceParcel::Armed(*State))
             Print(VX,InfoY+65,TEXT("Pickup trips alarm. Cut sensors first."),Gold,16);
         else Print(VX,InfoY+65,FString::Printf(TEXT("%s    %d x %d    %s"),*ItemName(Focus),D.X,D.Y,*Money(ValueOf(Focus))),Gold,17);

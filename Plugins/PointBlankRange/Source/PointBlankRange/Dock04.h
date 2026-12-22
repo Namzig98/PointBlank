@@ -111,6 +111,8 @@ public:
     UPROPERTY(Replicated) int32 BestRaidCut=0;
     UPROPERTY(Replicated) int32 LastRaidNet=0;
     UPROPERTY(Replicated) int32 SettledRuns=0;
+    UPROPERTY(Replicated) int32 Extractions=0;
+    UPROPERTY(Replicated) int32 OrderBonus=0;
     UPROPERTY(Replicated) int32 StyleBonus=0;
     UPROPERTY(Replicated) bool bNewBest=false;
     UPROPERTY(Replicated) int32 Payout=0;
@@ -255,6 +257,9 @@ public:
     static constexpr int32 PayrollPerOperator=4500;
     int32 PayrollValue() const;
     int32 AbandonedValue(const ACoopOperator& Op) const;
+    UPROPERTY(Replicated) TArray<uint8> OrderTypes;
+    static constexpr int32 OrderReward=750;
+    bool OrderFilled() const;
     int32 CargoValue() const;
     int32 LoadedCount() const;
     UPROPERTY(Replicated) uint8 CashCell=0;
