@@ -7,6 +7,7 @@ if (Stairs && Count==4 && FParse::Param(FCommandLine::Get(),TEXT("NightSplitOrde
     static FString FirstOwner,Missed;
     static int PaidCut=0;
     static const bool Disconnect=FParse::Param(FCommandLine::Get(),TEXT("NightLeaveOnRetry"));
+    static const bool LateLoad=FParse::Param(FCommandLine::Get(),TEXT("NightLateLoad"));
     // A disconnected passenger rejoins only on the clean process restart.
     const int AtHome=Disconnect && Returned?3:4;
     if (IsGarage() && HasAuthority() && (Returned || FParse::Param(FCommandLine::Get(),TEXT("SliceReload"))))
@@ -118,9 +119,23 @@ if (Stairs && Count==4 && FParse::Param(FCommandLine::Get(),TEXT("NightSplitOrde
             // barrier is mission state replicated to all three guests.
             static bool FirstCourier=false;
             if ((ReviewIndex==1 && First.Holder==LocalPawn && (OpenSafes&NightShift::Unlocked)) ||
-                (ReviewIndex==3 && Second.Holder==LocalPawn && Carrier))
+                (ReviewIndex==3 && Second.Holder==LocalPawn && (LateLoad?bLeaving:Carrier!=nullptr)))
             {
                 FirstCourier=ReviewIndex==1;
+                if (!FirstCourier && LateLoad)
+                {
+                    if (!LoadedCount() || !AtVan(*LocalPawn)) return;
+                    if (!ensureAlways(!OrderFilled() && !Outcome && Deadline>GetServerWorldTimeSeconds())) return;
+                    if (!ShowTransferAt)
+                    {
+                        SliceFrame(TEXT("UI02_LateLoad.png"),true,false);
+                        ShowTransferAt=GetWorld()->TimeSeconds+.65;
+                        return;
+                    }
+                    if (GetWorld()->TimeSeconds<ShowTransferAt) return;
+                    Host->ServerUse(); // Deliberate duplicate during departure.
+                    UE_LOG(LogTemp,Display,TEXT("UI02 guest stowing during departure"));
+                }
                 Host->ServerUse();
                 UE_LOG(LogTemp,Display,TEXT("NS17 guest stow sent item=%d"),ReviewIndex==1?int(ItemA):int(ItemB));
                 ReviewIndex=4;
@@ -207,6 +222,12 @@ if (Stairs && Count==4 && FParse::Param(FCommandLine::Get(),TEXT("NightSplitOrde
             DropPoint=LocalPawn->GetActorLocation();
             Host->ServerPack(uint8(EJob::Cash),false);
             if (!ensureAlways(Carrier==LocalPawn)) return;
+            if (LateLoad)
+            {
+                Host->ServerUse();
+                Host->ServerDepart();
+                if (!ensureAlways(bLeaving && !OrderFilled() && LoadedCount()==1 && Second.Holder)) return;
+            }
             ReviewIndex=3;
         }
         else if (ReviewIndex==3 && Second.Stowed)
@@ -229,12 +250,15 @@ if (Stairs && Count==4 && FParse::Param(FCommandLine::Get(),TEXT("NightSplitOrde
                 }
                 if (Clock<ShowTransferAt) return;
             }
-            Host->ServerUse();
-            Host->ServerDepart();
+            if (!LateLoad)
+            {
+                Host->ServerUse();
+                Host->ServerDepart();
+            }
             const float Called=Deadline;
             Host->ServerDepart();
             if (!ensureAlways(bLeaving && Deadline==Called && LoadedCount()==1 && CargoValue()==18000+Goods)) return;
-            Deadline=Clock+2.;
+            if (!LateLoad) Deadline=Clock+2.;
             ReviewIndex=4;
             ForceNetUpdate();
         }

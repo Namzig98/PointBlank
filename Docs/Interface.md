@@ -22,7 +22,9 @@ Every Dock 04 screen is drawn by `ADock04HUD::DrawHUD` through `UDockRedlineWidg
 - Write what happens in plain words. No slashes between labels, no capitals for body text.
 - Check new work over a bright yard and a dark room, at 720p and on an ultrawide.
 
-"Your cut" mirrors `ADock04State::TickEscape`. Share extras across the registered crew at settlement. A dead operator gets half the base share and no bonuses if the crew succeeds. The Tutorial pays on first boarding only. `ACoopOperator::Condition` copies health to teammates for display only. See the [current review](Task-Board.md#ui-02--interface-review) for checks still due.
+"Your cut" mirrors `ADock04State::TickEscape`. Share extras across the registered crew at settlement. A dead operator gets half the base share and no bonuses if the crew succeeds. The Tutorial pays on first boarding only. `ACoopOperator::Condition` copies health to teammates for display only. The revive prompt and the host use `FindReviveTarget` to pick the nearest visible teammate within reach whose time has not run out. Keep the HUD and the interaction in sync when changing any checks.
+
+Launch with [Garage.cmd](../Garage.cmd) for a full session or [NightShift.cmd](../NightShift.cmd) for a solo preview. In the Garage, everyone readies up. Only the host can launch the job. At extraction, **E** stows extras inside the boarding area. Payroll needs a clear approach within 2.25 m of the rear doors. Compare both sides in the [Windows tests](UI-02-Verification.md#staging-and-co-op).
 
 ## Rebuilding art
 

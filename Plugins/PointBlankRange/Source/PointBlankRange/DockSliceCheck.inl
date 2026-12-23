@@ -14,6 +14,56 @@ namespace SliceSession { static bool AfterTraining=false; }
 // Use the same sight traces and trigger input as the live warehouse driver.
 static bool CheckRaidContact(ADock04Controller& PC,ACoopOperator& Op,double Now);
 
+#if WITH_EDITOR
+// Replay the solo Tutorial's bag controls on a searched lockbox. The rifle
+// case spans four cells. Return it to its original slot for the capacity test.
+static bool CheckTrainingBag(ADock04State& State,ADock04Controller& PC,ACoopOperator& Op)
+{
+    if (!ensureAlways(PC.bPacking && State.Finds.IsValidIndex(1) && PackRows(Op)==3)) return false;
+    const auto& Item=State.Finds[1];
+    const FVector2D Case(BoxX+PackCellPitch/2,BoxY+3*PackCellPitch+PackCellPitch/2);
+    const FVector2D Bag(GridX+PackCellPitch/2,PackTop(PackRows(Op))+PackCellPitch/2);
+    const FVector2D Across(PackCellPitch,0),Down(0,PackCellPitch);
+    auto Drag=[&](FVector2D From,FVector2D To)
+    {
+        PC.PackPointer(From,true,false);
+        PC.PackPointer(To,false,true);
+    };
+    // Grip the second cell. Turning swaps that offset and the tall case no
+    // longer fits. Releasing must leave the item available in the box.
+    PC.PackPointer(Case+Across,true,false);
+    FInputKeyEventArgs Key;
+    Key.Key=EKeys::R;
+    Key.Event=IE_Pressed;
+    const bool RotatedByKey=PC.InputKey(Key);
+    if (!ensureAlways(PC.DragItem==FirstFind+1 && RotatedByKey && PC.bRotateItem &&
+        PC.GrabCell==FIntPoint(0,1))) return false;
+    PC.PackPointer(Bag+Down,false,true);
+    if (!ensureAlways(!PC.DragItem && !Item.Holder && Item.Drop.IsZero() && Item.BoxCell==12)) return false;
+
+    Drag(Case+Across,Bag+Across);
+    if (!ensureAlways(Item.Holder==&Op && Item.Cell==0 && PackLoad(State,Op)==4)) return false;
+    Drag(Bag,Bag+Down);
+    if (!ensureAlways(Item.Holder==&Op && Item.Cell==4)) return false;
+    Drag(Bag+Down,Case);
+    if (!ensureAlways(!Item.Holder && Item.Drop.IsZero() && Item.BoxId==0 && Item.BoxCell==12)) return false;
+
+    PC.PackPointer(Case,true,false,true); // Ctrl-click
+    if (!ensureAlways(!PC.DragItem && Item.Holder==&Op && Item.Cell==0)) return false;
+    Drag(Bag,FVector2D(810,420)); // Open space between the bag and the box
+    if (!ensureAlways(!Item.Holder && !Item.Drop.IsZero() && PackLoad(State,Op)==0)) return false;
+    PC.PackPointer({NearbyX+260,160},true,false); // Next page, ground loot
+    if (!ensureAlways(PC.LootPage==1)) return false;
+    Drag({BoxX+30,BoxY+30},Bag);
+    PC.PackInput(); // Refresh the page after picking up the last loose item.
+    if (!ensureAlways(Item.Holder==&Op && Item.Drop.IsZero() && PC.LootPage==0)) return false;
+    Drag(Bag,Case);
+    if (!ensureAlways(!Item.Holder && Item.Drop.IsZero() && Item.BoxCell==12 && PackLoad(State,Op)==0)) return false;
+    UE_LOG(LogTemp,Display,TEXT("Tutorial bag verified rotation, move, return, quick take, floor and recovery"));
+    return true;
+}
+#endif
+
 // Development-only regression fixture. One disposable profile per process.
 // Travel destroys this GameState, so count completed trips at process scope.
 void ADock04State::CheckSlice()
@@ -334,6 +384,10 @@ void ADock04State::CheckSlice()
     }
     if (StepIndex==15)
     {
+#if WITH_EDITOR
+        if (!Trip && Count==1 && FParse::Param(FCommandLine::Get(),TEXT("SliceCheck")) &&
+            !CheckTrainingBag(*this,*Host,*Op)) return;
+#endif
         Host->ServerPack(FirstFind,false);
         Host->ServerPack(FirstFind+1,false);
         Host->ServerPack(FirstFind+2,false);
@@ -427,6 +481,19 @@ void ADock04State::CheckSlice()
         Crossed=false;
         if (!Trip && Count==4 && FParse::Param(FCommandLine::Get(),TEXT("TutorialView")))
         {
+            // From the middle guest, the side guest is 150 cm away and the host about 190.
+            // Restore both before replication so the capture still has one real rescue.
+            auto* SideGuest=CastChecked<ACoopOperator>(Crew[1]->GetPawn());
+            if (!ensureAlways(!SideGuest->Life && !SideGuest->RescueEnd && !Op->RescueEnd)) return;
+            Op->Life=SideGuest->Life=1;
+            Op->RescueEnd=SideGuest->RescueEnd=Now+25.f;
+            const bool PickedNearest=Crew[2]->FindReviveTarget()==SideGuest;
+            SideGuest->RescueEnd=Now-.1;
+            const bool SkippedExpired=Crew[2]->FindReviveTarget()==Op;
+            Op->Life=SideGuest->Life=0;
+            Op->RescueEnd=SideGuest->RescueEnd=0;
+            if (!ensureAlways(PickedNearest && SkippedExpired)) return;
+
             // Stage one downed passenger for the render check. TickEscape
             // recomputes the count. Use normal revive and departure actions.
             auto* Patient=CastChecked<ACoopOperator>(Crew[2]->GetPawn());
@@ -454,7 +521,7 @@ void ADock04State::CheckSlice()
     if (StepIndex==19)
     {
         Host->ServerUse();
-        if (!ensureAlways(Crew[2]->Health==48)) return;
+        if (!ensureAlways(Crew[2]->Health==48 && !Host->TryRevive())) return;
         StepIndex=20;
         return;
     }

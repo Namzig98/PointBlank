@@ -27,6 +27,7 @@ public:
     int32 HealStartShots=0;
     void CancelHeal();
     void TickHeal(const class ADock04State& State);
+    ACoopOperator* FindReviveTarget() const;
     bool TryRevive();
     UPROPERTY(Replicated) int64 Balance=0;
     UPROPERTY(Replicated) int32 Stock=1;

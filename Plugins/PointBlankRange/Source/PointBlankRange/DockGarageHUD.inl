@@ -47,8 +47,11 @@
             if (Upgrade) Fact(FString(TEXT("buys the "))+FString(HQ::Items[Upgrade].Name).ToLower(),Quote(Upgrade),Gold);
         }
         // The job, bottom right, with the next thing the crew has to do.
-        const FString Todo=State->Contract?(PC->bReady?FString(AllReady?TEXT("Launch it from the van"):TEXT("You're ready. Waiting on the crew")):FString(TEXT("Ready up at the van"))):
-            FString(HostPlayer?TEXT("Pick a job at the planning table"):TEXT("The host picks a job at the planning table"));
+        const TCHAR* Todo;
+        if (!State->Contract) Todo=HostPlayer?TEXT("Pick a job at the planning table"):TEXT("The host picks a job at the planning table");
+        else if (!PC->bReady) Todo=TEXT("Ready up at the van");
+        else if (!AllReady) Todo=TEXT("You're ready. Waiting on the crew");
+        else Todo=HostPlayer?TEXT("Launch it from the van"):TEXT("Waiting for the host to launch");
         Dim(GR-150,GH-80,1100,520,.85f);
         if (State->Contract==6) Lockup(GR,GH-138,TEXT("NIGHT"),TEXT("SHIFT"),46,White,2);
         else Lockup(GR,GH-138,State->Contract==5?TEXT("TUTORIAL"):TEXT("NO JOB"),FString(),46,White,2);
@@ -127,7 +130,7 @@
             }
             else
             {
-                Title=Row?TEXT("Launch the heist"):PC->bReady?TEXT("Not ready after all"):TEXT("Ready up");
+                Title=Row?TEXT("Launch the heist"):PC->bReady?TEXT("Cancel ready"):TEXT("Ready up");
                 if (Row && !HostPlayer) Status=TEXT("Host only");
                 else if (Row && !AllReady) Status=TEXT("Waiting on the crew");
                 else if (!Row && PC->bReady) { Status=TEXT("You're ready"); Tint=Mint; }
@@ -298,7 +301,7 @@
             else Para(InfoX,GM-130,HostPlayer?TEXT("Pick a job at the planning table first."):TEXT("The host has to pick a job first."),26,InfoW,White);
             if (Planning) Action=HostPlayer?FString(Job==6?TEXT("[ ENTER ]Set the job and this route"):TEXT("[ ENTER ]Set the job")):FString(TEXT("Only the host can set the job"));
             else if (!State->Contract) Action=TEXT("No job picked yet");
-            else if (!Selected) Action=PC->bReady?TEXT("[ ENTER ]Take back your ready"):TEXT("[ ENTER ]Ready up");
+            else if (!Selected) Action=PC->bReady?TEXT("[ ENTER ]Cancel ready"):TEXT("[ ENTER ]Ready up");
             else if (!HostPlayer) Action=TEXT("Only the host can launch");
             else Action=AllReady?TEXT("[ ENTER ]Launch the heist"):TEXT("Everyone has to ready up first");
         }

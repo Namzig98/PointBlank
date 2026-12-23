@@ -6,18 +6,14 @@
     const auto Offer=[&](const TCHAR* Key,const FString& Does,const FString& Cost,FLinearColor Tint)
     { Ask.Add({Key,Does,Cost,Tint}); };
     bool Dial=false;
-    if (!Op->Life && View==Op)
+    if (!Op->Life && View==Op && Seconds>0)
     {
-        for (TActorIterator<ACoopOperator> It(GetWorld());It;++It)
-            if (It->Life==1 && *It!=Op && (It->GetActorLocation()-Op->GetActorLocation()).Size()<=220 && PC->LineOfSightTo(*It))
-            {
-                Offer(TEXT("E"),FString(TEXT("Revive "))+NameOf(*It),
-                    FString::Printf(TEXT("%d s left"),FMath::Max(0,FMath::CeilToInt32(It->RescueEnd-Now))),Red);
-                break;
-            }
+        if (const auto* Patient=PC->FindReviveTarget())
+            Offer(TEXT("E"),FString(TEXT("Revive "))+NameOf(Patient),
+                FString::Printf(TEXT("%d s left"),FMath::Max(0,FMath::CeilToInt32(Patient->RescueEnd-Now))),Red);
         const int Safe=Safes::Nearby(*State,*Op);
-        if (Ask.Num()) {}
-        else if (State->bLeaving) {}
+        const bool HasGoods=Aboard && PocketCount(*State,*Op)>0;
+        if (Ask.Num() || State->bLeaving) {}
         else if (Safes::AtIntercom(*State,*Op))
             Offer(TEXT("E"),TEXT("Fake a delivery"),FString::Printf(TEXT("Pulls staff to Receiving for %s. Works once."),*MinSec(DockDev::For(*State).Delivery)),White);
         else if (Safes::AtPanel(*State,*Op))
@@ -48,12 +44,18 @@
             {
                 if (!InReach(*Op,Task)) continue;
                 if (Task.Kind==EJob::Cash) Offer(TEXT("E"),TEXT("Pack the payroll"),TEXT("Takes a 3 x 2 space."),White);
-                else Offer(TEXT("E"),TEXT("Load the payroll"),FString(),White);
+                else Offer(TEXT("E"),HasGoods?TEXT("Load payroll and extras"):TEXT("Load the payroll"),
+                    Money(HasGoods?StashValue(*State,*Op):State->PayrollValue())+TEXT(" into the van"),White);
                 break;
             }
-            if (!Ask.Num() && Aboard && PocketCount(*State,*Op))
-                Offer(TEXT("E"),TEXT("Load what you are carrying"),Money(StashValue(*State,*Op))+TEXT(" into the van"),White);
-            if (!Ask.Num())
+            // The boarding lane extends beyond the rear doors' interaction range.
+            if (!Ask.Num() && Aboard && State->Carrier==Op)
+            {
+                if (HasGoods) Offer(TEXT("E"),TEXT("Load extras only"),
+                    Money(StashValue(*State,*Op)-State->PayrollValue())+TEXT(" now. Move closer to the rear doors for payroll."),Gold);
+                else Offer(TEXT(""),TEXT("Move closer to the rear doors"),TEXT("Load the payroll there."),Gold);
+            }
+            if (!Ask.Num() && !HasGoods)
             {
                 const auto Nearby=NearbyFinds(*State,*Op);
                 const int Priority=Freight::SpecialBox(*State);
@@ -69,6 +71,15 @@
                         FString(TEXT("Search the "))+FString(Freight::Sources[State->Finds[I].BoxId].Container).ToLower():FString(TEXT("Search the safe")),FString(),White);
                 }
             }
+        }
+        // UseNearby still stows carried goods during the departure countdown.
+        if (!Ask.Num() && HasGoods)
+        {
+            if (Night) Offer(TEXT("E"),TEXT("Load extras"),Money(StashValue(*State,*Op))+TEXT(" into the van"),White);
+            else if (State->Finds.ContainsByPredicate([&](const FDockFind& F){return F.Type==Killhouse::Bills && F.Holder==Op;}))
+                Offer(TEXT("E"),TEXT("Load the marked bills"),PC->bTrained?FString(TEXT("Practice only. Award already claimed.")):
+                    Money(ADock04State::TrainingAward)+TEXT(" for your first successful boarding."),White);
+            else Offer(TEXT("E"),TEXT("Load practice items"),TEXT("These items pay nothing."),White);
         }
         if (Loaded && Aboard && !State->bLeaving)
             Offer(TEXT("V"),TEXT("Call the departure"),FString::Printf(TEXT("The van goes in %d s. Get everyone in."),FMath::Min(State->IsTraining()?5:15,Seconds)),White);

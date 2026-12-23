@@ -260,6 +260,7 @@ void ADock04State::CheckNightShift()
             Crew[I]->GetPawn()->TeleportTo({-620.,-225.+150*I,92},FRotator::ZeroRotator);
         }
         Op->TeleportTo({16,-210,92},FRotator::ZeroRotator);
+        if (CrewVitals) return; // Inspect the all-ready state before the host launches.
         Host->ServerStation(4,1);
         return;
     }
@@ -548,18 +549,17 @@ void ADock04State::CheckNightShift()
                 ensureAlways(!Finds[Index].Holder && !SecurityLevel);
                 Host->ServerPack(FirstFind+Index,false);
                 ensureAlways(Finds[Index].Holder==Op && SecurityLevel==2 && PackLoad(*this,*Op)==4);
-                // Check the rotated 2x3 payroll fit beside a 2x2 parcel.
-                ensureAlways(PlaceCargo(*this,*Op,EJob::Cash,AutoCell) && (CashCell&Rotated));
-                // Exercise a banked extra and a separate payroll pickup.
-                ensureAlways(Op->TeleportTo(FruitCo::VanLoading+FVector(-145,0,96),FRotator::ZeroRotator));
+                // Fit rotated payroll next to the parcel. The outer boarding lane
+                // accepts extras, but the payroll still needs the rear doors.
+                ensureAlways(Op->TeleportTo(FruitCo::VanLoading+FVector(-385,0,96),FRotator::ZeroRotator));
                 Host->SetControlRotation(FRotator(-8,0,0));
-                Host->ServerUse();
-                ensureAlways(CargoValue()==3000 && !LoadedCount());
                 OpenSafes|=NightShift::Unlocked;
                 DropPoint=Op->GetActorLocation();
                 Host->ServerPack(uint8(EJob::Cash),false);
-                ensureAlways(Carrier==Op);
-                // Simulate a cleared lower floor. The two loft guards must
+                if (!ensureAlways(AtVan(*Op) && Carrier==Op && (CashCell&Rotated) &&
+                    PackLoad(*this,*Op)==10 && !CargoValue())) return;
+                // Before the first post-theft tick assigns responders, clear
+                // the lower floor. The two loft guards must
                 // use stairs, never warp to the exit or replace the fallen.
                 for (TActorIterator<ADockGuard> G(GetWorld());G;++G)
                     if (G->GetActorLocation().Z<400)
@@ -570,6 +570,22 @@ void ADock04State::CheckNightShift()
                     }
                 TickSecurity(.25f);
                 ensureAlways(bWestOrdered);
+                SliceFrame(TEXT("UI02_OuterVan.png"),true,false);
+                Until=Now+.45;
+                ReviewIndex=7;
+            }
+            else if (ReviewIndex==7 && Now>Until)
+            {
+                Host->ServerUse();
+                if (!ensureAlways(Carrier==Op && CargoValue()==3000 && !LoadedCount())) return;
+                SliceFrame(TEXT("UI02_StillCarrying.png"),true,false);
+                Until=Now+.45;
+                ReviewIndex=8;
+            }
+            else if (ReviewIndex==8 && Now>Until)
+            {
+                ensureAlways(Op->TeleportTo(FruitCo::VanLoading+FVector(-145,0,96),FRotator::ZeroRotator));
+                SliceFrame(TEXT("UI02_AtDoors.png"),true,false);
                 Until=Now+48;
                 ReviewIndex=1;
             }
@@ -619,7 +635,7 @@ void ADock04State::CheckNightShift()
             {
                 ensureAlways(Outcome==1 && Host->Payout==8100 && Host->StyleBonus==600);
                 UE_LOG(LogTemp,Display,TEXT("NS12 risk verified 600s parcel alarm west arrival payout=%d"),Host->Payout);
-                ReviewIndex=7;
+                ReviewIndex=9;
             }
             return;
         }

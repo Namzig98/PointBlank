@@ -49,6 +49,9 @@ foreach ($pass in 0,1) {
         if ($pass) { Wait-SliceEvent 'Slice restart verified players=' }
         else {
             Wait-SliceEvent 'Slice loop verified players='
+            if (!$Crew -and @(Select-String -LiteralPath $log -Pattern 'Tutorial bag verified').Count -ne 1) {
+                throw "Missing solo bag input check in $log"
+            }
             if (@(Select-String -Path $log -Pattern 'Slice settlement verified').Count -ne 2) { throw "Missing training replay $log" }
             foreach ($event in 'Drill started box=0','Drill finished box=0','Training exit verified responders=3 fired=[23]','Dock lockdown backup','Safe verified drill=0 security=0') {
                 if (!(Select-String -Path $log -Pattern $event -Quiet)) { throw "Missing $event in $log" }

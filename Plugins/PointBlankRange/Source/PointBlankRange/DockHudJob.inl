@@ -23,12 +23,15 @@
     else if (Loaded)
     {
         Goal=Night?TEXT("Leave or go back in"):TEXT("Leave in the van");
-        Next=Aboard?TEXT("Call it, or risk another trip for more."):TEXT("Call the departure from the back of the van.");
+        if (!Aboard) Next=TEXT("Call the departure from the back of the van.");
+        else if (Night) Next=TEXT("Call it, or risk another trip for more.");
+        else Next=PC->bTrained?FString(TEXT("Practice only. Award already claimed.")):
+            Money(ADock04State::TrainingAward)+TEXT(" for your first successful boarding.");
     }
     else if (Carrying==Op)
     {
         Goal=FString(TEXT("Get the "))+Prize+TEXT(" out");
-        Next=TEXT("Load it at the back of the van. Press G to drop it.");
+        Next=Night?TEXT("Load it at the back of the van. Press G to drop it."):TEXT("Load the bills at the back of the van.");
     }
     else if (Carrying)
     {

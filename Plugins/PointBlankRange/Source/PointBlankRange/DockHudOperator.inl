@@ -23,8 +23,10 @@
             Slashes(X,CrewY+38,25,Left,11,22,Red);
             continue;
         }
-        Redline->Label(X,CrewY,NameOf(Mate),Dead?Muted:White,25,false,false,false,true);
-        const float MX=X+168;
+        const FString MateName=NameOf(Mate);
+        Redline->Label(X,CrewY,MateName,Dead?Muted:White,25,false,false,false,true);
+        // Leave room for wider display names and small-viewport font rounding.
+        const float MX=X+FMath::Max(192.f,Redline->TextWidth(MateName,25,true)+18.f);
         if (Dead)
         {
             Glyph(EArt::IconDead,MX,CrewY+2,28,Muted);

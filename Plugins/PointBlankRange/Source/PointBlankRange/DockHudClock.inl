@@ -26,7 +26,7 @@ else
         Redline->Label(Far,Y+56,Bonus,!Loaded?Muted:Premium?Mint:White,21,false,true);
         const FString VanLabel=Money(State->CargoValue())+TEXT(" in the van");
         Redline->Label(Far,Y+84,VanLabel,White,21,false,true);
-        Glyph(EArt::IconVan,Far-Redline->TextWidth(VanLabel,21)-36,Y+84,26,White);
+        Glyph(EArt::IconVan,Far-Redline->TextWidth(VanLabel,21)-46,Y+84,26,White);
         Y+=116;
     }
     // One cut per operator, filled as they climb in.

@@ -1,6 +1,21 @@
 // UI-02. The normal Garage driver joins and dispatches two disposable profiles.
 // Host is the LOCAL controller on each process. Only the listen server can
 // inspect the patient's controller. The guest uses the same pawn as the HUD.
+if (CrewVitals && IsGarage() && Host->bReady && ReadyCount==2 && PlayerArray.Num()==2)
+{
+    static const double ReadyAt=GetWorld()->GetTimeSeconds();
+    const double ReadyDuration=GetWorld()->GetTimeSeconds()-ReadyAt;
+    if (ReadyDuration>.65 && ReviewIndex==INDEX_NONE)
+    {
+        FString Profile;
+        FParse::Value(FCommandLine::Get(),TEXT("DockProfile="),Profile);
+        if (!ensureAlways(Profile.StartsWith(TEXT("Test_Night_")) && Profile.Len()==25 && Contract==6)) return;
+        SliceFrame(FString::Printf(TEXT("UI02_Ready_%s.png"),*Profile),true,false);
+        ReviewIndex=0;
+    }
+    if (HasAuthority() && ReadyDuration>2.) Host->ServerStation(4,1);
+    return;
+}
 if (CrewVitals && IsNightShift())
 {
     static constexpr struct { const TCHAR* Name; int HP,Life; } VitalFrames[]={

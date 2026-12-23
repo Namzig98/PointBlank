@@ -1,5 +1,13 @@
 # Vertical slice task board
 
+## UI-02 · Handoff and first preview, 23 December
+
+**23 December · Saved for review** — Can an operator choose an entry, pack the kit, recognize danger and explain the actual cut? Integration brought the two handoff commits onto `a349440` in `ui/heist-hud-v2`. UI owns the screens and art cache. Multiplayer owns the replicated health display and the two-process check. The scope is the Garage, Tutorial, Night Shift and settlement. Keep the loading barrier, gameplay authority and existing bank format intact. Anthony owns visual acceptance.
+
+The first Unreal preview `28f1eca` reached Night Shift from the Garage, extracted one operator with a $6,150 base share and returned to the Garage. The editor checks `5aefab6bb5f8` and `3ae96b3041a8` exercised station actions, loadout presets, planning, dispatch and profile retry. The compact run recorded 67 of 67 images and 3 of 3 fonts before release. After layout scaling and drag adjustments, the UE 5.9 editor build, dependency checks and Garage run `52496f44c173` passed. The test used both kit drop targets, rejected their gap and verified the balance. Integration inspected the final planning and loadout captures at 1280 × 800.
+
+The early editor pair `8260c1a766a6` stopped under memory pressure while the preview was open. The stock driver died in `d3cfa7da9ee4`. The overlapping run and next stock attempt were stopped. These did not count as completed benchmarks. Anthony requested the two longer comparisons and multiplayer checks before merging. He approved testing with independent local processes in place of the proposed two-person session for the merge. Human and separate-PC checks remain on [the slice checklist](Slice-Checklist.md).
+
 ## VS-02 · Visual playtest and loading, 23 December
 
 Anthony paused the Windows comparison to inspect the new surfaces and lighting. Win64 Development Editor `VS02-light3` opened a fresh Garage in `VS-01/20261223-015345-643-Solo` at 1600 × 900. Earlier route `37e9aba51eab` and impaired departures `a9ef50bda9c0` passed. Following this visual playtest he requested synchronized loading before publication. The [Windows checks](VS-01.md#synchronized-deployment) cover the subsequent implementation.
