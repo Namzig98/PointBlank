@@ -69,7 +69,7 @@ else if (State->bDevPanel)
             RectAt(0,Y,3,26,CombatVermilion);
         }
         TextAt(14,Y+3,Def.Label,Selected?White:CombatCream);
-        RectAt(158,Y+12,77,3,FLinearColor(.13,.15,.17));
+        RectAt(158,Y+12,77,3,FLinearColor(.13f,.15f,.17f));
         const float Amount=(V-Def.Floor)/(Def.Ceiling-Def.Floor);
         if(Amount>0) RectAt(158,Y+12,77*Amount,3,Accent);
         RectAt(158+77*(LabUI::Defaults.At(LabUI::EKnob(I),Op->WeaponSlot)-Def.Floor)/(Def.Ceiling-Def.Floor),Y+9,1,9,White);

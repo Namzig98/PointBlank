@@ -147,13 +147,13 @@ void ADock04State::TickSoundscape()
 
     // Read the same replicated edges as the physical props. A late join
     // gets ongoing drill and engine layers but no backlog of latch sounds.
-    const FVector Van=Night?FruitCo::VanLoading:Dock04::VanRear;
+    const FVector VanAudioOrigin=Night?FruitCo::VanLoading:Dock04::VanRear;
     if (Mix.bStarted)
     {
         if (bSecurityOff && !bHeardCut && DisconnectHandle)
             Handling(TEXT("cut"),DisconnectHandle->GetComponentLocation(),EVoice::Latch,.47f);
         if (LoadedCount() && !bHeardLoad)
-            Handling(TEXT("load"),Van+FVector(0,0,108),EVoice::Bolt,.56f);
+            Handling(TEXT("load"),VanAudioOrigin+FVector(0,0,108),EVoice::Bolt,.56f);
         for (int I=0;I<CaseHatches.Num() && I<8;++I)
             if ((InspectedCases & ~Mix.Cases) & (1u<<I))
                 Handling(TEXT("inspect"),CaseHatches[I]->GetComponentLocation(),EVoice::Latch,.37f);
@@ -182,7 +182,7 @@ void ADock04State::TickSoundscape()
     if ((bHeardLoad || bLeaving || Left<=60) && Now>=NextEngineBeat)
     {
         const float Pitch=bLeaving?1.14f:.93f;
-        Play(World,Van,EVoice::Idle,bLeaving?.225f:.138f,true,Pitch);
+        Play(World,VanAudioOrigin,EVoice::Idle,bLeaving?.225f:.138f,true,Pitch);
         NextEngineBeat=Now+1.06/Pitch;
     }
     // One local radio reminder per deadline threshold, independent of how
