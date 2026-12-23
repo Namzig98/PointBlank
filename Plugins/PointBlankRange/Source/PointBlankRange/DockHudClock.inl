@@ -23,16 +23,16 @@ else
             Premium?FString(TEXT("$600 of that is for a heavy haul")):
             FString::Printf(TEXT("%s more in extras adds $600"),*Money(3000-Extras));
         Redline->Label(Far,Y+56,Bonus,!Loaded?Muted:Premium?Mint:White,21,false,true);
-        const FString Van=Money(State->CargoValue())+TEXT(" in the van");
-        Redline->Label(Far,Y+84,Van,White,21,false,true);
-        Glyph(EArt::IconVan,Far-Redline->TextWidth(Van,21)-36,Y+84,26,White);
+        const FString VanLabel=Money(State->CargoValue())+TEXT(" in the van");
+        Redline->Label(Far,Y+84,VanLabel,White,21,false,true);
+        Glyph(EArt::IconVan,Far-Redline->TextWidth(VanLabel,21)-36,Y+84,26,White);
         Y+=116;
     }
     // One cut per operator, filled as they climb in.
-    if ((Loaded || State->bLeaving) && CrewSize>1)
+    if ((Loaded || State->bLeaving) && HudCrewSize>1)
     {
-        Slashes(Far-CrewSize*15,Y,CrewSize,State->Passengers,15,30,State->Passengers<CrewSize?Gold:Mint);
-        Redline->Label(Far-CrewSize*15-12,Y+1,FString::Printf(TEXT("%d of %d aboard"),int(State->Passengers),CrewSize),
-            State->Passengers<CrewSize?Gold:Mint,22,false,true,false,true);
+        Slashes(Far-HudCrewSize*15,Y,HudCrewSize,State->Passengers,15,30,State->Passengers<HudCrewSize?Gold:Mint);
+        Redline->Label(Far-HudCrewSize*15-12,Y+1,FString::Printf(TEXT("%d of %d aboard"),int(State->Passengers),HudCrewSize),
+            State->Passengers<HudCrewSize?Gold:Mint,22,false,true,false,true);
     }
 }

@@ -69,12 +69,12 @@ void ADock04HUD::DrawHUD()
     // What the van holds and what this operator would be paid for leaving with it right now.
     const bool Loaded=(State->Progress&Delivered)!=0;
     const bool Aboard=State->AtVan(*Op) && !Op->Life;
-    const int CrewSize=FMath::Max(1,State->PlayerArray.Num());
+    const int HudCrewSize=FMath::Max(1,State->PlayerArray.Num());
     const int Extras=State->CargoValue()-(Loaded?State->PayrollValue():0);
     const bool Alarmed=State->AlarmSeconds>=0;
     // Keep in step with TickEscape. The server still settles the real payout.
     const bool Premium=Night && (!Alarmed || Extras>=3000);
-    const int Cut=!Loaded?0:!Night?State->CargoValue():ADock04State::PayrollPerOperator+Extras/CrewSize+
+    const int Cut=!Loaded?0:!Night?State->CargoValue():ADock04State::PayrollPerOperator+Extras/HudCrewSize+
         (Premium?600:0)+(State->OrderFilled()?ADock04State::OrderReward:0);
 
     // A short centered message. Shared by warnings and lab resets.

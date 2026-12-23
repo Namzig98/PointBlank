@@ -3,7 +3,7 @@
     const float X=Near;
     // Crew lines stack upward so your own health never moves.
     float CrewY=Floor-(Op->Life?0:166);
-    const int Mates=LabMode?0:CrewSize-1;
+    const int Mates=LabMode?0:HudCrewSize-1;
     Dim(X+150,Floor-100-Mates*16,1150,620+Mates*70,Dusk);
     for (TActorIterator<ACoopOperator> It(GetWorld());It && !LabMode;++It)
     {

@@ -109,7 +109,7 @@ if (PC->bPacking && !Op->Life)
         if (Quest || Wanted) { Tag=Quest?TEXT("Take these"):TEXT("Side order"); TagTint=Mint; }
         else if (Type==TraceParcel::Type) { const bool Armed=TraceParcel::Armed(*State); Tag=Armed?TEXT("Alarmed"):TEXT("Safe now"); TagTint=Armed?Red:Mint; }
         else if (Type==OffBooks::Live)
-            Tag=State->DyeAt>0?FString::Printf(TEXT("Inks in %d s"),FMath::Max(0,FMath::CeilToInt(State->DyeAt-State->GetServerWorldTimeSeconds()))):FString(TEXT("Dye pack"));
+            Tag=State->DyeAt>0?FString::Printf(TEXT("Inks in %d s"),FMath::Max(0,FMath::CeilToInt32(State->DyeAt-State->GetServerWorldTimeSeconds()))):FString(TEXT("Dye pack"));
         Print(X+5,Y,LabelFor(K,DX),White,DX<100?17:20,true);
         if (!Tag.IsEmpty() && DX>=125) Print(X+5,Y+DY-27,Tag,TagTint,18,true);
         Print(X+DX-5,Y+DY-27,Money(ValueOf(K)),Wanted || Quest?Mint:Gold,DX<100?18:22,true,true);
