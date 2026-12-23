@@ -11,11 +11,11 @@ const FVector Bypass(-730,-1360,147);
 FVector Door(int I) { return {-3070.+1170*I,I==1?-1600.:-2200.,147}; }
 struct FLesson { const TCHAR* Title; const TCHAR* First; const TCHAR* Second; };
 constexpr FLesson Lessons[]={
-    {TEXT("01    /    ENTRY"),TEXT("Move with WASD. Check the doorway before stepping out."),
+    {TEXT("Room 1: the doorway"),TEXT("Move with WASD. Check the doorway before stepping out."),
         TEXT("Right mouse to aim. Left mouse to fire. Clear the guard.")},
-    {TEXT("02    /    CROSSING"),TEXT("R reloads. Press E at the CUT panel to disable security."),
+    {TEXT("Room 2: security"),TEXT("R reloads. Press E at the CUT panel to disable security."),
         TEXT("Or leave it on and risk backup. Clear the next guard.")},
-    {TEXT("03    /    THE SCORE"),TEXT("F drills for 22s. Defend, then E to loot. Buy picks at HQ."),
+    {TEXT("Room 3: the safe"),TEXT("F drills for 22s. Defend, then E to loot. Buy picks at HQ."),
         TEXT("Pack marked bills. In lockdown use the teal side exit.")}
 };
 static_assert(UE_ARRAY_COUNT(Lessons)==DoorCount);

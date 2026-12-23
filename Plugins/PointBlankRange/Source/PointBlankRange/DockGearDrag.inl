@@ -17,9 +17,11 @@ if (HQPanel==HQ::LoadoutPanel && Key==EKeys::LeftMouseButton)
         const float Unit=FMath::Min(VW/1280.f,VH/720.f);
         if (Unit>0 && GetMousePosition(MX,MY))
         {
-            const float DX=(MX-VW*.5f)/Unit-72,DY=(MY-VH*.5f)/Unit+207;
-            if (DY>=0 && DY<40 && ((DX>=0 && DX<200) || (DX>=212 && DX<412)))
-                ServerGear(DX<200?EDockGearAction::Equip:EDockGearAction::Stash,Item);
+            using namespace DockStationUI;
+            const float DX=(MX-VW*.5f)/Unit-DropX,DY=(MY-VH*.5f)/Unit-DropY;
+            const int32 Slot=FMath::FloorToInt32(DX/DropPitch);
+            if (DY>=0 && DY<DropH && Slot>=0 && Slot<2 && DX-Slot*DropPitch<DropW)
+                ServerGear(Slot?EDockGearAction::Stash:EDockGearAction::Equip,Item);
         }
         return true;
     }

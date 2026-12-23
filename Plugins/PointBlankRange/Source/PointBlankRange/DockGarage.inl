@@ -65,6 +65,9 @@ constexpr float RowPitch(int Panel) { return Panel==HQ::LoadoutPanel?39.f:Panel=
 constexpr float RowH(int Panel) { return Panel==HQ::LoadoutPanel?35.f:Panel==2?38.f:46.f; }
 constexpr float ActionX=56,ActionY=154,ActionW=498,ActionH=46;
 constexpr float CloseW=152,CloseH=40;
+// Entry routes under the job list, and the two loadout drop targets.
+constexpr float RouteX=ListX,RouteY=32,RouteW=RowW,RouteH=56,RoutePitch=60;
+constexpr float DropX=-56,DropY=-256,DropW=304,DropH=56,DropPitch=316;
 int Rows(int Panel) { return Panel==HQ::LoadoutPanel?HQ::ItemCount-1:Panel==1?3:Panel==2?HQ::SupplyRows:Panel==3?HQ::JobCount():2; }
 }
 
@@ -116,7 +119,7 @@ void ADock04Controller::GarageHit(FVector2D Point,float Width,float Height,bool 
     if (Inside(Width-52-CloseW,Height-66,CloseW,CloseH)) HQHover=Close;
     if (Click && HQPanel==3 && HQSelection==1)
         for (int I=0;I<3;++I)
-            if (Inside(CX+290,CY-79+I*40,260,39)) { PlanRoute=I; HQNote.Reset(); return; }
+            if (Inside(CX+RouteX,CY+RouteY+I*RoutePitch,RouteW,RouteH)) { PlanRoute=I; HQNote.Reset(); return; }
     if (!Click || HQHover==INDEX_NONE) return;
     HQNote.Reset();
     if (HQHover==Close) SetGaragePanel(0);

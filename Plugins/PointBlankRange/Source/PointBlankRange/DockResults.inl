@@ -1,118 +1,174 @@
-// Redline after-action report in 1280 x 720 design units. GameState owns the
-// van and final headcounts. Only the owner controller knows the personal split.
+// After the job, in 1280 x 720 design units. GameState owns the van and final
+// headcounts. Only the owner controller knows the personal split.
+const bool Won=State->Outcome==1,Training=State->IsTraining();
 const float RW=W/LayoutScale,RH=H/LayoutScale;
-const float X=(RW-1064)*.5f,Y=(RH-598)*.5f,L=X+40,R=X+1024,M=X+460,P=X+526;
-const FLinearColor Paper(1,.875f,.68f),Amber(1,.46f,.055f),Rule(1,.89f,.7f,.25f);
-const auto Dollars=[](int64 Amount){ return TEXT("$")+FText::AsNumber(Amount).ToString(); };
-const auto Clock=[](int32 Sec){ return FString::Printf(TEXT("%02d:%02d"),Sec/60,Sec%60); };
-const auto Art=[&](EArt Kind){return GearIcons[uint8(Kind)].Get();};
+const float X=(RW-1136)*.5f,Y=(RH-640)*.5f,L=X+40,R=X+1096;
 const bool Alarmed=State->AlarmSeconds>=0;
 const bool Paid=PC->ExitResult!=0 && !PC->bBankError && !State->bDevSandbox;
 const int32 Payroll=State->LoadedCount()?State->PayrollValue():0;
 const int32 Cargo=State->CargoValue();
-const TCHAR* Heading=Won?TEXT("CREW EXTRACTED"):State->Outcome==2?TEXT("CREW WIPED"):
-    Payroll?TEXT("VAN MISSED"):TEXT("PAYROLL MISSING");
-const TCHAR* Status=PC->ExitResult==1?TEXT("ON BOARD"):PC->ExitResult==2?TEXT("LEFT BEHIND"):
-    PC->ExitResult==3?TEXT("KILLED  /  HALF SHARE"):PC->ExitResult==4?TEXT("JOB FAILED"):TEXT("SETTLING");
-
-Redline->Image(nullptr,0,0,RW,RH,FLinearColor(.003f,.006f,.009f,.54f));
-Redline->Blur(X,Y,1064,598);
-Redline->Image(Art(EArt::GlassPanel),X,Y,1064,598);
-Redline->Image(nullptr,X,Y,1064,598,Ink);
-Redline->Image(Art(EArt::Corner),X,Y,656,320);
-Redline->Image(Art(EArt::Corner),X+500,Y+310,564,288,White,0,{-1,-1});
-for (int I=0;I<3;++I) Redline->Image(nullptr,L+4+I*10,Y+28,5,21,Amber,26);
-Redline->Label(L+46,Y+28,TEXT("DOCK 04    /    NIGHT SHIFT"),Paper,18,false,false,false,false,80);
-Redline->Label(L,Y+58,Heading,Won?White:Red,40,true);
-Redline->Image(Art(EArt::Swash),L-4,Y+106,245,13);
-Redline->Label(R,Y+27,TEXT("TIME ON SITE"),Muted,17,false,true,false,false,75);
-Redline->Label(R,Y+52,Clock(State->ElapsedSeconds),White,36,false,true,false,true);
-Redline->Label(R,Y+98,Alarmed?TEXT("FIRST ALARM    ")+Clock(State->AlarmSeconds):FString(TEXT("NO ALARM")),Alarmed?Gold:Mint,18,false,true);
-const float Fraction=Alarmed?FMath::Clamp(float(State->AlarmSeconds)/FMath::Max(1,State->ElapsedSeconds),0.f,1.f):1.f;
+const FLinearColor Rule=Muted.CopyWithNewOpacity(.3f),Pen=Tone(24,42,46),Paper=Tone(233,232,222),Faint=Tone(92,108,108);
+const TCHAR* Heading=!Won?(State->Outcome==2?TEXT("CREW WIPED OUT"):Payroll?TEXT("MISSED THE VAN"):TEXT("NO PAYROLL, NO PAY")):
+    Training?TEXT("TRAINING DONE"):!Alarmed?TEXT("CLEAN GETAWAY"):PC->StyleBonus>0?TEXT("HEAVY HAUL"):TEXT("GOT AWAY");
+const TCHAR* Status=PC->ExitResult==1?TEXT("You made the van."):PC->ExitResult==2?TEXT("The van left without you, so there's no cut."):
+    PC->ExitResult==3?TEXT("You were killed. The crew got out, so you get half a share."):
+    PC->ExitResult==4?(State->Outcome==2?TEXT("Nobody got out. Everything you carried is gone."):TEXT("The van left with nothing worth paying for.")):TEXT("Counting it up.");
 const float Reveal=FMath::InterpEaseOut(0.f,1.f,FMath::Clamp(PC->ReportAge/.75f,0.f,1.f),3.f);
-// Stamp the earned approach after the count, leaving the payout legible throughout.
-if (Paid && PC->StyleBonus>0 && PC->ReportAge>.48f)
-{
-    const float Stamp=FMath::InterpEaseOut(0.f,1.f,FMath::Clamp((PC->ReportAge-.48f)/.27f,0.f,1.f),3.f);
-    const float Top=Y+48-10*(1-Stamp);
-    const FLinearColor Accent=Alarmed?Amber:Mint;
-    Redline->Image(nullptr,P,Top,245,63,Accent.CopyWithNewOpacity(.13f*Stamp));
-    for (int I=0;I<3;++I) Redline->Image(nullptr,P+11+I*9,Top+12,4,39,Accent,16);
-    Redline->Label(P+49,Top+7,Alarmed?TEXT("HEAVY HAUL"):TEXT("CLEAN GETAWAY"),Accent,21,false,false,false,true);
-    Redline->Label(P+49,Top+35,TEXT("BONUS    +")+Dollars(PC->StyleBonus),Paper,16);
-}
-Redline->Image(nullptr,L,Y+138,R-L,3,Rule);
-if (Reveal>0) Redline->Image(nullptr,L,Y+138,(R-L)*Reveal,3,Alarmed?Red:Mint);
-if (Alarmed && Fraction>0) Redline->Image(nullptr,L,Y+138,(R-L)*FMath::Min(Fraction,Reveal),3,Mint);
-if (Alarmed && Reveal>=Fraction) Redline->Image(nullptr,L+(R-L)*Fraction-2,Y+133,4,13,Paper,16);
-Redline->Image(nullptr,M+33,Y+171,1,336,Rule);
 
-// Gross cargo is useful even on failure. Never present it as banked money.
-Redline->Label(L,Y+169,Won?TEXT("VAN   /   EXTRACTED"):TEXT("VAN   /   FORFEITED"),Won?Paper:Red,18,false,false,false,true,55);
-Redline->Label(L,Y+201,Dollars(Cargo),Won?White:Muted,42,true);
-Redline->Image(Art(EArt::Cash),M-106,Y+173,104,70,Won?White:Muted);
-const auto Row=[&](float Left,float Right,float Top,const TCHAR* NameText,const FString& Value,FLinearColor Tint)
+Block(0,0,RW,RH,Tone(8,22,24,.72f));
+Block(X,Y,1136,640,Tone(18,45,47,.985f));
+Redline->Image(GearIcons[uint8(EArt::HazardThin)],X,Y,1136,10);
+Redline->Headline(L,Y+22,Heading,Won?White:Red,84);
+Redline->Label(L,Y+122,Status,PC->ExitResult==1?Mint:White,23);
+
+// The count, on paper. Every line adds up to the total underneath it.
 {
-    Redline->Label(Left,Y+Top,NameText,Muted,19);
-    Redline->Label(Right,Y+Top,Value,Tint,20,false,true);
+    // Cut the paper to the length of the count.
+    const bool Count=Paid && Won,Stamp=Count && PC->StyleBonus>0 && !Alarmed;
+    const int Lines=Training || PC->ExitResult==2?1:PC->ExitResult==3?3:2+(PC->StyleBonus?1:0)+(PC->OrderBonus?1:0);
+    const float PX=X+696,PY=Y+34,PW=400,PH=!Count?254:Training?268:266+Lines*32+(Stamp?72:0),PL=PX+26,PR=PX+PW-26;
+    Block(PX+6,PY+8,PW,PH,FLinearColor(0,0,0,.35f));
+    Block(PX,PY,PW,PH,Paper);
+    Redline->Label(PL,PY+16,TEXT("Your cut"),Pen,24,false,false,false,true);
+    Redline->Label(PR,PY+19,Training?TEXT("Tutorial"):TEXT("Night Shift"),Faint,20,false,true);
+    float LineY=PY+60;
+    const auto Entry=[&](const FString& Name,int64 Amount,FLinearColor Tint)
+    {
+        Redline->Label(PL,LineY,Name,Pen,21);
+        Redline->Label(PR,LineY,Money(Amount),Tint,21,false,true,false,true);
+        LineY+=32;
+    };
+    const auto Tear=[&](){ for (float DX=PL;DX<PR;DX+=12) Block(DX,LineY+4,7,2,Faint); LineY+=16; };
+    if (Paid && Won)
+    {
+        const int Base=PC->Payout-PC->StyleBonus-PC->OrderBonus;
+        const bool Half=PC->ExitResult==3;
+        const FLinearColor Good=Tone(16,110,84),Bad=Tone(186,34,22);
+        if (Training) Entry(PC->Payout?TEXT("First time through"):TEXT("Already paid for this one"),PC->Payout,Pen);
+        else if (PC->ExitResult==1 || Half)
+        {
+            // Rebuild the split from what was paid, so the column always foots.
+            const int Full=Half?Base*2:Base;
+            Entry(TEXT("Payroll"),ADock04State::PayrollPerOperator,Pen);
+            Entry(TEXT("Your share of the extras"),Full-ADock04State::PayrollPerOperator,Pen);
+            if (Half) Entry(TEXT("Killed, half share"),Base-Full,Bad);
+            else
+            {
+                if (PC->StyleBonus) Entry(Alarmed?TEXT("Over $3,000 in extras"):TEXT("No alarm"),PC->StyleBonus,Good);
+                if (PC->OrderBonus) Entry(TEXT("Side order"),PC->OrderBonus,Good);
+            }
+        }
+        else Entry(TEXT("Left behind"),0,Bad);
+        Tear();
+        Redline->Label(PL,LineY+18,PC->bNewBest?TEXT("New best"):TEXT("Paid"),PC->bNewBest?Good:Pen,24,false,false,false,true);
+        Redline->Headline(PR,LineY-6,Money(FMath::RoundToInt(PC->Payout*Reveal)),Pen,70,2);
+        LineY+=80;
+        const int Used=HQ::Value(PC->SpentKit|PC->LostKit);
+        if (!Training)
+        {
+            Entry(Used?TEXT("Replacing your gear"):TEXT("No gear to replace"),-Used,Used?Bad:Pen);
+            Tear();
+            Redline->Label(PL,LineY+2,PC->Payout<Used?TEXT("Behind by"):TEXT("Ahead by"),Pen,23,false,false,false,true);
+            Redline->Label(PR,LineY,Money(FMath::Abs(PC->Payout-Used)),PC->Payout<Used?Bad:Good,27,false,true,false,true);
+        }
+        if (Reveal>=1.f && Stamp)
+        {
+            // One rubber stamp, for the thing that is hardest to do.
+            Block(PL,PY+PH-74,214,52,Bad);
+            Block(PL+4,PY+PH-70,206,44,Paper);
+            Redline->Headline(PL+107,PY+PH-72,TEXT("NO ALARM"),Bad,42,1);
+        }
+    }
+    else
+    {
+        Redline->Headline(PL,PY+54,PC->bBankError?FString(TEXT("NOT SAVED")):State->bDevSandbox?FString(TEXT("TEST RUN")):Money(0),Tone(186,34,22),76);
+        LineY=PY+154;
+        const int Lost=HQ::Value(PC->SpentKit|PC->LostKit);
+        if (PC->bBankError) Redline->Label(PL,LineY,TEXT("The payout could not be saved."),Pen,20);
+        else if (State->bDevSandbox) Redline->Label(PL,LineY,TEXT("Practice only. Your bank is unchanged."),Pen,20);
+        else
+        {
+            Entry(TEXT("Gear lost or used"),-Lost,Lost?Tone(186,34,22):Pen);
+            Tear();
+            Redline->Label(PL,LineY+2,TEXT("In the bank"),Pen,23,false,false,false,true);
+            Redline->Label(PR,LineY,Money(PC->Balance),Pen,27,false,true,false,true);
+        }
+    }
+}
+
+// How the job went. Green is before the alarm, red is after it.
+const float BarW=616,BarY=Y+196;
+const float Fraction=Alarmed?FMath::Clamp(float(State->AlarmSeconds)/FMath::Max(1,State->ElapsedSeconds),0.f,1.f):1.f;
+Redline->Label(L,BarY-32,TEXT("In"),Muted,19);
+Redline->Label(L+BarW,BarY-32,FString(TEXT("Out at "))+MinSec(State->ElapsedSeconds),White,20,false,true,false,true);
+Block(L,BarY,BarW,12,Well);
+Block(L,BarY,BarW*FMath::Min(Fraction,Reveal),12,Mint);
+if (Alarmed && Reveal>Fraction) Block(L+BarW*Fraction,BarY,BarW*(Reveal-Fraction),12,Red);
+if (Alarmed)
+{
+    Block(L+BarW*Fraction-2,BarY-6,4,24,White);
+    Redline->Label(L+FMath::Clamp(BarW*Fraction,0.f,BarW-150),BarY+20,FString(TEXT("Alarm at "))+MinSec(State->AlarmSeconds),Red,20,false,false,false,true);
+}
+else Redline->Label(L,BarY+20,Training?TEXT("Finished"):TEXT("Quiet the whole way"),Mint,20,false,false,false,true);
+
+const auto Fact=[&](int Column,int Line,const TCHAR* Name,const FString& Value,FLinearColor Tint)
+{
+    const float FX=L+Column*322,FY=Y+262+Line*34;
+    Redline->Label(FX,FY,Name,Muted,20);
+    Redline->Label(FX+294,FY,Value,Tint,21,false,true,false,true);
 };
-Row(L,M,266,TEXT("Payroll"),Dollars(Payroll),White);
-Row(L,M,300,TEXT("Extra valuables"),Dollars(Cargo-Payroll),White);
-Row(L,M,334,TEXT("Crew paid"),State->bDevSandbox?FString(TEXT("Practice")):Dollars(State->CrewPaid),Paper);
-Redline->Image(nullptr,L,Y+372,M-L,1,Rule);
-Row(L,M,378,TEXT("Guards down"),FString::FromInt(State->GuardsDown),White);
-Row(L,M,405,TEXT("Crew survived"),FString::Printf(TEXT("%d / %d"),State->Survived,State->DeployedCrew),White);
-Row(L,M,432,TEXT("Aboard at end"),FString::Printf(TEXT("%d / %d"),int32(State->Passengers),State->DeployedCrew),White);
+Fact(0,0,TEXT("Payroll in the van"),Money(Payroll),Won?White:Muted);
+Fact(0,1,TEXT("Extras in the van"),Money(Cargo-Payroll),Won?White:Muted);
+Fact(0,2,TEXT("Paid to the whole crew"),State->bDevSandbox?FString(TEXT("Practice")):Money(State->CrewPaid),White);
+Fact(1,0,TEXT("Got out"),FString::Printf(TEXT("%d of %d"),int32(State->Passengers),State->DeployedCrew),State->Passengers<State->DeployedCrew?Gold:White);
+Fact(1,1,TEXT("Guards down"),FString::FromInt(State->GuardsDown),White);
+Fact(1,2,TEXT("You left behind"),Money(PC->LostLoot),PC->LostLoot?Gold:White);
 
-if (Paid)
-{
-    const int Wins=PC->Extractions;
-    const int Goal=HQ::NextTier(Wins);
-    const int Discount=HQ::Discount(Wins);
-    const bool Unlocked=PC->ExitResult==1 && Wins>0 && Discount>HQ::Discount(Wins-1);
-    Redline->Image(nullptr,L,Y+464,M-L,1,Rule);
-    Redline->Label(L,Y+472,Unlocked?TEXT("SUPPLIER UPGRADED"):TEXT("SUPPLIER"),Unlocked?Mint:Paper,17,false,false,false,true);
-    Redline->Label(M,Y+472,FString::Printf(TEXT("%d%% OFF RIFLES + ARMOR"),Discount),Gold,16,false,true);
-    Redline->Label(L,Y+498,Goal?FString::Printf(TEXT("%d / %d extracts    /    Next discount   %d%%"),Wins,Goal,HQ::Discount(Goal)):
-        FString::Printf(TEXT("%d extracts    /    Maximum discount"),Wins),Paper,17);
-}
-Redline->Label(P,Y+169,TEXT("YOUR PAYOUT"),Paper,18,false,false,false,true,55);
-Redline->Label(R,Y+169,Status,PC->ExitResult==1?Mint:Gold,18,false,true);
-Redline->Label(P,Y+201,PC->bBankError?FString(TEXT("SAVE FAILED")):State->bDevSandbox?FString(TEXT("TEST RUN")):
-    Paid?Dollars(FMath::RoundToInt(PC->Payout*Reveal)):FString(TEXT("PENDING")),PC->bBankError?Red:Gold,42,true);
-if (Paid && Reveal>=1.f && PC->BestRaidCut>0)
-    Redline->Label(R,Y+216,PC->bNewBest?FString(TEXT("NEW BEST")):TEXT("BEST    ")+Dollars(PC->BestRaidCut),
-        PC->bNewBest?Mint:Muted,19,false,true);
-const int32 Net=PC->Payout-HQ::Value(PC->SpentKit|PC->LostKit);
-Row(P,R,253,TEXT("Base cut"),Paid?Dollars(PC->Payout-PC->StyleBonus-PC->OrderBonus):FString(TEXT("--")),White);
-Row(P,R,278,TEXT("Side order"),Paid?(PC->OrderBonus?TEXT("+")+Dollars(PC->OrderBonus):FString(TEXT("None"))):FString(TEXT("--")),
-    Paid && PC->OrderBonus?Mint:Muted);
-Row(P,R,303,TEXT("Net at list prices"),Paid?(Net<0?TEXT("-")+Dollars(-Net):Dollars(Net)):FString(TEXT("--")),Paid && Net<0?Red:White);
-Row(P,R,328,TEXT("Bank balance"),Paid?Dollars(PC->Balance):FString(TEXT("Unavailable")),White);
-Row(P,R,353,TEXT("Loot left behind"),Dollars(PC->LostLoot),PC->LostLoot?Gold:White);
-Redline->Image(nullptr,P,Y+382,R-P,1,Rule);
-Redline->Label(P,Y+388,TEXT("YOUR KIT"),Paper,17,false,false,false,true,55);
-// Two columns fit all eight optional item types, even on a wipe.
+// What it did to your kit.
+Block(L,Y+376,BarW,1,Rule);
 constexpr const TCHAR* Names[]={TEXT("Pistol"),TEXT("5.56 carbine"),TEXT("7.62 rifle"),TEXT("Spare ammo"),
-    TEXT("Body armor"),TEXT("Trauma kit"),TEXT("Injector"),TEXT("Field pack"),TEXT("Slim pick")};
+    TEXT("Body armor"),TEXT("Trauma kit"),TEXT("Injector"),TEXT("Field pack"),TEXT("Lockpick")};
 static_assert(UE_ARRAY_COUNT(Names)==UE_ARRAY_COUNT(HQ::Items));
-int32 Entries=0;
+FString UsedUp,Gone;
 for (int32 I=1;I<int32(UE_ARRAY_COUNT(Names));++I)
 {
     const int32 Bit=HQ::ItemBit(I);
-    if (!((PC->SpentKit|PC->LostKit)&Bit)) continue;
-    const bool Used=(PC->SpentKit&Bit)!=0;
-    const float Start=P+(Entries%2)*265,Top=Y+414+(Entries/2)*26;
-    Redline->Label(Start,Top,Names[I],White,17);
-    Redline->Label(Start+233,Top,Used?TEXT("USED"):TEXT("LOST"),Used?Gold:Red,16,false,true);
-    ++Entries;
+    FString* List=(PC->SpentKit&Bit)?&UsedUp:(PC->LostKit&Bit)?&Gone:nullptr;
+    if (List) *List+=List->IsEmpty()?FString(Names[I]):FString(TEXT(", "))+FString(Names[I]).ToLower();
 }
-if (!Entries) Redline->Label(P,Y+420,PC->ExitResult?TEXT("No equipment lost or used"):TEXT("Settling equipment"),Muted,19);
+Redline->Label(L,Y+388,TEXT("Used up"),Muted,20);
+Redline->Label(L+90,Y+388,UsedUp.IsEmpty()?FString(TEXT("Nothing")):UsedUp,UsedUp.IsEmpty()?Muted:White,20);
+Redline->Label(L,Y+418,TEXT("Lost"),Muted,20);
+Redline->Label(L+90,Y+418,Gone.IsEmpty()?FString(TEXT("Nothing")):Gone,Gone.IsEmpty()?Muted:Red,20);
 
-Redline->Image(nullptr,L,Y+531,R-L,1,Rule);
-Redline->Label(L,Y+551,PC->bBankError?TEXT("Payout could not be saved"):State->bDevSandbox?TEXT("Practice only   /   No bank changes"):
-    !Won?TEXT("No payout   /   Next run   +$600 for boarding without an alarm"):
-    Alarmed?TEXT("Next run   /   Clean getaway   +$600   /   Board without an alarm"):
-    TEXT("Next run   /   Heavy haul   +$600   /   Escape with $3,000 in extras"),PC->bBankError?Red:Muted,17);
-Redline->Label(R,Y+550,PC->HasAuthority()?(DockDev::Enabled(*State)?TEXT("[ F5 ]    FRESH TEST"):TEXT("[ F5 ]    RETURN TO GARAGE")):
-    TEXT("WAITING FOR HOST"),Paper,18,false,true,false,true);
+// Why go again. Name the next thing the money or the escapes will buy.
+if (Paid && !Training)
+{
+    Block(L,Y+458,BarW,1,Rule);
+    const int Escapes=PC->Extractions,NextGoal=HQ::NextTier(Escapes),Rate=HQ::Discount(Escapes);
+    const bool Unlocked=PC->ExitResult==1 && !Training && Escapes>0 && Rate>HQ::Discount(Escapes-1);
+    Redline->Label(L,Y+470,Unlocked?FString::Printf(TEXT("New price: %d%% off rifles and armor"),Rate):Rate?FString::Printf(TEXT("%d%% off rifles and armor"),Rate):FString(TEXT("No supplier discount yet")),
+        Unlocked?Mint:White,21,false,false,false,true);
+    Redline->Label(L+BarW,Y+471,NextGoal?FString::Printf(TEXT("%d more %s for %d%%"),NextGoal-Escapes,NextGoal-Escapes==1?TEXT("escape"):TEXT("escapes"),HQ::Discount(NextGoal)):FString(TEXT("Best price reached")),Muted,20,false,true);
+    for (int I=0;I<5;++I) Block(L+I*124,Y+503,120,7,I<Escapes?Mint:Well);
+    // Aim at the priciest thing you can already buy, or the cheapest one you can't.
+    int Buy=0,Save=0;
+    for (int I=1;I<HQ::ItemCount;++I)
+    {
+        if (PC->Stock&HQ::ItemBit(I)) continue;
+        const int Cost=HQ::Price(I,Escapes);
+        if (Cost<=PC->Balance) { if (!Buy || Cost>HQ::Price(Buy,Escapes)) Buy=I; }
+        else if (!Save || Cost<HQ::Price(Save,Escapes)) Save=I;
+    }
+    if (Buy) Redline->Label(L,Y+522,FString::Printf(TEXT("You can afford the %s, %s."),*FString(Names[Buy]).ToLower(),*Money(HQ::Price(Buy,Escapes))),Gold,21);
+    else if (Save) Redline->Label(L,Y+522,FString::Printf(TEXT("%s short of the %s."),*Money(HQ::Price(Save,Escapes)-PC->Balance),*FString(Names[Save]).ToLower()),White,21);
+}
+Block(X,Y+576,1136,64,Tone(11,31,33));
+Redline->Label(L,Y+594,TEXT("In the bank"),Muted,21);
+Redline->Headline(L+104,Y+580,Paid?Money(PC->Balance):FString(TEXT("--")),Gold,44);
+if (PC->HasAuthority())
+{
+    const FString Go=DockDev::Enabled(*State)?TEXT("Run it again"):TEXT("Back to the garage");
+    Hint(R-HintWidth(TEXT("F5"),Go,24),Y+590,TEXT("F5"),Go,24,White);
+}
+else Redline->Label(R,Y+593,TEXT("The host takes everyone back"),Muted,21,false,true);

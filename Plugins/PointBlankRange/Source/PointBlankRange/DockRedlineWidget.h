@@ -1,5 +1,6 @@
 #pragma once
 #include "Blueprint/UserWidget.h"
+#include "Fonts/SlateFontInfo.h"
 #include "DockRedlineWidget.generated.h"
 
 // Hit-test invisible UMG surface shared by the Combat, Inventory and After Action views.
@@ -15,11 +16,21 @@ public:
         float Angle=0,FVector2D Mirror=FVector2D(1,1));
     void Label(float X,float Y,const FString& Text,FLinearColor Tint,float Size,bool Italic=false,bool Right=false,
         bool Center=false,bool Heavy=false,int32 Tracking=0,float HudRatio=0);
+    // Heavy condensed face for the clock, money and job titles. Align: 0 left, 1 center, 2 right.
+    void Headline(float X,float Y,const FString& Text,FLinearColor Tint,float Size,int32 Align=0);
+    // Widths in layout units, so plates can fit their contents.
+    float TextWidth(const FString& Text,float Size,bool Heavy=false);
+    float HeadlineWidth(const FString& Text,float Size);
     void Blur(float X,float Y,float Width,float Height);
     static UTexture2D* LoadArt(const FString& Path,int Width=0,int Height=0);
 protected:
     virtual void NativeOnInitialized() override;
 private:
+    enum class EFace : uint8 { Text, Bold, Headline, Count };
+    TSharedPtr<const FCompositeFont> Faces[int32(EFace::Count)];
+    FSlateFontInfo Font(EFace Face,float Size) const;
+    float Measure(const FString& Value,EFace Face,float Size) const;
+    void Write(float X,float Y,const FString& Value,FLinearColor Tint,EFace Face,float Size,int32 Align,int32 Tracking,float HudRatio);
     UPROPERTY(Transient) TObjectPtr<class UCanvasPanel> Board;
     UPROPERTY(Transient) TObjectPtr<UTexture2D> PeripheralMask;
     UPROPERTY(Transient) TArray<TObjectPtr<class UImage>> Images;

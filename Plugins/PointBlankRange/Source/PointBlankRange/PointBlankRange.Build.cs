@@ -8,10 +8,12 @@ public class PointBlankRange : ModuleRules {
  PrivateDependencyModuleNames.Add("AIModule");
  PrivateDependencyModuleNames.Add("AudioMixer");
  PrivateDependencyModuleNames.Add("SlateCore");
- foreach (var Layer in new[]{"Backpack","Equipment","Glass","CashTile","Hatch","Tab","Lockbox","Vicinity"})
-     RuntimeDependencies.Add("$(PluginDir)/Resources/Dock04/Proof/"+Layer+".png", StagedFileType.UFS);
- RuntimeDependencies.Add("$(PluginDir)/Resources/Dock04/Garage/*.png", StagedFileType.UFS);
- RuntimeDependencies.Add("$(PluginDir)/Resources/Dock04/Combat/*.png", StagedFileType.UFS);
+ PrivateDependencyModuleNames.Add("Slate");
+ RuntimeDependencies.Add("$(PluginDir)/Resources/Dock04/Proof/Hatch.png", StagedFileType.UFS);
+ RuntimeDependencies.Add("$(PluginDir)/Resources/Dock04/HUD/*.png", StagedFileType.UFS);
+ // Interface fonts and their licences ship as loose files.
+ RuntimeDependencies.Add("$(PluginDir)/Resources/Dock04/Fonts/*.ttf", StagedFileType.NonUFS);
+ RuntimeDependencies.Add("$(PluginDir)/Resources/Dock04/Fonts/*.txt", StagedFileType.NonUFS);
  PrivateDependencyModuleNames.Add("UMG");
  PrivateDependencyModuleNames.Add("ImageCore");
  PCHUsage=PCHUsageMode.UseExplicitOrSharedPCHs;

@@ -120,7 +120,7 @@ void ADock04Controller::CheckGarage(ADock04State& State)
             Press(EKeys::Down);
             Press(EKeys::R);
             ensureAlways(PlanRoute==1 && State.Contract==5);
-            GarageHit({940,370},1280,720,true);
+            GarageHit({640+DockStationUI::RouteX+20,360+DockStationUI::RouteY+2*DockStationUI::RoutePitch+20},1280,720,true);
             Press(EKeys::Enter);
             ensureAlways(State.Contract==6 && State.BriefRoute==2);
             ServerStation(3,2);

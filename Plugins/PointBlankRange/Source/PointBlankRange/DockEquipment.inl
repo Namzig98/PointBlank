@@ -1,41 +1,43 @@
-Layer(EArt::Operator,50,183,259,487,FLinearColor(.04f,.045f,.05f,.72f));
-Layer(EArt::Equipment,29,153,210,48);
-Print(320,159,TEXT("OPERATOR A"),White,16,false,true);
+Heading(33,142,TEXT("You"));
 const int HotWeapon=PC->DragItem?INDEX_NONE:FPackView::WeaponAt(PC->PackCursor);
-auto EquipSlot=[&](int Id,int X,int Y,int DX,int DY,const TCHAR* Tab,const TCHAR* Label)
+// Armor and one-use kit, with what each one still has left.
+{
+    const bool Vest=(PC->Kit&16)!=0;
+    Box(33,196,293,84,Tile);
+    Glyph(EArt::IconVest,X0+44,Y0+208,60,Vest && PC->PlateHitsLeft>0?White:Muted.CopyWithNewOpacity(.5f));
+    Print(118,204,Vest?TEXT("Body armor"):TEXT("No armor"),Vest?White:Muted,20,true);
+    if (Vest && PC->PlateHitsLeft>0)
+        for (int I=0;I<4;++I) Box(118+I*50,240,46,10,I<PC->PlateHitsLeft?Mint:Well);
+    if (Vest) Print(118,252,PC->PlateHitsLeft>0?FString::Printf(TEXT("Softens %d more %s"),PC->PlateHitsLeft,PC->PlateHitsLeft==1?TEXT("hit"):TEXT("hits")):FString(TEXT("Used up this job")),Muted,17);
+    const struct { int32 Bit; EArt Icon; const TCHAR* Name; } Tools[]={
+        {32,EArt::IconTrauma,TEXT("Trauma")},{64,EArt::IconInjector,TEXT("Injector")},{HQ::PickKit,EArt::IconPick,TEXT("Lockpick")}};
+    for (int I=0;I<3;++I)
+    {
+        const bool Has=(PC->Kit&Tools[I].Bit)!=0;
+        const float ToolX=33+I*99;
+        Box(ToolX,290,95,94,Tile);
+        Glyph(Tools[I].Icon,X0+ToolX+26,Y0+299,42,Has?White:Muted.CopyWithNewOpacity(.35f));
+        Redline->Label(X0+ToolX+47,Y0+350,Has?FString(Tools[I].Name):FString(TEXT("None")),Has?White:Muted,17,false,false,true);
+    }
+}
+auto EquipSlot=[&](int Id,int X,int Y,int DX,int DY,const TCHAR* Label)
 {
     const bool Active=Op->WeaponSlot==Id,Hot=HotWeapon==Id;
-    const int TabWidth=Id==3?116:94;
-    const FLinearColor TagColor=Active?Gold:FLinearColor(.077f,.082f,.085f);
-    Layer(EArt::Tab,X,Y,TabWidth,21,TagColor);
-    Print(X+6,Y+1,Active?TEXT("IN HAND"):Tab,Active?Dark:White,15);
-    Y+=21; DY-=21;
     Box(X,Y,DX,DY,Tile);
-    if (Hot || Active) Box(X,Y,DX,DY,Gold.CopyWithNewOpacity(Hot?.2f:.09f));
-    Frame(X,Y,DX,DY,Hot?White:Active?Gold:Line);
-    if (Id<3 && Op->GearMask() && !(Op->GearMask()&(1<<Id)))
+    if (Hot) Box(X,Y,DX,DY,White.CopyWithNewOpacity(.12f));
+    if (Active) Box(X,Y,DX,4,Gold);
+    if (Op->GearMask() && !(Op->GearMask()&(1<<Id)))
     {
         Layer(EArt::Hatch,X,Y,DX,DY);
-        Print(X+7,Y+4,TEXT("Empty"),Muted,15);
+        Print(X+9,Y+8,Label,Muted,17);
+        Print(X+9,Y+30,TEXT("Not issued"),Muted,17);
         return;
     }
-    if (Id==3)
-    {
-        Layer(EArt::Hatch,X,Y,DX,DY);
-        Art(EArt::Armor,X+29,Y+10,DX-58,DY-32,false);
-        Box(X+1,Y+1,DX-2,DY-2,Dark.CopyWithNewOpacity(.42f));
-        if (!(PC->Kit&16)) Print(X+DX-6,Y+DY-21,TEXT("Empty"),Muted,15,false,true);
-        else if (PC->PlateHitsLeft<=0) Print(X+DX-6,Y+DY-21,TEXT("Depleted"),Gold,15,false,true);
-        else Print(X+DX-6,Y+DY-21,FString::Printf(TEXT("%d / 4 hits left"),PC->PlateHitsLeft),White,15,false,true);
-        return;
-    }
-    Print(X+7,Y+4,Label,White,15);
-    Art(EArt(Id),X+5,Y+19,DX-10,DY-41);
-    Frame(X+6,Y+DY-22,18,18,Line);
-    Print(X+11,Y+DY-21,FString::FromInt(Id+1),Muted,14);
-    Print(X+DX-7,Y+DY-24,FString::Printf(TEXT("%d / %d"),Op->LoadedRounds(Id),RangeWeapons::Slots[Id].Capacity),Active?Gold:White,19,true,true);
+    Print(X+9,Y+8,Label,White,18,true);
+    Art(EArt(Id),X+8,Y+30,DX-16,DY-62);
+    Keycap(X0+X+8,Y0+Y+DY-30,FString::FromInt(Id+1),16);
+    Print(X+DX-9,Y+DY-32,FString::Printf(TEXT("%d of %d"),Op->LoadedRounds(Id),RangeWeapons::Slots[Id].Capacity),Active?Gold:White,19,true,true);
 };
-EquipSlot(3,119,266,120,120,TEXT("BODY ARMOR"),TEXT(""));
-EquipSlot(1,33,398,184,118,TEXT("ON SLING"),TEXT("5.56 Carbine"));
-EquipSlot(2,33,528,184,112,TEXT("ON BACK"),TEXT("7.62 Rifle"));
-EquipSlot(0,225,398,101,118,TEXT("HOLSTER"),TEXT("Pistol"));
+EquipSlot(1,33,398,184,118,TEXT("5.56 carbine"));
+EquipSlot(2,33,528,184,112,TEXT("7.62 rifle"));
+EquipSlot(0,225,398,101,118,TEXT("Pistol"));

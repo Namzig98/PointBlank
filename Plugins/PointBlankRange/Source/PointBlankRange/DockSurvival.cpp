@@ -122,6 +122,8 @@ void ADock04State::TickSurvival(float Dt)
     const double Now=GetServerWorldTimeSeconds();
     for (TActorIterator<ACoopOperator> It(GetWorld()); It; ++It)
     {
+        if (const auto* Seat=Cast<ADock04Controller>(It->GetController()))
+            It->Condition=uint8(FMath::Clamp(Seat->Health,0,100));
         if (It->Life!=1 || It->RescueEnd>Now) continue;
         It->Life=2;
         It->RescueEnd=0;
