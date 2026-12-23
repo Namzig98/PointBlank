@@ -152,7 +152,9 @@ private:
     void CheckPanel();
     float CallDelay=-1, CallRest=0;
     FVector ReportedPoint=FVector::ZeroVector;
-    void CallOut(const TCHAR* Line);
+    bool AvailableForDistraction() const;
+    bool InspectClatter() const;
+    bool CallOut(const TCHAR* Line,const ACoopOperator* ContactTarget=nullptr,bool Murmur=false);
     void BreakNerve();
     void AskForHelp();
     int32 Plans=0;

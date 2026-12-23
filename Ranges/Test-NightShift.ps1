@@ -1,6 +1,17 @@
-param([switch]$LateLoad,[switch]$CrewVitals,[switch]$LeaveDuringLoad,[switch]$LoadingImages,[switch]$DelayGuest,[switch]$StockRendering,[switch]$FullHD,[ValidateSet('1280x720','2560x1080')][string]$ReviewSize,[switch]$DefaultRHI,[switch]$TeamEntry,[switch]$LostAck,[switch]$LiveRaid,[switch]$LeaveOnRetry,[switch]$Compact,[switch]$PeerView,[switch]$NoCaptures,[string]$WindowsGame,[switch]$Impaired,[switch]$Realtime,[switch]$Departure,[switch]$Session,[switch]$SaveRetry,[switch]$SplitOrder,[switch]$Audio,[ValidateRange(-1,999999)][int]$GuardSeed=-1,[switch]$Order,[switch]$Yard,[switch]$Risk,[switch]$Panel,[switch]$Cut,[switch]$Crew,[switch]$High,[switch]$Failures,[switch]$Contact,[switch]$Stairs,[switch]$Roster,[switch]$Awareness,[switch]$Pressure,[switch]$FullRoster,[switch]$FixedCrew,[ValidateRange(1,4)][int]$Players=1,[int]$Port=18130)
+param([ValidateSet('Bolt','Drill','Mark','Lure','Defense','Lockdown')][string]$Interaction,[switch]$LateLoad,[switch]$CrewVitals,[switch]$LeaveDuringLoad,[switch]$LoadingImages,[switch]$DelayGuest,[switch]$StockRendering,[switch]$FullHD,[ValidateSet('1280x720','2560x1080')][string]$ReviewSize,[switch]$DefaultRHI,[switch]$TeamEntry,[switch]$LostAck,[switch]$LiveRaid,[switch]$LeaveOnRetry,[switch]$Compact,[switch]$PeerView,[switch]$NoCaptures,[string]$WindowsGame,[switch]$Impaired,[switch]$Realtime,[switch]$Departure,[switch]$Session,[switch]$SaveRetry,[switch]$SplitOrder,[switch]$Audio,[ValidateRange(-1,999999)][int]$GuardSeed=-1,[switch]$Order,[switch]$Yard,[switch]$Risk,[switch]$Panel,[switch]$Cut,[switch]$Crew,[switch]$High,[switch]$Failures,[switch]$Contact,[switch]$Stairs,[switch]$Roster,[switch]$Awareness,[switch]$Pressure,[switch]$FullRoster,[switch]$FixedCrew,[ValidateRange(1,4)][int]$Players=1,[int]$Port=18130)
+if ($Interaction) {
+    $allowed='Interaction','Audio','Port','WindowsGame','DefaultRHI','FullHD','Compact'
+    if ($Interaction -in 'Bolt','Drill') { $allowed+='Crew' }
+    if ($Interaction -eq 'Drill') { $allowed+='Pressure' }
+    if ($Interaction -eq 'Mark') { $CrewVitals=$true }
+    if ($Interaction -in 'Defense','Lockdown') { $Pressure=$true }
+    if ($Interaction -in 'Bolt','Lure') { $Stairs=$true }
+    if ($Interaction -ne 'Mark') { $allowed+='GuardSeed' }
+    if ($Crew) { $allowed+='Impaired' }
+    if ($PSBoundParameters.Keys | Where-Object { $_ -notin $allowed }) { throw 'Run -Interaction separately. Use -Crew for Bolt and Drill.' }
+}
 if ($CrewVitals) {
-    $options='CrewVitals','FullHD','Compact','DefaultRHI','StockRendering','WindowsGame','Port','Players'
+    $options='Interaction','Audio','CrewVitals','FullHD','Compact','DefaultRHI','StockRendering','WindowsGame','Port','Players'
     if (($PSBoundParameters.Keys | Where-Object { $_ -notin $options }) -or
         ($PSBoundParameters.ContainsKey('Players') -and $Players -ne 2)) { throw 'Run -CrewVitals separately with two players.' }
     $Players=2
@@ -42,7 +53,7 @@ if ($LateLoad -and (!$SplitOrder -or !$WindowsGame -or $PeerView -or $LeaveOnRet
 }
 if ($PeerView -and !$SplitOrder) { throw 'Use -PeerView with -SplitOrder' }
 if ($NoCaptures -and (!$Session -or $Crew)) { throw 'Use -NoCaptures for solo -Session pacing' }
-if ($Impaired -and !($SplitOrder -or ($Crew -and $Departure))) { throw 'Use -Impaired with -SplitOrder or -Crew -Departure' }
+if ($Impaired -and !($SplitOrder -or ($Crew -and ($Departure -or $Interaction -in 'Bolt','Drill')))) { throw 'Use -Impaired for split orders, crew departure or crew interactions.' }
 if ($Realtime -and !($Session -or $Departure)) { throw 'Use -Realtime with -Session or -Departure' }
 if ($Departure -and ($Session -or $SplitOrder -or $Cut -or $High -or $SaveRetry)) { throw 'Run -Departure separately' }
 if (($Session -or $SplitOrder -or $Departure) -and ($Order -or $Yard -or $Risk -or $Panel -or $Failures -or $Contact -or $Stairs -or $Pressure -or $Awareness -or $Roster -or $FullRoster)) {
@@ -54,7 +65,7 @@ if ($SplitOrder) {
     $Crew=$true
     $Stairs=$true
 }
-if ($Audio -and ($Crew -or $Players -ne 1 -or $Contact -or $Pressure -or $FullRoster)) { throw 'Use -Audio in a rendered solo test' }
+if ($Audio -and $Interaction -ne 'Mark' -and ($Crew -or $Players -ne 1 -or $Contact -or $Pressure -or $FullRoster)) { throw 'Use -Audio in a rendered solo test' }
 if ($Panel -and ($Crew -or $Players -ne 1 -or $Stairs -or $Contact -or $Roster -or $Awareness -or $Failures -or $Pressure -or $FullRoster -or $Cut -or $High)) { throw "Run -Panel separately" }
 if ($Failures -and ($FullRoster -or $Contact -or $Stairs -or $Pressure -or $Awareness -or $Roster)) { throw "Run -Failures separately" }
 if ($FullRoster -and ($Crew -or $Players -ne 1 -or $Stairs -or $Awareness -or $Pressure -or $Contact -or $Roster)) { throw "Run -FullRoster separately" }
@@ -108,6 +119,12 @@ function Start-NightParticipant([int]$slot,[string]$url) {
     }
     if ($LiveRaid) { $flags+=" -NightLive" }
     if ($CrewVitals) { $flags=$flags.Replace("-nullrhi","-NightCrewVitals -windowed -ResX=1280 -ResY=800 -RenderOffscreen") }
+    if ($Interaction) {
+        $flags+=" -Night${Interaction}Check"
+        if ($Interaction -in 'Bolt','Drill' -and $slot) {
+            $flags=$flags.Replace("-nullrhi","-windowed -ResX=1280 -ResY=800 -RenderOffscreen")
+        }
+    }
     if ($Departure) { $flags+=" -NightDeparture" }
     if ($SaveRetry -and !$pass) { $flags+=" -SliceIOCheck"; if ($Session) { $flags+=" -SliceShortWrite" } }
     if ($LostAck -and !$pass) { $flags+=" -SliceLostAck" }
@@ -122,7 +139,7 @@ function Start-NightParticipant([int]$slot,[string]$url) {
         $flags+=" -NightPeerView"
         if ($slot -eq 1) { $flags=$flags.Replace("-nullrhi","-NightWitness -windowed -ResX=1280 -ResY=800 -RenderOffscreen") }
     }
-    if ($Audio -and !$pass) { $flags=$flags.Replace("-nosound","-Dock04Audio -AudioMixer -UseSound -ini:Engine:[Audio]:UnfocusedVolumeMultiplier=1.0") }
+    if ($Audio -and !$slot -and !$pass) { $flags=$flags.Replace("-nosound","-Dock04Audio -AudioMixer -UseSound -ini:Engine:[Audio]:UnfocusedVolumeMultiplier=1.0") }
     if ($GuardSeed -ge 0) { $flags+=" -GuardSeed=$GuardSeed" }
     if ($Panel) { $flags+=" -NightPanel" }
     if ($Cut) { $flags+=' -NightCut' }
@@ -364,6 +381,9 @@ function Wait-NightEvent([string]$pattern) {
             if (Select-String -Path "$root\Saved\Logs\${tag}_${pass}_*.log" -Pattern 'Error:|Ensure condition failed|Fatal error' -Quiet) { throw "Check logs for $tag" }
             if ($WindowsGame -and (Select-String -Path "$root/Saved/Logs/${tag}_${pass}_*.log" -Quiet -Pattern 'Range ready:|Failed to find object|Couldn.t find file for package|Failed to load package')) { throw "Missing staged resource or incorrect default in $log" }
             if (Select-String -Path $log -Pattern $pattern -Quiet) { return }
+            if ($Pressure -and (Select-String -LiteralPath $log -Quiet -Pattern 'Dock settlement .*outcome=[23] ')) {
+                throw "Pressure run ended before $pattern in $log"
+            }
         }
         $ended=@($procs | Where-Object HasExited)
         if ($ended.Count -and (!$LeaveOnRetry -or $pass -or $ended.Count -gt 1 -or $procs[0].HasExited -or
@@ -404,7 +424,97 @@ foreach ($pass in 0,1) {
             Wait-NightEvent "IpNetDriver listening on port $Port"
             foreach ($i in 1..($Players-1)) { $procs+=Start-NightParticipant $i "127.0.0.1:$Port" }
         } else { $procs+=Start-NightParticipant 0 $base }
-        if ($CrewVitals) { Test-CrewVitals; break }
+        if ($CrewVitals) {
+            Test-CrewVitals
+            if ($Interaction -eq 'Mark') {
+                foreach ($i in 0,1) {
+                    $side=@('Host','Guest')[$i]
+                    $folder=if ($i -and $WindowsGame) { "$userDir/Peer1/Saved/Screenshots/Windows" } else { $screenDir }
+                    $shot=@(Get-ChildItem -Path "$folder/VS01_Mark_*_$side.png" | Where-Object LastWriteTime -ge $procs[$i].StartTime)
+                    if ($shot.Count -ne 1 -or $shot[0].Length -lt 10240) { throw "Missing $side mark frame" }
+                    $hidden=@(Get-ChildItem -Path "$folder/VS01_Hidden_*_$side.png" | Where-Object LastWriteTime -ge $procs[$i].StartTime)
+                    if ($hidden.Count -ne 1 -or $hidden[0].Length -lt 10240) { throw "Missing $side occlusion frame" }
+                    $peer="$root/Saved/Logs/${tag}_0_${i}.log"
+                    if (!(Select-String -LiteralPath $peer -Quiet -Pattern "VS01 mark $side verified")) { throw "Missing $side mark in $tag" }
+                }
+                $bearing=Get-Item -LiteralPath "$screenDir/VS01_Offscreen.png"
+                if ($bearing.Length -lt 10240 -or $bearing.LastWriteTime -lt $procs[0].StartTime) { throw 'Missing crew bearing' }
+                if ($Audio -and !(Select-String -LiteralPath $log -Quiet -Pattern 'VS01 mark audio local=0')) { throw 'Missing guest mark tone' }
+                if (!(Select-String -LiteralPath $log -Quiet -Pattern 'VS01 mark throttled')) { throw "Missing duplicate check in $tag" }
+            }
+            break
+        }
+        if ($Interaction -in 'Defense','Lockdown') {
+            Wait-NightEvent 'VS01 brace under fire'
+            Wait-NightEvent "VS01 defense verified locked=$(if ($Interaction -eq 'Lockdown'){1}else{0})"
+            Select-String -LiteralPath $log -Pattern 'VS01 (brace under fire|defense|responder)'
+            break
+        }
+        if ($Interaction -and $Pressure) {
+            Wait-NightEvent 'VS01 brace under fire'
+            Wait-NightEvent 'NS02 pressure verified'
+            Select-String -LiteralPath $log -Pattern 'VS01 brace under fire|NS02 pressure verified'
+            break
+        }
+        if ($Interaction) {
+            $message="VS01 $Interaction verified"
+            Wait-NightEvent $message
+            if ($Impaired) {
+                foreach ($i in 0..3) {
+                    foreach ($pattern in 'PktLag set to 50\b','PktLoss set to 2\b') {
+                        if (!(Select-String -LiteralPath "$root/Saved/Logs/${tag}_0_${i}.log" -Quiet -Pattern $pattern)) {
+                            throw "Missing $pattern on slot $i"
+                        }
+                    }
+                }
+            }
+            if (!$Crew) {
+                $frames=if ($Interaction -eq 'Bolt') { 'VS01_Bolt','VS01_BoltReply','VS01_LastSeen' } elseif ($Interaction -eq 'Lure') { 'VS01_Lure','VS01_LureSearch','VS01_Across' } else { 'VS01_Bracing' }
+                foreach ($frame in $frames) {
+                    $image=Get-Item -LiteralPath "$screenDir/$frame.png"
+                    if ($image.Length -lt 10240 -or $image.LastWriteTime -lt $procs[0].StartTime) { throw "Invalid $image" }
+                }
+                if ($Audio -and $Interaction -eq 'Drill') {
+                    foreach ($phase in 0,1) {
+                        if (!(Select-String -LiteralPath $log -Quiet -Pattern "VS01 motor braced=$phase ")) { throw "Missing motor phase $phase" }
+                    }
+                }
+            }
+            if ($Interaction -eq 'Bolt' -and $Crew) {
+                $seen=@(Select-String -Path "$root/Saved/Logs/${tag}_0_[123].log" -Pattern 'VS01 guest bolt spent')
+                if ($seen.Count -ne 1 -or $seen[0].Path -notmatch '_0_([123])\.log$') { throw "Missing unique guest bolt in $tag" }
+                $guest=[int]$Matches[1]
+                $folder=if ($WindowsGame) { "$userDir/Peer$guest/Saved/Screenshots/Windows" } else { $screenDir }
+                # The reply is a cosmetic subtitle. Only require it on a clean link.
+                if (!$Impaired) {
+                    foreach ($frame in 'VS01_GuestBolt','VS01_GuestBoltReply') {
+                        $shot=Get-Item -LiteralPath "$folder/$frame.png"
+                        if ($shot.Length -lt 10240 -or $shot.LastWriteTime -lt $procs[$guest].StartTime) { throw "Invalid $shot" }
+                    }
+                }
+                Write-Host "Verified a single guest throw in $folder"
+            }
+            if ($Interaction -eq 'Drill' -and $Crew) {
+                $until=(Get-Date).AddSeconds(6)
+                do {
+                    $seen=@(Select-String -Path "$root/Saved/Logs/${tag}_0_[123].log" -Pattern 'VS01 guest drill opened')
+                    if ($seen.Count) { break }
+                    Start-Sleep -Milliseconds 100
+                } while ((Get-Date) -lt $until)
+                if ($seen.Count -ne 1 -or $seen[0].Path -notmatch '_0_([123])\.log$') { throw "Missing unique guest takeover in $tag" }
+                $guest=[int]$Matches[1]
+                if (!(Select-String -LiteralPath $seen[0].Path -Quiet -Pattern 'VS01 guest bracing after host release') -or
+                    !(Select-String -LiteralPath $log -Quiet -Pattern 'VS01 drill transferred to guest')) { throw "Missing handoff in $tag" }
+                $folder=if ($WindowsGame) { "$userDir/Peer$guest/Saved/Screenshots/Windows" } else { $screenDir }
+                foreach ($frame in 'VS01_WatchingDrill','VS01_TakingOver') {
+                    $shot=Get-Item -LiteralPath "$folder/$frame.png"
+                    if ($shot.Length -lt 10240 -or $shot.LastWriteTime -lt $procs[$guest].StartTime) { throw "Invalid $shot" }
+                }
+                Write-Host "Verified guest handoff in $folder"
+            }
+            Select-String -LiteralPath $log -Pattern $message
+            break
+        }
         if ($Impaired) {
             Wait-NightEvent 'PktLag set to 50\b'
             Wait-NightEvent 'PktLoss set to 2\b'

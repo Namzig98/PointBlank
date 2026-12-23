@@ -10,6 +10,7 @@ namespace DockSound
     void Breath(UWorld& World);
     void Gasp(UWorld& World,FVector Point);
     void Signal(UWorld& World,FVector Point);
+    void Mark(UWorld& World,bool Local);
 
     void Contact(UWorld& World,FVector Point,EDockSurface Surface,uint8 Slot);
 }

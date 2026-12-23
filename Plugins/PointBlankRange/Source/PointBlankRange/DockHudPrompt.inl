@@ -25,17 +25,26 @@
             if (!(State->Progress&Freight::Clearance) && Freight::SpecialBox(*State)!=INDEX_NONE)
                 Offer(TEXT("E"),TEXT("Read the dispatch board"),TEXT("Shows where the best freight is and takes a crew pass."),White);
         }
-        else if (Safe>=0 && Safes::Running(*State,Safe)) {}
+        else if (Safe>=0 && Safes::Running(*State,Safe))
+        {
+            if (State->Driller==Op) Offer(TEXT("F"),TEXT("Bracing the drill"),TEXT("Let go to cover the door. The drill keeps running."),Mint);
+            else if (State->Driller) Offer(TEXT(""),TEXT("Teammate bracing"),TEXT("Cover the door."),Gold);
+            else if (Safes::FacingDrill(*State,*PC,*Op))
+                Offer(TEXT("F"),TEXT("Hold to brace the drill"),TEXT("Finish faster. Let go to cover the door."),Mint);
+            else if (Op->IsAiming()) Offer(TEXT(""),TEXT("Lower your sights to brace"),FString(),White);
+            else if (Safes::CanDrill(*State,*PC,*Op))
+                Offer(TEXT(""),TEXT("Move close and face the drill to brace"),FString(),White);
+        }
         else if (Safe>=0)
         {
             const bool Pick=(PC->Kit&HQ::PickKit)!=0;
             Dial=PC->DialBox==Safe;
             const bool Wired=Night && !State->bSecurityOff && State->SecurityLevel<2;
-            if (Dial) Offer(TEXT("E"),TEXT("Stop it on the green"),TEXT("A miss keeps the pick but makes guards suspicious."),White);
+            if (Dial) Offer(TEXT("E"),TEXT("Stop it on the green"),TEXT("A miss draws attention. F switches to the loud drill."),White);
             else
             {
                 if (Pick) Offer(TEXT("E"),TEXT("Pick the safe"),Wired?FString(TEXT("Quiet, but the door is still wired to the alarm.")):FString(TEXT("Quiet. Uses your pick.")),Wired?Red:White);
-                Offer(TEXT("F"),TEXT("Drill the safe"),FString::Printf(TEXT("Loud. Hold the room for %g s."),DockDev::For(*State).Drill),White);
+                Offer(TEXT("F"),TEXT("Drill the safe"),FString::Printf(TEXT("Loud. Defend for %g s or hold F to speed it up."),DockDev::For(*State).Drill),White);
             }
         }
         else

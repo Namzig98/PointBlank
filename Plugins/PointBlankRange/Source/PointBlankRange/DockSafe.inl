@@ -90,6 +90,10 @@ bool Running(const ADock04State& State,int Box)
     const int I=Slot(State,Box);
     return State.DrillEnds.IsValidIndex(I) && State.DrillEnds[I]>0;
 }
+}
+#include "DockDrill.inl"
+namespace Safes
+{
 bool Interact(ADock04State& State,ADock04Controller& PC,ACoopOperator& Op,bool Drill)
 {
     if (!State.HasAuthority() || !State.IsExpedition() || Op.Life || State.Outcome || State.bLeaving ||
@@ -129,8 +133,10 @@ bool Interact(ADock04State& State,ADock04Controller& PC,ACoopOperator& Op,bool D
     const auto Point=BoxLocation(State,Index);
     if (Drill)
     {
+        StopBrace(State);
         Op.PlayInteraction(Point+FVector(-8,0,20),EOperatorGesture::Mount);
         State.DevDrillSeconds=DockDev::For(State).Drill;
+        State.DrillStarted=State.GetServerWorldTimeSeconds();
         State.DrillEnds[Slot(State,Index)]=Now+State.DevDrillSeconds;
         PC.DialBox=INDEX_NONE;
         State.ApplyProgress();
@@ -176,7 +182,8 @@ void ADock04Controller::ServerDrill_Implementation()
     if (!CanPlay()) return;
     auto* State=GetWorld()->GetGameState<ADock04State>();
     auto* Op=Cast<ACoopOperator>(GetPawn());
-    if (State && Op && !AccountSlot.IsEmpty()) Safes::Interact(*State,*this,*Op,true);
+    if (State && Op && !AccountSlot.IsEmpty() && Safes::CanDrill(*State,*this,*Op))
+        Safes::Interact(*State,*this,*Op,true);
 }
 
 void ADock04State::UpdateShutters()
@@ -215,7 +222,7 @@ void ADock04State::SendDrillGuard(int Slot)
     auto& PushCount=DrillPushes[Slot];
     const float Now=GetServerWorldTimeSeconds();
     if (PushCount>=UE_ARRAY_COUNT(Wave) || Now<PushRetry[Slot] ||
-        DrillEnds[Slot]-Now>DevDrillSeconds-(IsNightShift()?RaidWave[PushCount]:Wave[PushCount])*(DevDrillSeconds/Safes::DrillSeconds) || bLeaving || Deadline<=Now) return;
+        Now-DrillStarted<(IsNightShift()?RaidWave[PushCount]:Wave[PushCount])*(DevDrillSeconds/Safes::DrillSeconds) || bLeaving || Deadline<=Now) return;
     PushRetry[Slot]=Now+.5f;
     const FVector Points[]={{-1510,-1460,2},{-1700,-2370,2},{-2220,-1630,2},{-2400,-2110,2}};
     const int Box=Safes::Sites(*this)[Slot].Box;
@@ -224,30 +231,44 @@ void ADock04State::SendDrillGuard(int Slot)
     {
         // Stage the entry in depth. Verify a path before counting the
         // responder and let sight interrupt the order at any point.
-        const FVector Goals[]={{2390,-30,2},{2340,335,2},{2530,110,2}};
+        // A defender or a body can block the gap between the table and
+        // cash shelf. Use both sides of the shelf, then the open approach
+        // from Service. The north shutter can close midway through a run.
+        const FVector Goals[][2]={
+            {{2390,-30,2},{2170,-10,2}},
+            {{2150,270,2},{2580,375,2}},
+            {{2580,110,2},{2600,690,2}}
+        };
+        static_assert(UE_ARRAY_COUNT(Goals)==UE_ARRAY_COUNT(RaidWave));
         TArray<ADockGuard*> Candidates;
         for (TActorIterator<ADockGuard> It(GetWorld());It;++It)
         {
             if (It->bDown || It->Dead || It->bSaw || It->Alert==EDockAlert::Combat ||
                 It->Duty!=EDockDuty::Defend || It->UsingGantry() || It->bCoverExit || It->PostSeconds>0 ||
                 It->bAnsweredDrill || It->DroppedGun || It->Stance.Grounded || It->Stance.Knee ||
-                It->DeadLeg() || It->Blind>0 || It->Deaf>0 || It->Post==14 || It->YardPost()) continue;
+                It->DeadLeg() || It->Blind>0 || It->Deaf>0 || (It->Post==14 && PushCount<2) || It->YardPost()) continue;
             Candidates.Add(*It);
         }
         Candidates.Sort([Site](const ADockGuard& L,const ADockGuard& R)
         {
+            // Keep the service lookout in reserve. Let that guard move up
+            // only if nobody else has a path for the final response.
+            if ((L.Post==14)!=(R.Post==14)) return R.Post==14;
             return FVector::DistSquared(L.GetActorLocation(),Site)<FVector::DistSquared(R.GetActorLocation(),Site);
         });
         for (auto* G:Candidates)
         {
-            const FVector Target=Goals[PushCount];
-            if (!G->Navigate(EDockMove::Patrol,Target)) continue;
-            G->bAnsweredDrill=true;
-            G->DrillGoal=Target;
-            G->DrillOrderUntil=GetWorld()->GetTimeSeconds()+DrillEnds[Slot]-Now;
-            ++PushCount;
-            UE_LOG(LogTemp,Display,TEXT("NS01 drill redirected post=%d wave=%d"),G->Post,PushCount);
-            break;
+            for (const FVector& Target:Goals[PushCount])
+            {
+                if (!G->Navigate(EDockMove::Patrol,Target)) continue;
+                G->bAnsweredDrill=true;
+                G->DrillGoal=Target;
+                G->DrillOrderUntil=GetWorld()->GetTimeSeconds()+DrillEnds[Slot]-Now;
+                ++PushCount;
+                UE_LOG(LogTemp,Display,TEXT("NS01 drill redirected post=%d wave=%d goal=%s"),
+                    G->Post,PushCount,*Target.ToCompactString());
+                return;
+            }
         }
         return;
     }
@@ -282,6 +303,7 @@ void ADock04State::SendDrillGuard(int Slot)
 
 void ADock04State::TickHeist(float Dt)
 {
+    Safes::TickBrace(*this);
     TickSecurity(Dt);
     OffBooks::Update(*this);
     CameraPoll-=Dt;
@@ -291,13 +313,21 @@ void ADock04State::TickHeist(float Dt)
     for (int I=0;I<DrillEnds.Num();++I)
     {
         if (DrillEnds[I]<=0) continue;
-        if (GetServerWorldTimeSeconds()<DrillEnds[I])
+        const double Now=GetServerWorldTimeSeconds();
+        if (Safes::WorkLeft(*this,I,Now)>0 || Now<DrillStarted+DevDrillSeconds/Safes::BraceRate)
         {
             if (DockSecurity::Enabled(*this)) SendDrillGuard(I);
             continue;
         }
         const int Box=Safes::Sites(*this)[I].Box;
         DrillEnds[I]=0;
+        Safes::StopBrace(*this);
+        // A braced drill can finish early. Release any outstanding approach
+        // orders in time for the exit assignments made below.
+        if (IsNightShift())
+            for (TActorIterator<ADockGuard> G(GetWorld());G;++G)
+                if (G->bAnsweredDrill && !G->bCoverExit && G->DrillOrderUntil>0)
+                    G->DrillOrderUntil=GetWorld()->GetTimeSeconds();
         OpenSafes|=uint16(1u<<Box);
         ApplyProgress();
         ForceNetUpdate();

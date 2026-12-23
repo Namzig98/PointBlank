@@ -2,7 +2,7 @@
 // player fire and real guard damage through the normal operator and shot traces.
 // The tester scans in every direction and has precise aim. It is a reachability
 // check under fire, not an estimate of human difficulty.
-static bool CheckRaidContact(ADock04Controller& PC,ACoopOperator& Op,double Now)
+static bool CheckRaidContact(ADock04Controller& PC,ACoopOperator& Op,double Now,bool ReturnFire)
 {
     if (Op.Life || PC.bPacking || Op.bReloading) return false;
     struct FReview
@@ -18,7 +18,7 @@ static bool CheckRaidContact(ADock04Controller& PC,ACoopOperator& Op,double Now)
     double Best=FMath::Square(2000.);
     for (TActorIterator<ADockGuard> It(Op.GetWorld());It;++It)
     {
-        if (It->bDown || It->Dead) continue;
+        if (It->bDown || It->Dead || (ReturnFire && !It->Reports)) continue;
         const FVector Head=It->Body->GetSocketLocation(TEXT("head"))+FVector(0,0,5);
         const double D=FVector::DistSquared(Head,Eye);
         if (D>=Best) continue;

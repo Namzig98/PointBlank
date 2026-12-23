@@ -41,6 +41,18 @@
             Glyph(EArt::IconPayroll,MX+168,CrewY+3,28,Gold);
             Redline->Label(MX+204,CrewY+1,TEXT("Payroll"),Gold,23,false,false,false,true);
         }
+        else for (const auto* Mark:VisibleMarks)
+        {
+            if (Mark->Caller.Get()!=Mate) continue;
+            // A crew member may be watching another door. Give a bearing only
+            // while the same point is unobstructed from this operator's eyes.
+            const FRotator Turn=((Mark->Point-Op->EyePosition()).Rotation()-Op->GetControlRotation()).GetNormalized();
+            const TCHAR* Bearing=FMath::Abs(Turn.Yaw)>145?TEXT("Mark behind"):
+                Turn.Yaw>40?TEXT("Mark right"):Turn.Yaw<-40?TEXT("Mark left"):
+                Turn.Pitch>28?TEXT("Mark above"):Turn.Pitch<-28?TEXT("Mark below"):nullptr;
+            if (Bearing) Redline->Label(MX+168,CrewY+1,Bearing,Mint,23,false,false,false,true);
+            break;
+        }
     }
 
     if (Op->Life==1)
@@ -99,13 +111,26 @@
         }
         if (PC->Kit&64) { Glyph(EArt::IconInjector,KitX,KitY,32,White); KitX+=46; }
         if (PC->Kit&HQ::PickKit) { Glyph(EArt::IconPick,KitX,KitY,32,White); KitX+=46; }
-        if (KitX<=X) Redline->Label(KitX,KitY,TEXT("No kit left"),Muted,22);
+        if (Night && View==Op && !Packing && !Op->Life && !State->bLeaving && !PC->bBoltSpent)
+        {
+            if (FDockBolts::Available(*State,*PC,*Op))
+            {
+                const bool Blocked=PC->BoltBlockedUntil>GetWorld()->GetTimeSeconds();
+                Hint(KitX,KitY,TEXT("Q"),Blocked?TEXT("No clear throw"):TEXT("Toss bolt to distract (1)"),22,Blocked?Gold:White);
+            }
+            else Redline->Label(KitX,KitY,TEXT("1 bolt left"),Muted,22);
+        }
+        else if (KitX<=X) Redline->Label(KitX,KitY,TEXT("No kit left"),Muted,22);
     }
     if (!LabMode)
     {
         const int Load=PackLoad(*State,*Op),Room=PackCapacity(*Op);
         const float BagW=Hint(X,Y+118,TEXT("I"),FString::Printf(TEXT("Bag %d of %d"),Load,Room),24,Load>=Room?Gold:White);
         Redline->Label(X+BagW+16,Y+119,Money(StashValue(*State,*Op)),Gold,24,false,false,false,true);
+        // Teach a first crew mark at insertion, then clear the hint for contact.
+        if ((Night || State->IsTraining()) && HudCrewSize>1 && !Alarmed && !PC->NextMarkInput && !Packing && View==Op &&
+            Seconds>(Night?ADock04State::NightSeconds:300)-18 && PC->Health==100)
+            Hint(X+BagW+145,Y+118,TEXT("MMB"),TEXT("Mark for crew"),22,Mint);
     }
 
     // Weapon. The row under the count is the magazine itself.

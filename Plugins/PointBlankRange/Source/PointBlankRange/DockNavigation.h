@@ -1,7 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 
-enum class EDockMove : uint8 { Patrol, Return, Investigate, Shelter, Fire, Flank, Overwatch };
+enum class EDockMove : uint8 { Patrol, Return, Investigate, Shelter, Fire, Flank, Overwatch, Inspect };
 
 // The runtime shed has a single continuous ground slab. Rasterize its
 // blocking shapes once on the server. Every chosen segment is then swept

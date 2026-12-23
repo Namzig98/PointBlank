@@ -292,7 +292,7 @@
                     Redline->Label(InfoX+44,LineY,Good?Yes:No,Good?White:Gold,23,false,false,false,true);
                     LineY+=37;
                 };
-                Check(HQ::PickKit,EArt::IconPick,TEXT("You can open the safe quietly"),TEXT("No lockpick. You'd drill, loud, for 22 seconds"));
+                Check(HQ::PickKit,EArt::IconPick,TEXT("You can open the safe quietly"),TEXT("No lockpick. Brace the loud drill or defend for 22 s"));
                 Check(16,EArt::IconVest,TEXT("Armor softens your first four hits"),TEXT("No armor. Every hit takes 12 health"));
                 Check(32,EArt::IconTrauma,TEXT("You can heal once"),TEXT("No trauma kit. Lost health stays lost"));
                 if (PC->Balance<HQ::RestockCost(PC->Kit,PC->Extractions))

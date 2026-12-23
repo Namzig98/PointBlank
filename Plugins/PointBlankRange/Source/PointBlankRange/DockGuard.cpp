@@ -30,6 +30,7 @@
 namespace
 {
 const FVector Eyes(0,0,154);
+constexpr double GuardFireRangeCm=4500.;
 
 const FGuardSearchPolicy* RaidSearchPolicy()
 {
@@ -379,12 +380,14 @@ void ADockGuard::Noise(FVector Where,float Radius,float Muffled,bool Urgent,EDoc
     {
         if (!Open) Focus+=FVector(Temper.FRandRange(-110.f,110.f),Temper.FRandRange(-110.f,110.f),0);
         RememberCue(Focus,Steps?TEXT("Footsteps"):Cue==EDockCue::Drill?TEXT("Drill"):
-            Cue==EDockCue::Impact?TEXT("Impact"):TEXT("Noise"),Open?.55f:.32f);
+            Cue==EDockCue::Clatter?TEXT("Clatter"):Cue==EDockCue::Impact?TEXT("Impact"):TEXT("Noise"),Open?.55f:.32f);
         if (CloseStep && Open) RadioDelay=0;
         else if (!Alerted()) RadioDelay=Temper.FRandRange(.18f,.52f);
         if (!Urgent && Alert==EDockAlert::Suspicious && StateAge>.3f) Urgent=true;
     }
-    Memory=FMath::Max(Memory,Urgent?5.f:3.f);
+    // Spend a few beats inspecting the two metal taps. Actual sight,
+    // orders and gunfire still interrupt the search immediately.
+    Memory=FMath::Max(Memory,Cue==EDockCue::Clatter?12.f-2.f*Temperament.Nerve:Urgent?5.f:3.f);
     if (Alert!=EDockAlert::Investigate)
         Transition(Urgent?EDockAlert::Investigate:EDockAlert::Suspicious);
 }
@@ -833,7 +836,10 @@ bool ADockGuard::Navigate(EDockMove Move,FVector Target,FVector Anchor)
     auto* State=GetWorld()->GetGameState<ADock04State>();
     if (!State || !State->Navigation || Stance.Grounded || Stance.Knee) return false;
     TArray<FVector> NewPath;
-    bool Found=State->Navigation->Find(*this,Move,Target,Anchor,A,B,Obstacle,NewPath,Move==EDockMove::Flank?int32(Temper.GetUnsignedInt()):0);
+    // Inspection changes only the distance to stop at. Keep the existing
+    // investigate movement, interruption and coordination rules.
+    const auto Plan=Move==EDockMove::Investigate && InspectClatter()?EDockMove::Inspect:Move;
+    bool Found=State->Navigation->Find(*this,Plan,Target,Anchor,A,B,Obstacle,NewPath,Move==EDockMove::Flank?int32(Temper.GetUnsignedInt()):0);
     if (!Found && Move==EDockMove::Overwatch && State->Navigation->Upper &&
         GetActorLocation().Z>=377 && Target.Z<370 && !bSaw)
         Found=State->Navigation->Find(*this,Move,Target,Anchor,A,B,Obstacle,NewPath,-1);
@@ -1191,11 +1197,10 @@ void ADockGuard::Engage(float Dt)
             CallDelay=-1;
             if (Blind<=0 && !Motion.Drop)
             {
-                if (NextContactLine<=0)
-                {
-                    CallOut(Temperament.ContactLine());
+                // A different operator may have crossed the lane during the windup.
+                // Warn the current target. The other guards only get the original report.
+                if (NextContactLine<=0 && CallOut(Temperament.ContactLine(),bSaw?Threat.Get():nullptr))
                     NextContactLine=16.f;
-                }
                 ReportContact(ReportedPoint);
             }
         }
@@ -1385,7 +1390,7 @@ void ADockGuard::Engage(float Dt)
     }
     if (bWarehouse && (Crowded(Victim) || !Clear(Origin,Target,Victim))) return;
     const FVector Ray=Target-Origin;
-    if ((YardPost() && Victim && Victim->GetActorLocation().Y>=1350) || Safe(Target,bWarehouse) || Ray.Size()>4500 || (-GetActorForwardVector()).Dot(Ray.GetSafeNormal2D())<.97 ||
+    if ((YardPost() && Victim && Victim->GetActorLocation().Y>=1350) || Safe(Target,bWarehouse) || Ray.Size()>GuardFireRangeCm || (-GetActorForwardVector()).Dot(Ray.GetSafeNormal2D())<.97 ||
         !Clear(SightOrigin(),Origin) || (!Pin &&
         (!Clear(SightOrigin(),Target,Victim) || !Clear(Origin,Target,Victim)))) return;
     FHitResult H;

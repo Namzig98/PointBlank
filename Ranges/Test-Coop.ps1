@@ -42,6 +42,7 @@ function Start-Participant($slot, $url) {
         $flags = $flags.Replace('-nullrhi','-windowed -ResX=1280 -ResY=720 -NoVSync')
         return Start-Process $exe -PassThru -ArgumentList "`"$root\PointBlank.uproject`" $url $flags"
     }
+    if ($lag -and !$Benchmark) { $flags += ' -CoopLocalClock' }
     if ($Profile -eq 'Stress') { $flags += ' -CoopStress' }
     if ($MemoryCache) { $flags += " -DDC-ForceMemoryCache -NoZenAutoLaunch -NoShaderCompile" }
     if ($lag) { $flags += " -PktLag=$lag -PktLoss=$loss" }
@@ -163,7 +164,32 @@ try {
             if ($shots.Count -ne 4*$Rounds) { throw "Incorrect server shot count in $path" }
         }
         $events = @($lines -match 'PB07 impact ' | ForEach-Object { $_ -replace '^.*PB07 impact ','' })
-        if ($events.Count -ne 4*$Rounds) { throw "Missing impacts in $path" }
+        if ($events.Count -ne 4*$Rounds) {
+            $failure = "$($events.Count)/$(4*$Rounds) impacts in $path."
+            if ($path -eq $logs[0]) {
+                # A late shot at the standing aim point can hit the room after the body drops.
+                # Keep the strict hit count, but distinguish a server miss from a lost event.
+                $round = 1
+                $lastFall = 0
+                foreach ($line in $lines) {
+                    if ($line -match 'PB07 round=(\d+) ') { $round = 1 + [int]$Matches[1] }
+                    if ($line -match 'PB07 fall body=(\d+) ') { $lastFall = [int]$Matches[1] }
+                    if ($line -match 'PB07 shot (?!SharedTarget )(\S+) hits=\d+ shooter=(\d+)') {
+                        $failure += " First miss in round $round. Shooter $($Matches[2]) hit $($Matches[1])"
+                        if ($lastFall -eq $round) { $failure += ' after the fall' }
+                        $failure += '.'
+                        break
+                    }
+                }
+                $disagree = foreach ($peer in $logs[1..3]) {
+                    $remote = (Get-Content -LiteralPath $peer) -match 'PB07 impact ' -replace '^.*PB07 impact ', ''
+                    if (($remote -join '|') -ne ($events -join '|')) { $peer }
+                }
+                if ($disagree) { $failure += " Impact sequences differ in $($disagree -join ', ')." }
+                else { $failure += ' All four impact sequences match.' }
+            }
+            throw $failure
+        }
         if ($path -eq $logs[0]) { $authority = $events }
         if (($events -join '|') -ne ($authority -join '|')) { throw "Impact sequence mismatch in $path" }
         foreach ($body in 1..$Rounds) {

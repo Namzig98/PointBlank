@@ -273,6 +273,22 @@ bool BoxUnlocked(const ADock04State& State,int Index)
 #include "DockDevInput.inl"
 #endif
 #include "DockPack.inl"
+#if !UE_BUILD_SHIPPING
+// The scripted two-trip route spans worlds in the same process. Its second
+// roster must be part of arrival, as it is in a live deployment.
+static int NightReviewTrips=0;
+#endif
+
+// Input can precede this frame's movement update. Keep the sight direction
+// from the press, but never accept a client point, hit actor or launch origin.
+static bool ValidSight(const ACoopOperator& Op,const FVector& Sight)
+{
+    return !Sight.ContainsNaN() && Sight.IsNormalized() &&
+        FVector::DotProduct(Op.SightDirection(),Sight)>.5;
+}
+
+#include "DockMark.inl"
+#include "DockDistraction.inl"
 
 void ADock04Controller::PlayerTick(float Dt)
 {
@@ -324,17 +340,22 @@ void ADock04Controller::PlayerTick(float Dt)
         if (!bPacking && WasInputKeyJustPressed(EKeys::H)) ServerHeal();
     }
     if (bSuppressShot && !IsInputKeyDown(EKeys::LeftMouseButton)) bSuppressShot=false;
-    if (CombatLab::Active(GetWorld()) || PackInput()) return;
+    if (CombatLab::Active(GetWorld())) return;
+    const bool Packing=PackInput();
+    Safes::BraceInput(*State,*this,Packing);
+    if (Packing) return;
     if (State->Outcome)
     {
         if (WasInputKeyJustPressed(EKeys::F5)) ReturnToGarage(IsInputKeyDown(EKeys::LeftShift));
         return;
     }
-    auto* Op=Cast<ACoopOperator>(GetPawn());
-    if (Op && WasInputKeyJustPressed(EKeys::F) && Safes::Nearby(*State,*Op)>=0) ServerDrill();
+    if (WasInputKeyJustPressed(EKeys::MiddleMouseButton)) RequestMark();
     if (WasInputKeyJustPressed(EKeys::V)) ServerDepart();
     else if (WasInputKeyJustPressed(EKeys::E)) ServerUse();
     else if (WasInputKeyJustPressed(EKeys::G)) ServerDropShipment();
+    else if (State->IsNightShift() && !bBoltSpent && WasInputKeyJustPressed(EKeys::Q))
+        if (const auto* Op=Cast<ACoopOperator>(GetPawn()); Op && GetViewTarget()==Op && FDockBolts::Available(*State,*this,*Op))
+            ServerTossBolt(Op->SightDirection());
 }
 
 void ADock04Controller::ServerDropShipment_Implementation()
@@ -587,6 +608,8 @@ void ADock04State::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
     DOREPLIFETIME(ADock04State,ClosedRoutes);
     DOREPLIFETIME(ADock04State,bServiceOpen);
     DOREPLIFETIME(ADock04State,DrillEnds);
+    DOREPLIFETIME(ADock04State,Driller);
+    DOREPLIFETIME(ADock04State,BraceSince);
     DOREPLIFETIME(ADock04State,InspectedCases);
     DOREPLIFETIME(ADock04State,TrainingDoor);
     DOREPLIFETIME(ADock04State,LessonUntil);
@@ -787,13 +810,18 @@ void ADock04State::BeginPlay()
     {
         if (IsNightShift())
         {
-            bool DeployPatrols=HasAuthority();
+            int PatrolCrew=HasAuthority()?DeployedCrew:0;
 #if !UE_BUILD_SHIPPING
-            if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")) && FParse::Param(FCommandLine::Get(),TEXT("NightCheck"))
+            if (PatrolCrew && FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")) && FParse::Param(FCommandLine::Get(),TEXT("NightCheck"))
                 && !FParse::Param(FCommandLine::Get(),TEXT("NightStairs"))
-                && !FParse::Param(FCommandLine::Get(),TEXT("NightLive"))) DeployPatrols=false;
+                && !FParse::Param(FCommandLine::Get(),TEXT("NightLive")))
+            {
+                // Preserve the empty first trip and the isolated failure tests.
+                if (NightReviewTrips!=1 || FParse::Param(FCommandLine::Get(),TEXT("NightFailures"))) PatrolCrew=0;
+                else if (FParse::Param(FCommandLine::Get(),TEXT("NightFullRoster"))) PatrolCrew=4;
+            }
 #endif
-            if (DeployPatrols) NightShift::Deploy(*GetWorld(),DeployedCrew);
+            if (PatrolCrew) NightShift::Deploy(*GetWorld(),PatrolCrew);
             UE_LOG(LogTemp,Display,TEXT("NS01 warehouse ready authority=%d boxes=%d"),HasAuthority(),Map.Boxes);
         }
         else for (int I=0;I<Killhouse::DoorCount;++I)
@@ -851,6 +879,8 @@ void ADock04State::Tick(float Dt)
 {
     AGameStateBase::Tick(Dt);
     if (!TickArrival()) return;
+    TickMarks();
+    if (Bolts) TickBolts(Dt);
 #if !UE_BUILD_SHIPPING
     static const bool Review=FParse::Param(FCommandLine::Get(),TEXT("SliceReview"));
     if (Review)

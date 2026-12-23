@@ -166,9 +166,14 @@ void ADock04State::TickSoundscape()
         const FVector Safe=MountedDrills[0]->GetComponentLocation();
         if (End>ServerNow && Now>=NextMotor)
         {
-            const float Pitch=Mix.Variation.FRandRange(.965f,1.035f);
+            // Let the covering player hear when someone is putting pressure on the drill.
+            const float Pitch=Mix.Variation.FRandRange(.965f,1.035f)*(Driller?1.14f:1.f);
             Play(World,Safe,EVoice::Motor,.31f,true,Pitch);
             NextMotor=Now+.67/Pitch;
+#if !UE_BUILD_SHIPPING
+            if (Trace && FParse::Param(FCommandLine::Get(),TEXT("NightDrillCheck")))
+                UE_LOG(LogTemp,Display,TEXT("VS01 motor braced=%d pitch=%.3f"),Driller?1:0,Pitch);
+#endif
             if (Trace && !LastDrillEnd) UE_LOG(LogTemp,Display,TEXT("PB Handling action=drill time=%.2f"),ServerNow);
         }
         if (Mix.bStarted && (OpenSafes & ~Mix.Safes))

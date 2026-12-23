@@ -56,10 +56,92 @@ void ADock04State::CheckNightShift()
     int Count=CrewVitals?2:GetNetMode()==NM_Standalone?1:4;
     if (Stairs) FParse::Value(FCommandLine::Get(),TEXT("NightCrew="),Count);
     if (Count<1 || Count>4) return;
+#include "DockMarkCheck.inl"
 #include "DockCrewVitalsCheck.inl"
 #include "DockSplitOrderCheck.inl"
     if (!HasAuthority())
     {
+        if (IsNightShift() && FParse::Param(FCommandLine::Get(),TEXT("NightBoltCheck")))
+        {
+            // Only the guest the host moved to the lane can throw. Start aiming
+            // at an adjacent wall and flick on the press to catch stale aim RPCs.
+            auto* Local=CastChecked<ACoopOperator>(Host->GetPawn());
+            if (!Host->CanPlay() || FVector::Dist2D(Local->GetActorLocation(),FVector(-1625,90,92))>65.) return;
+            const double Time=GetServerWorldTimeSeconds();
+            const FRotator Aim=(FVector(-800,190,170)-Local->EyePosition()).Rotation();
+            if (ReviewIndex==INDEX_NONE)
+            {
+                Host->SetControlRotation(Aim+FRotator(0,32,0));
+                ReviewTime=float(Time);
+                ReviewIndex=0;
+            }
+            if (!ReviewIndex && Time-ReviewTime>1.45)
+            {
+                Host->SetControlRotation(Aim);
+                Host->InputKey(FInputKeyEventArgs(nullptr,FInputDeviceId::CreateFromInternalId(0),
+                    EKeys::Q,IE_Pressed,1.f,false,FPlatformTime::Cycles64()));
+                ReviewIndex=1;
+                ReviewTime=float(Time);
+            }
+            if (ReviewIndex==1 && Time-ReviewTime>.08)
+            {
+                Host->InputKey(FInputKeyEventArgs(nullptr,FInputDeviceId::CreateFromInternalId(0),
+                    EKeys::Q,IE_Released,0.f,false,FPlatformTime::Cycles64()));
+                ReviewIndex=2;
+            }
+            if (ReviewIndex==2 && Host->bBoltSpent)
+            {
+                Host->ServerTossBolt(Local->SightDirection()); // Remote duplicate.
+                if (Bolts && !Bolts->Moving.IsEmpty())
+                {
+                    SliceFrame(TEXT("VS01_GuestBolt.png"),true,false);
+                    UE_LOG(LogTemp,Display,TEXT("VS01 guest bolt in flight"));
+                }
+                UE_LOG(LogTemp,Display,TEXT("VS01 guest bolt spent"));
+                ReviewIndex=3;
+            }
+            if (ReviewIndex==3 && Host->GuardLineUntil>GetWorld()->GetTimeSeconds() &&
+                (Host->GuardLine==TEXT("What was that?") || Host->GuardLine==TEXT("Hold on. I heard something.")))
+            {
+                SliceFrame(TEXT("VS01_GuestBoltReply.png"),true,false);
+                UE_LOG(LogTemp,Display,TEXT("VS01 guest bolt reply"));
+                ReviewIndex=4;
+            }
+            return;
+        }
+        if (IsNightShift() && FParse::Param(FCommandLine::Get(),TEXT("NightDrillCheck")))
+        {
+            // The guest at the safe sees their teammate working, holds F, and
+            // automatically takes over only once the host has let go.
+            auto* Local=CastChecked<ACoopOperator>(Host->GetPawn());
+            const FVector Motor=BoxLocation(*this,NightShift::SafeBox)+FVector(0,0,19);
+            if (!Host->CanPlay() || FVector::Dist2D(Local->GetActorLocation(),Motor)>240.) return;
+            Host->SetControlRotation((Motor-Local->EyePosition()).Rotation());
+            if (ReviewIndex==INDEX_NONE && Driller && Driller!=Local && BraceSince>0 &&
+                GetServerWorldTimeSeconds()-BraceSince>1.)
+            {
+                SliceFrame(TEXT("VS01_WatchingDrill.png"),true,false);
+                Host->InputKey(FInputKeyEventArgs(nullptr,FInputDeviceId::CreateFromInternalId(0),
+                    EKeys::F,IE_Pressed,1.f,false,FPlatformTime::Cycles64()));
+                ReviewIndex=0;
+            }
+            if (ReviewIndex==0 && Driller==Local && Host->NextBraceInput>0 && BraceSince>0 &&
+                GetServerWorldTimeSeconds()-BraceSince>1.)
+            {
+                ensureAlways(Safes::WorkLeft(*this,0,GetServerWorldTimeSeconds())>0.);
+                SliceFrame(TEXT("VS01_TakingOver.png"),true,false);
+                UE_LOG(LogTemp,Display,TEXT("VS01 guest bracing after host release"));
+                ReviewIndex=1;
+            }
+            if (ReviewIndex==1 && OpenSafes && !Driller)
+            {
+                Host->InputKey(FInputKeyEventArgs(nullptr,FInputDeviceId::CreateFromInternalId(0),
+                    EKeys::F,IE_Released,0.f,false,FPlatformTime::Cycles64()));
+                UE_LOG(LogTemp,Display,TEXT("VS01 guest drill opened"));
+                ReviewIndex=2;
+            }
+            return;
+        }
         if (IsNightShift() && FParse::Param(FCommandLine::Get(),TEXT("NightDeparture")))
         {
             // No delivery diversion is staged here. Check the ending each
@@ -182,7 +264,7 @@ void ADock04State::CheckNightShift()
     const int Bonus=CheckCut?4200:0;
     const int LoudCut=4500+Bonus/Count+(CheckCut?600:0);
     constexpr int QuietCut=5100;
-    static int Trip=0;
+    int& Trip=NightReviewTrips;
     static int Step=0;
     static int Way=0;
     static double Until=0,SegmentStart=0;
@@ -265,6 +347,8 @@ void ADock04State::CheckNightShift()
         return;
     }
     if (!IsNightShift()) return;
+#include "DockDrillCheck.inl"
+#include "DockDistractionCheck.inl"
     // Leave the settled frame on screen for replication and matched captures.
     if (Step==88)
     {
@@ -639,55 +723,7 @@ void ADock04State::CheckNightShift()
             }
             return;
         }
-        if (FParse::Param(FCommandLine::Get(),TEXT("NightPressure")))
-        {
-            if (ReviewIndex<0)
-            {
-                ensureAlways(Op->TeleportTo({-1870,950,96},FRotator::ZeroRotator));
-                Host->ServerUse();
-                ensureAlways(bSecurityOff && !SecurityLevel && Finds[OffBooks::Index].Type==OffBooks::Clean);
-                ensureAlways(Op->TeleportTo({2470,-240,96},FRotator::ZeroRotator));
-                Host->ServerDrill();
-                ensureAlways(SecurityLevel==2 && DrillEnds[0]>Now+21);
-                Until=DrillEnds[0]+29;
-                ReviewIndex=0;
-            }
-            else if (!ReviewIndex && !OpenSafes)
-            {
-                // Remain at payroll until a redirected guard actually fires.
-                for (TActorIterator<ADockGuard> G(GetWorld());G;++G)
-                    if (G->bAnsweredDrill && G->Reports>0)
-                    {
-                        UE_LOG(LogTemp,Display,TEXT("NS12 drill fire post=%d remaining=%.2f"),G->Post,DrillEnds[0]-Now);
-                        ensureAlways(Op->TeleportTo(Dock04::NightSpawn(0),FRotator::ZeroRotator));
-                        ReviewIndex=1;
-                        break;
-                    }
-            }
-            else if (ReviewIndex<2 && OpenSafes)
-            {
-                ensureAlways(ReviewIndex==1 && SecurityLevel==2 && !ClosedRoutes && !EscalateAt &&
-                    bBackupSent && bServiceOpen && DrillPushes[0]==3);
-                ensureAlways(!DyeAt && Finds[OffBooks::Index].Type==OffBooks::Clean);
-                ensureAlways(bExitOrdered);
-                if (!Carrier) Carrier=Op;
-                TickSecurity(.25f);
-                int Posted=0;
-                for (TActorIterator<ADockGuard> G(GetWorld());G;++G)
-                    if (!G->YardPost() && G->bCoverExit && G->bAiming && FVector::Dist(G->GetActorLocation(),G->DrillGoal)<65 &&
-                        -G->GetActorForwardVector().X>.90)
-                    {
-                        ++Posted;
-                    }
-                if (Posted<2 && Now<Until) return;
-                ensureAlways(Posted>=2);
-                UE_LOG(LogTemp,Display,TEXT("NS12 exit guards in position=%d"),Posted);
-                ensureAlways(bWestChecked && bWestOrdered && !TraceParcel::Armed(*this));
-                UE_LOG(LogTemp,Display,TEXT("NS02 pressure verified alert without lockdown, three responders and exit cover"));
-                ReviewIndex=2;
-            }
-            return;
-        }
+#include "DockPressureCheck.inl"
         if (FParse::Param(FCommandLine::Get(),TEXT("NightAwareness")))
         {
             if (ReviewIndex==5) return;
@@ -1002,6 +1038,38 @@ void ADock04State::CheckNightShift()
                     Defender.ChooseSearchPost(.99f);
                     ensureAlways(Defender.bReconsiderSearch);
                 }
+                // A long open lane used by the loading route. Freeze the delayed
+                // report at delivery and vary only the guard's current evidence.
+                const FVector Voice(-1710,-1770,2);
+                ensureAlways(Op->TeleportTo({584,-1770,96},FRotator(0,180,0)));
+                Defender.SetActorLocationAndRotation(Voice,FRotator(0,180,0));
+                const FVector EyesNow=Defender.SightOrigin(),CameraNow=Op->EyePosition();
+                if (!ensureAlways(FVector::Distance(EyesNow,CameraNow)>1950. &&
+                    Defender.SeesEyes(EyesNow,*Op) && !Defender.bDown)) return;
+                Defender.Threat=Op;
+                Defender.bSaw=true;
+                const auto Delivery=[&](bool Targeted)
+                {
+                    Host->NextGuardLine=Defender.CallRest=0;
+                    Host->GuardLine.Reset();
+                    const bool Sent=Defender.CallOut(Defender.Temperament.ContactLine(),Targeted?Op:nullptr);
+                    ensureAlways(Sent==!Host->GuardLine.IsEmpty() && Sent==(Defender.CallRest>0));
+                    return Sent;
+                };
+                ensureAlways(!Delivery(false));
+                Smoke.Add({(EyesNow+CameraNow)*.5,165.f,Now+5.});
+                ensureAlways(!Delivery(true));
+                Smoke.Pop();
+                Defender.bSaw=false;
+                ensureAlways(!Delivery(true));
+                Defender.bSaw=true;
+                Defender.Threat.Reset();
+                ensureAlways(!Delivery(true));
+                Defender.Threat=Op;
+                Host->NextMurmur=Now+1.6;
+                ensureAlways(Delivery(true));
+                UE_LOG(LogTemp,Display,TEXT("VS01 distant warning verified cm=%.0f smoke=blocked lost=blocked bystander=blocked"),
+                    FVector::Distance(EyesNow,CameraNow));
                 UE_LOG(LogTemp,Display,TEXT("NS01 awareness verified walk sprint casualty doorway delayed-entry"));
             }
             ++ReviewIndex;
@@ -1328,9 +1396,8 @@ void ADock04State::CheckNightShift()
         for (int I=0;I<4;++I)
             ensureAlways(GetWorld()->LineTraceTestByChannel(Dock04::NightSpawn(I)+FVector(0,0,60),NightShift::Payroll,ECC_Visibility));
         ensureAlways(!Shipment->IsVisible() && !ClosedRoutes);
-        // Default runs isolate lockdown and settlement on the first pass.
-        // NightLive has already deployed the normal roster for both trips.
-        if (Trip && !Live) NightShift::Deploy(*GetWorld(),PatrolScale);
+        // Roster preparation must finish before release, including on replay.
+        ensureAlways(InitialGuards==((Trip || Live)?7+2*(PatrolScale-1):0));
         for (double Y:{850.,-200.})
             ensureAlways(GetWorld()->LineTraceTestByChannel({-3350,2370,35},{-2700,Y,155},ECC_Visibility));
         Shot(TEXT("Van"),0);
@@ -1493,6 +1560,28 @@ void ADock04State::CheckNightShift()
     {
         if (Trip)
         {
+            // A silent run can otherwise pass because the paged canteen guard
+            // blocks the scale patrol for the entire diversion. Check the
+            // physical arrival and completed patrol stops, not just nav plans.
+            if (PatrolScale>=3)
+            {
+                ADockGuard* Scale=nullptr;
+                ADockGuard* Canteen=nullptr;
+                for (TActorIterator<ADockGuard> G(GetWorld());G;++G)
+                {
+                    if (G->Post==2) Scale=*G;
+                    if (G->Post==6) Canteen=*G;
+                }
+                if (ensureAlways(Scale && Canteen))
+                {
+                    const FVector Parked=Canteen->GetActorLocation();
+                    const double Gap=FVector::Dist2D(Parked,FMath::ClosestPointOnSegment(Parked,Scale->A,Scale->B));
+                    UE_LOG(LogTemp,Display,TEXT("VS01 receiving visits=%d clearance=%.0f at %s"),
+                        Scale->StationVisits,Gap,*Parked.ToCompactString());
+                    ensureAlways(!Canteen->PageGoal.IsZero() && FVector::Dist(Parked,Canteen->PageGoal)<45.);
+                    ensureAlways(Scale->StationVisits>=3 && Gap>=90.);
+                }
+            }
             ensureAlways(!SecurityLevel && bSecurityOff && (Host->Kit&HQ::PickKit));
             Host->ServerUse();
             ensureAlways(Host->DialBox==NightShift::SafeBox);

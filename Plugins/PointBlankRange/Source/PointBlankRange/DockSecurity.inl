@@ -71,8 +71,9 @@ void ADock04State::PageReceiving()
         {
             case 0: It->PageGoal=FruitCo::Guard00_DeliveryCall+FVector(0,0,2); break;
             case 4: It->PageGoal=FruitCo::Guard04_DeliveryCall+FVector(0,0,2); break;
-            // Round the corner into Receiving so the delivery post does not watch the locker exit.
-            case 6: It->PageGoal=FruitCo::Guard06_DeliveryCall+FVector(380,-440,2); break;
+            // Wait by the tunnel rack. Keep the locker exit out of sight and
+            // the scale patrol's east-west aisle clear during the diversion.
+            case 6: It->PageGoal=FruitCo::Guard06_DeliveryCall+FVector(380,-565,2); break;
             case 12: It->PageGoal=FruitCo::Guard12_DeliveryCall+FVector(0,0,2); break;
             default: continue;
         }

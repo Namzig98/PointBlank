@@ -51,6 +51,8 @@ void ADock04State::DevAction(ADock04Controller& PC,int32 Action)
         PC.DialBox=INDEX_NONE;
         PC.DialStart=0;
         PC.WatchedSince=-1;
+        Safes::StopBrace(*this);
+        DrillStarted=0;
         if (DrillEnds.IsValidIndex(0)) DrillEnds[0]=0;
         DrillPushes[0]=0;
         PushRetry[0]=0;
@@ -63,6 +65,15 @@ void ADock04State::DevAction(ADock04Controller& PC,int32 Action)
             SecurityPoint=FVector::ZeroVector;
             bYardCalled=bWestChecked=bWestOrdered=bExitOrdered=bSecurityOff=bBackupSent=bServiceOpen=false;
             Smoke.Reset();
+            CrewMarks.Reset();
+            if (Bolts)
+            {
+                for (const auto& Toss:Bolts->Moving)
+                    if (auto* Mesh=Toss.Mesh.Get()) Mesh->DestroyComponent();
+                Bolts.Reset();
+            }
+            PC.bBoltSpent=false;
+            PC.NextBoltTry=PC.BoltBlockedUntil=PC.GuardLineUntil=PC.NextGuardLine=PC.NextMurmur=0;
             ApplyProgress();
             NightShift::Deploy(*GetWorld(),1);
             Tell(TEXT("Security reset / seven fresh guards / van"));

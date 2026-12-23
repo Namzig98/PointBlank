@@ -234,7 +234,8 @@ bool FDockNavigation::FloorPath(const AActor& Guard,FVector Start,EDockMove Move
             Candidates.Add({Node.SearchNodeIndex,0});
             break;
         }
-        if (!Transit && Home<(Flank?1950:1000) && Node.TraversalCost>52 && D>(Flank?580:300))
+        const double StandOff=Flank?580.:Move==EDockMove::Inspect?85.:300.;
+        if (!Transit && Home<(Flank?1950:1000) && Node.TraversalCost>52 && D>StandOff)
         {
             const double Angle=1.-Axis.Dot((P-Target).GetSafeNormal2D());
             const bool Edge=!Pass(X-1,Y) || !Pass(X+1,Y) || !Pass(X,Y-1) || !Pass(X,Y+1);
@@ -293,7 +294,23 @@ bool FDockNavigation::FloorPath(const AActor& Guard,FVector Start,EDockMove Move
         {
             int K=0;
             while (K<Back.Num() && !Walk(From,Back[K])) ++K;
-            if (K==Back.Num()) { Out.Reset(); break; }
+            if (K==Back.Num())
+            {
+                Out.Reset();
+                // A patrol can occupy the only corner on the cheapest route.
+                // Reuse the blocked-cell detour once, before giving up. A
+                // detour always has a nonzero Avoid, so this cannot recurse
+                // again. Every segment still needs a clear capsule sweep.
+                if (Transit && !Detour)
+                {
+                    FHitResult Contact;
+                    if (World.SweepSingleByChannel(Contact,From+Up,Back.Last()+Up,FQuat::Identity,
+                        ECC_Visibility,Body,Query) && !Contact.ImpactPoint.IsNearlyZero() &&
+                        FVector::Dist2D(Target,Contact.ImpactPoint)>95.)
+                        return FloorPath(Guard,Start,Move,Target,Anchor,A,B,Contact.ImpactPoint,Out,Preference);
+                }
+                break;
+            }
             From=Back[K];
             Out.Add(From);
             Back.SetNum(K,EAllowShrinking::No);

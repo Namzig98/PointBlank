@@ -21,6 +21,31 @@ static void DressShift(FDockBuilder& Map)
     using namespace Dock04;
     auto Part=[&](FVector P,FVector Size,uint32 Color){ Map.Box(P,Size,Color,0,false); };
 
+    // Follow the delivery lane around the blind bend. On the west wall
+    // the driver's right is north (-Y). The return route sees the same dock number.
+    Part({-5182,2340,116},{5,458,142},Deep);
+    Part({-5179,2340,184},{2,458,6},Amber);
+    Part({-5179,2426,115},{2,3,99},Teal);
+    Map.Sign({-5177,2496,115},0,TEXT("04"),85,Chalk);
+    Map.Sign({-5177,2314,137},0,TEXT("FRUIT CO."),37,Chalk);
+    Map.Sign({-5177,2314,92},0,TEXT("DELIVERIES"),26,Amber);
+    for (double Half:{-1.,1.})
+        Map.Box({-5178,2166,115+Half*16},{54,3,14},Amber,-90,false,-Half*45);
+
+    // The container gap branches before the two dock doors. These signs
+    // name lanes, leaving entry choice, guards and the objective to the crew.
+    Part({-4500,152,60},{228,4,106},Deep);
+    Part({-4500,155,60},{212,2,2},Teal);
+    Map.Sign({-4500,157,85},90,TEXT("04  LOADING  >"),25,Chalk);
+    Map.Sign({-4500,157,35},90,TEXT("02  REEFER    >"),25,Chalk);
+    Part({-4466,1040,60},{4,196,55},Deep);
+    Map.Sign({-4470,1040,60},180,TEXT("<   STAFF"),30,Chalk);
+    // Under the eaves this side is in deep shade. A small work light over
+    // the plate keeps both entries legible from the same viewpoint.
+    Part({-4481,1040,103},{36,113,8},Iron);
+    Part({-4490,1040,98},{15,99,3},Lamp);
+    Map.Light({-4527,1040,91},59,169,0xFFDBA4);
+
     // The same taped parcels on the line and in the counting room.
     auto Parcel=[&](FVector Base)
     {
@@ -147,7 +172,7 @@ void Build(FDockBuilder& Map)
         Map.Box({X,2050,240},{108,40,12},Iron,0,false);
         Map.Box({X,2052,233},{102,36,4},Lamp,0,false);
     }
-    Map.Sign({-4020,2033,80},90,TEXT("DOCK  04    >"),40,Chalk);
+    Map.Sign({-4020,2033,80},90,TEXT("<    DOCK  04"),40,Chalk);
     Map.Box(Intercom,{22,50,62},Iron,0,false);
     Map.Box(Intercom-FVector(12,0,0),{4,36,31},Amber,0,false);
     DressShift(Map);

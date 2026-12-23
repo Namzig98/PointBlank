@@ -19,7 +19,7 @@ namespace
 // Original, short mono layers. The weapon report remains the primary sound.
 // Cache the waveforms so automatic fire never synthesizes on the audio thread.
 enum class EVoice { Stone, Steel, Fibre, Cloth, Chime, Horn, Motor, Bolt, Scanner, Crack, Plate, Wound, Heart, Pressure, Whistle,
-    Sole, Boot, Grate, Release, Seat, Latch, Departure, Yard, Vent, Shop, Idle, Count };
+    Sole, Boot, Grate, Release, Seat, Latch, Departure, Yard, Vent, Shop, Idle, Mark, Count };
 constexpr int Rate=24000;
 bool Outside(FVector P) { return FMath::Abs(P.X)>2700 || FMath::Abs(P.Y)>2000 || P.Z>=920; }
 bool Bed(EVoice Voice) { return Voice>=EVoice::Yard && Voice<=EVoice::Shop; }
@@ -162,6 +162,12 @@ const TArray<int16>& Samples(EVoice Voice)
             V=(.22f*Ring(53,0)+.14f*Ring(106,0)+.045f*Ring(212,0)+.46f*Slow)
                 *(.69f+.28f*FMath::Sin(T*166)+.03f*FMath::Sin(T*18));
             break;
+        case EVoice::Mark:
+            // Two short, rounded radio tones. Keep the attack softer than the
+            // van countdown and leave the low end for steps and incoming fire.
+            V=FMath::SmoothStep(0.f,.006f,T)*(.34f*Ring(720,47)+.09f*Ring(1440,56));
+            V+=FMath::SmoothStep(.052f,.058f,T)*(.39f*Ring(1000,32,.052f)+.08f*Ring(2000,65,.052f));
+            break;
         case EVoice::Count: checkNoEntry(); break;
         }
         // Crossfade adjacent beds. Motor tails taper if a drill stops mid-cycle.
@@ -234,6 +240,14 @@ void Play(UWorld& World,FVector Point,EVoice Voice,float Gain,bool Spatial=true,
     Audio->Play();
     Audio->StopDelayed(Wave->Duration/Pitch+.035f);
 }
+}
+
+void Mark(UWorld& World,bool Local)
+{
+    // Radio confirmation only. No world noise or direction through cover.
+    Play(World,FVector::ZeroVector,EVoice::Mark,Local?.16f:.21f,false,Local?1.f:.93f);
+    if (TraceMix() && World.AllowAudioPlayback())
+        UE_LOG(LogTemp,Display,TEXT("VS01 mark audio local=%d"),Local);
 }
 
 void Signal(UWorld& World,FVector Point)

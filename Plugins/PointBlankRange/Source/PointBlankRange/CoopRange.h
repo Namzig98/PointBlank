@@ -140,7 +140,11 @@ public:
     void IssueGear(int32 Gear);
     // Call on authority only after a successful action, in world centimetres.
     void PlayInteraction(FVector Target,EOperatorGesture Action);
+    // A presentation-only hold. The caller owns the replicated action state.
+    void HoldInteraction(FVector Target,EOperatorGesture Action);
+    bool IsAiming() const { return bAimView; }
     FVector EyePosition() const;
+    FVector SightDirection() const { return (GetControlRotation()+Spring.Camera()).Vector(); }
     int32 GearMask() const { return Issued; }
     int32 ReserveRounds() const { return Reserve[WeaponSlot]; }
     void SupplyEmptyReserve(int32 Rounds);
@@ -201,7 +205,7 @@ private:
     UFUNCTION(Server, Reliable) void ServerReload();
     void FinishReload();
     UFUNCTION(Server, Reliable) void ServerReady(int32 Completed);
-    UFUNCTION(Client, Reliable) void ClientStartRound(int32 Number);
+    UFUNCTION(Client, Reliable) void ClientStartRound(int32 Number, double LocalStart);
     int32 LastBurst = 0;
     UFUNCTION(Server, Reliable) void ServerBurst(int32 Index);
     void Fire();

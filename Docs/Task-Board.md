@@ -8,9 +8,20 @@
 
 Integration owns the [player and mission boundaries](Technical-Standards.md#player-and-mission-boundaries). Level design owns the Night Shift layout separately. Keep the current playable layout available through review of the Blender pass.
 
+## VS-01 · Playability pass
+
+**23 December · Approved for development** — When is it worth looking away from a doorway to help your crew? Anthony asked for more tension on the existing route. Integration based this [playability pass](VS-01-Playability.md) on the [merged UI](UI-02-Verification.md) at `c889880`. Anthony approved the changes for `development` after a Garage playtest. The ten-minute limit, patrol counts, weapons, supply prices and saves are unchanged.
+
+- Gameplay 01 and Integration added the bolt distraction, optional drill assist, alternate approaches for responders and targeted contact warnings. Multiplayer 02 added temporary crew marks. Level 07 and QA 12 reviewed the entry and prompts. Integration added delivery signage and corrected the drill countdown.
+- **Verified** — A crouched operator drew the guard off the Staff desk and cut power with no shots or alarm. In six full drill defenses with damage on, at least two redirected guards fired in each. Two separate escape tests put defenders at the exits. A guest took over the drill on both a clean and impaired connection. The four-operator session retained receipts for the Tutorial and both extractions through a restart.
+- **Receiving** — A four-player replay exposed a blocked patrol after the intercom call. Integration moved the waiting guard beside the rack. Four full-roster seeds and the four-process replay passed the movement and clearance check. The host finished the loud job with 28 health. The quiet crew got all four back aboard without a shot. That return took 112 s from the case to departure.
+- **Regression** — The local Range 07 network test now gives all four input drivers the same start. The earlier checks lost four hits in 240 attempts. The new timing gave 288 hits in 288 attempts with added lag and loss. Game firing and replication stayed unchanged.
+- **Windows `ea551e4a7454`** — 15 packaged checks passed, covering 42 logs and 74 captures. Night Shift ran at a 60 FPS median at 1080p across 24,002 measured frames. The slowest window had a 16.98 ms p95. The scripted solo session lasted 8 min 29 s and the crew sequence lasted 9 min 9 s.
+- **Next review** — QA 12 owns the first uncoached solo and four-player sessions and a second-PC LAN check. Watch whether players find Staff, share the door and motor, and choose a replay without coaching. Anthony owns acceptance of pacing and replay value. Scripted checks leave the [30-minute playtest](Slice-Checklist.md) open.
+
 ## UI-02 · Interface review
 
-**23 December · Integration** — Can two operators rely on what the display says about their partner and their payout? Anthony approved the new look for development after a Windows performance comparison and local multiplayer tests. The [review](UI-02-Verification.md) compares `a349440`, `221fdaa` and the final interface with separate disposable profiles.
+**23 December · Merged** — [PR #1](https://github.com/Namzig98/PointBlank/pull/1) landed on `development` at `c889880`. Can two operators rely on what the display says about their partner and their payout? Anthony approved the new look for development after a Windows performance comparison and local multiplayer tests. The [review](UI-02-Verification.md) compares `a349440`, `221fdaa` and the final interface with separate disposable profiles.
 
 **Results** — The two-client check showed matching health and distinct cuts after rescue and departure. Gameplay and HUD now share the revive check. The van distinguishes extras and payroll, even during departure. All four clients retained their receipts after interrupted writes and a separate launch. The default 1080p build held a median 60 FPS through both heists on this PC. The first Garage hold increased by 0.71 seconds. Anthony and QA own [uncoached play and the second-PC check](Slice-Checklist.md).
 

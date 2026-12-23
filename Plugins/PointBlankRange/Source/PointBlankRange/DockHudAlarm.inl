@@ -53,9 +53,14 @@
         for (int I=0;I<State->DrillEnds.Num();++I)
         {
             if (State->DrillEnds[I]<=0) continue;
-            const float Left=FMath::Max(0.f,State->DrillEnds[I]-float(Now));
-            Timer(EArt::IconDrill,TEXT("Drilling the safe"),FString::Printf(TEXT("%d s"),FMath::CeilToInt32(Left)),
-                1-Left/FMath::Max(1.f,State->DevDrillSeconds),Gold);
+            const bool Braced=I==0 && State->Driller;
+            // The replicated end time is a float and the clock is a double.
+            // A round-up on the mount frame used to show 23 s and hide the bar.
+            const float Left=FMath::Clamp(float(Safes::WorkLeft(*State,I,Now)),0.f,State->DevDrillSeconds);
+            const float SecondsLeft=Braced?float(Left/Safes::BraceRate):Left;
+            Timer(EArt::IconDrill,Braced?TEXT("Drill braced"):TEXT("Drilling the safe"),
+                FString::Printf(TEXT("%d s"),FMath::CeilToInt32(SecondsLeft)),
+                1-Left/FMath::Max(1.f,State->DevDrillSeconds),Braced?Mint:Gold);
         }
         if (PC->WatchedSince>=0 && !State->bSecurityOff && Calm)
         {

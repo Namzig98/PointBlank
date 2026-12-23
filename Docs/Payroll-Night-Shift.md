@@ -8,6 +8,14 @@ The user-supplied [layout GLB](../ArtSource/Environment/NightShift/Dock04_FruitC
 
 The receiving support was shifted and two props shortened for door clearance. A low counter screens the crouched approach to the security panel. The extra locker guard follows the delivery call around the corner into Receiving so he cannot watch the locker exit from the original marker. Three pallets of outbound fruit break the line of sight from Packing through the Dispatch doorway at crouching height. The violet device is a visual placeholder. The previous greybox diagram and its timing estimates do not describe this version.
 
+## Playtest controls
+
+The [VS-01 crew playtest](VS-01-Playability.md) introduced these controls. The clock, the lockpick and the payout rules are unchanged.
+
+- **Q** tosses one loose bolt per operator per Night Shift. Aim at a clear surface outside the protected alley, up to 10 m away. A blocked release costs nothing. A valid throw spends the bolt even if nobody hears it. A nearby idle guard with a clear path for the sound can investigate the landing. The noise carries no player identity. Guards already in combat or working another assignment keep that priority.
+- **Middle mouse** calls out the point you can see. A crew mark stays at that spot for four seconds, including when the guard moves away. It fades early if its caller goes down. Cover and smoke hide it. Marking also works in the Tutorial.
+- **F** mounts the drill in either mission. Tap to defend the room for 22 seconds or hold while close and facing the motor to help it along. The motor pitch rises and the estimate changes while someone braces it. One person at a time, about 16 seconds for an uninterrupted hold. Shooting, aiming, taking damage, opening the bag, turning or stepping away interrupts the bonus. The drill continues. A teammate can take over.
+
 ## NS-02 route experiment
 
 **Quiet** — Bring a $600 slim pick. At the last bend before the court, press E on the receiving intercom to fake a delivery. Let the staff move, crouch through Staff and use E at Security to disable the beams, safe contact and camera. At payroll, press E to start the pick and E again on green. Success spends one pick. Pack the 3 × 2 payroll and leave while the detour holds. The call is shared, lasts 180 seconds and cannot be renewed. Guards can see and hear you while responding.
@@ -30,7 +38,7 @@ The front packs taped parcels under produce and counts cash in the back. Calm gu
 
 Dispatch has a clue to the manager’s upstairs lockbox. Its optional 2 × 2 bundle is worth $4,200 at default settings. Packing it removes the dye pack, even if the bundle is dropped later. Cutting security before the dye fires also disarms it. Otherwise 90 seconds after the alarm the bills stain and fall to $250. Rummaging or trying to cram it into a full bag does not stop the clock. Leave two adjacent columns free for a rotated payroll in the basic bag. Load both at the van. Only the payroll completes the job.
 
-With power on, lights pulse and warning horns accelerate before the shutters close. Confirmed contact, unsuppressed shots and drilling still alert guards after a cut. Alerted guards react faster, move faster to investigate and pause less between bursts. Up to three available guards can take routes to the drill. The service entrance can send its single pair on lockdown or an alerted payroll breach, subject to the same distance, occupancy and visibility checks.
+With power on, lights pulse and warning horns accelerate before the shutters close. Confirmed contact, unsuppressed shots and drilling still alert guards after a cut. Alerted guards react faster, move faster to investigate and pause less between bursts. Up to three available guards can take routes to the drill. If the last approach is blocked, the lookout at Service can fill in. The service entrance can send its single pair on lockdown or an alerted payroll breach, subject to the same distance, occupancy and visibility checks.
 
 ## Route checks
 
@@ -52,7 +60,7 @@ The van backs into a blind alley. From the rear doors you can hear a forklift re
 | Security and lockers | Cut the panel and search coats for a watch or a phone. A radio lets you hear where guards are moving. | A door opens into the shared locker aisle while someone is rummaging. |
 | Supervisor's office | Look through wired glass into counting. A desk ledger and the second counting-room entrance reward the detour. | A runner may carry a loose cash bag through here toward the staff door. The required payroll stays in the safe. |
 | Workshop and packing | Open a tool case, take a compact gem or follow the conveyor to the cage. | Rattling machinery masks footsteps. A return door connects to the main floor behind the crew. |
-| Counting room | Take the payroll. Spend a $600 single-use pick or defend the 22-second drill. | The crew must cover the office and cage after the central shutter drops. Guards use only open routes. |
+| Counting room | Take the payroll. Spend a $600 single-use pick, cover a 22-second drill or turn your back on the door to brace it. | The crew must cover the office and cage after the central shutter drops. Guards use only open routes. |
 | Bonded cage | Optional confiscated goods include a device that looks almost like a valuable. | It casts a second shadow. Handling it pulls the whole crew through. |
 
 Leave the office route available from the start. A player who plans ahead can clear the return path before starting the drill. Lockdown seals the loading door and the central counting entrance. Staff stays accessible from every room, even if someone was left in the alley. Keep both sides of each shutter clear of loot spawns.

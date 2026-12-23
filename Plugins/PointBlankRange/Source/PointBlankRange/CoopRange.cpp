@@ -232,6 +232,18 @@ void ACoopOperator::ShowInteraction_Implementation(FVector_NetQuantize Target,ui
         Pose.Action==EOperatorGesture::Push?.43:.34;
 }
 
+void ACoopOperator::HoldInteraction(FVector Target,EOperatorGesture Action)
+{
+    if (!Rig || Life || bReloading || bAimView || Rig->SinceShot<.12f || Target.ContainsNaN()) return;
+    auto& Pose=Rig->Gesture;
+    // A remote observer may have missed the transient start cue. Reuse the
+    // same approach. Releasing just lets Advance finish the normal recovery.
+    if (Pose.Age>=1.) ShowInteraction_Implementation(Target,uint8(Action));
+    if (Pose.Action!=Action || Pose.Slot!=WeaponSlot || Pose.Age>Pose.Release) return;
+    Pose.Target=Target;
+    Pose.Age=FMath::Min(Pose.Age,Pose.Release-.09);
+}
+
 void ACoopOperator::UpdatePresentation(float Dt)
 {
     Low = FMath::FInterpConstantTo(Low, (Life || bIsCrouched) ? 1.f : 0.f, Dt, 2.2f);
@@ -421,14 +433,22 @@ void ACoopOperator::ServerReady_Implementation(int32 Completed)
         State->bCrewReady = true;
         return;
     }
-    for (auto* Member : Crew) Member->ClientStartRound(Completed + 1);
+    // Only the single-PC drill shares a counter. Start all four input scripts
+    // together so the listen host does not get a head start on a falling body.
+    static const bool SharedClock=FParse::Param(FCommandLine::Get(),TEXT("CoopLocalClock"));
+    const double Start=SharedClock ? FPlatformTime::ToSeconds64(FPlatformTime::Cycles64()) + .5 : 0.;
+    for (auto* Member : Crew) Member->ClientStartRound(Completed + 1, Start);
 }
 
-void ACoopOperator::ClientStartRound_Implementation(int32 Number)
+void ACoopOperator::ClientStartRound_Implementation(int32 Number, double LocalStart)
 {
     Round = Number;
     PeakSpeed = 0;
-    CheckTime = 0;
+    // Never fast-forward a late client. Movement, triggers, hit traces and
+    // reloads still follow the ordinary paths, including transmission delay.
+    CheckTime = LocalStart > 0
+        ? float(FMath::Clamp(FPlatformTime::ToSeconds64(FPlatformTime::Cycles64()) - LocalStart, -.5, 0.))
+        : 0.f;
     bWaiting = bFired = bRequestedReload = false;
 }
 
@@ -470,6 +490,7 @@ void ACoopOperator::RunDrill(float Dt, APlayerController* PC, ACoopRangeState* S
     }
     // Background PIE can tick at 3 Hz while Chaos advances much shorter steps.
     CheckTime += FMath::Min(Dt, .05f);
+    if (CheckTime < 0) return;
     const float Goal = Round % 2 ? 20.f : -130.f;
     auto* Move = CastChecked<UCoopMovement>(GetCharacterMovement());
     Move->bJog = Round % 3 == 1;
@@ -915,7 +936,7 @@ void ACoopOperator::Fire()
     NextShot = Now + Spec().RepeatSeconds;
     const FVector Start = EyePosition();
     FHitResult Hit;
-    GetWorld()->LineTraceSingleByChannel(Hit, Start, Start + (GetControlRotation() + Spring.Camera()).Vector() * State->ShotDistance(),
+    GetWorld()->LineTraceSingleByChannel(Hit, Start, Start + SightDirection() * State->ShotDistance(),
         ECC_Visibility, FCollisionQueryParams(NAME_None, false, this));
     if (FParse::Param(FCommandLine::Get(),TEXT("CoopWeaponCheck")))
     {

@@ -98,9 +98,11 @@ void ADock04HUD::DrawHUD()
     {
 #include "DockIncoming.inl"
     }
+    TArray<const FDockMark*,TInlineAllocator<4>> VisibleMarks;
     if (!LabMode)
     {
         #include "DockPackHUD.inl"
+        #include "DockMarkHUD.inl"
         #include "DockHudClock.inl"
         #include "DockHudAlarm.inl"
         #include "DockHudJob.inl"

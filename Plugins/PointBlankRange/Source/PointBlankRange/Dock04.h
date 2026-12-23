@@ -5,6 +5,7 @@
 #include "DockStimulus.h"
 #include "GameFramework/PlayerController.h"
 #include "DockLoadout.h"
+#include "DockMark.h"
 #include "Dock04.generated.h"
 
 UCLASS()
@@ -15,7 +16,7 @@ public:
     // Nearby speech is flavor only. No marker or speaker position goes to the HUD.
     UFUNCTION(Client,Unreliable) void ClientGuardLine(const FString& Line);
     FString GuardLine;
-    double GuardLineUntil=0, NextGuardLine=0;
+    double GuardLineUntil=0, NextGuardLine=0, NextMurmur=0;
     virtual void OnPossess(APawn* Pawn) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
     UPROPERTY(ReplicatedUsing=HealthChanged) int32 Health=100;
@@ -86,6 +87,15 @@ public:
     float NearMissBlink(double Now) const;
     float FirePressure=0; // Local sensory response only. Never changes aim or health.
     UFUNCTION(Server,Reliable) void ServerDrill();
+    UFUNCTION(Server,Unreliable) void ServerBrace(bool Held);
+    double NextBraceInput=0, NextBraceRequest=0;
+    UFUNCTION(Server,Reliable) void ServerMark(FVector_NetQuantizeNormal Sight);
+    void RequestMark();
+    double NextMarkInput=0, NextMarkRequest=0;
+    UPROPERTY(Replicated) bool bBoltSpent=false;
+    UFUNCTION(Server,Reliable) void ServerTossBolt(FVector_NetQuantizeNormal Sight);
+    UFUNCTION(Client,Unreliable) void ClientBoltBlocked();
+    double BoltBlockedUntil=0, NextBoltTry=0;
     UPROPERTY(Replicated) int32 DialBox=-1;
     UPROPERTY(Replicated) float DialStart=0;
     UPROPERTY(Replicated) float WatchedSince=-1;
@@ -196,6 +206,14 @@ public:
     bool bSceneStarted=false;
     void BeginArrival();
     bool TickArrival();
+    UFUNCTION(NetMulticast,Reliable) void MarkCue(ACoopOperator* Caller,FVector_NetQuantize Point,uint8 Kind,float Until);
+    TArray<FDockMark,TInlineAllocator<4>> CrewMarks;
+    void TickMarks();
+    TSharedPtr<struct FDockBolts> Bolts;
+    void TickBolts(float Dt);
+    uint8 LastBoltId=0;
+    UFUNCTION(NetMulticast,Reliable) void ShowBolt(uint8 BoltId,FVector_NetQuantize10 Start,FVector_NetQuantize10 Velocity,float Flight);
+    UFUNCTION(NetMulticast,Reliable) void BoltClatter(uint8 BoltId,FVector_NetQuantize10 Point);
     TSharedPtr<struct FDockArrival> Arrival;
     static constexpr int TrainingAward=1500;
     bool IsNightShift() const { return Contract==6 && !IsGarage(); }
@@ -230,6 +248,10 @@ public:
     UPROPERTY(ReplicatedUsing=ApplyProgress) uint16 OpenSafes=0;
     UPROPERTY(ReplicatedUsing=ApplyProgress) uint8 ClosedRoutes=0;
     UPROPERTY(ReplicatedUsing=ApplyProgress) TArray<float> DrillEnds;
+    UPROPERTY(Replicated) TObjectPtr<ACoopOperator> Driller=nullptr;
+    UPROPERTY(Replicated) double BraceSince=0;
+    double DrillStarted=0, BraceUntil=0, BraceVerified=0;
+    int32 BraceShots=0;
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> RouteShutters;
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> MountedDrills;
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> CaseHatches;
@@ -278,6 +300,7 @@ public:
     bool ResolveShot(const FHitResult& Hit,uint8 Slot,bool Suppressed);
     void EmitStimulus(const FDockStimulus& Event);
     bool Obscured(FVector From,FVector To) const;
+    UFUNCTION(NetMulticast,Reliable) void AddSmoke(FVector_NetQuantize10 Center,float Radius,double Expires);
     TArray<FDockSmoke> Smoke;
     void PresentStrike(const FHitResult& Hit,uint8 Slot);
     UPROPERTY(Replicated) FGuid RaidId;

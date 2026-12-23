@@ -15,8 +15,8 @@ constexpr FLesson Lessons[]={
         TEXT("Right mouse to aim. Left mouse to fire. Clear the guard.")},
     {TEXT("Room 2: security"),TEXT("R reloads. Press E at the CUT panel to disable security."),
         TEXT("Or leave it on and risk backup. Clear the next guard.")},
-    {TEXT("Room 3: the safe"),TEXT("F drills for 22s. Defend, then E to loot. Buy picks at HQ."),
-        TEXT("Pack marked bills. In lockdown use the teal side exit.")}
+    {TEXT("Room 3: the safe"),TEXT("Tap F to drill. Hold F to go faster. E opens the safe."),
+        TEXT("Pack the marked bills. In lockdown take the teal exit.")}
 };
 static_assert(UE_ARRAY_COUNT(Lessons)==DoorCount);
 

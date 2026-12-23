@@ -81,6 +81,8 @@ void ADock04State::TickHandling(float Dt)
     auto* Motor=MountedDrills[0].Get();
     if (Safes::Running(*this,Site.Box))
     {
+        if (IsValid(Driller.Get()))
+            Driller->HoldInteraction(BoxLocation(*this,Site.Box)+FVector(-8,0,20),EOperatorGesture::Mount);
         MountPhase+=Dt;
         const float Seat=Curve(MountPhase,.09f,.39f);
         if (MountPhase>.09f)

@@ -12,7 +12,7 @@ static void SliceFrame(const FString& Name,bool UI,bool Suffix)
 namespace SliceSession { static bool AfterTraining=false; }
 
 // Use the same sight traces and trigger input as the live warehouse driver.
-static bool CheckRaidContact(ADock04Controller& PC,ACoopOperator& Op,double Now);
+static bool CheckRaidContact(ADock04Controller& PC,ACoopOperator& Op,double Now,bool ReturnFire=false);
 
 #if WITH_EDITOR
 // Replay the solo Tutorial's bag controls on a searched lockbox. The rifle

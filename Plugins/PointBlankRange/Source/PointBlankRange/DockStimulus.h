@@ -4,7 +4,7 @@
 
 // World-space server events. Distances are cm, durations are seconds.
 // A sound provides a location, never a target actor or permission to shoot.
-enum class EDockCue : uint8 { Footstep, Handling, Impact, Gunshot, Suppressed, Drill, Flash, Smoke, Sprint, Fallen, Help };
+enum class EDockCue : uint8 { Footstep, Handling, Impact, Gunshot, Suppressed, Drill, Flash, Smoke, Sprint, Fallen, Help, Clatter };
 struct FDockStimulus
 {
     EDockCue Kind;

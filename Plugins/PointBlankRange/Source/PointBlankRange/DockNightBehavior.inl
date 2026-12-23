@@ -37,9 +37,17 @@ static const FStation* Station(const ADockGuard& Guard)
 bool ADock04State::Obscured(FVector From,FVector To) const
 {
     if (Smoke.IsEmpty()) return false;
-    const double Now=GetWorld()->GetTimeSeconds();
+    const double Now=GetServerWorldTimeSeconds();
     for (const FDockSmoke& Cloud:Smoke) if (Cloud.Blocks(From,To,Now)) return true;
     return false;
+}
+
+// A local sightline check for a crew mark needs the same volumes as perception.
+void ADock04State::AddSmoke_Implementation(FVector_NetQuantize10 Center,float Radius,double Expires)
+{
+    const double Now=GetServerWorldTimeSeconds();
+    Smoke.RemoveAllSwap([Now](const FDockSmoke& Cloud){return Cloud.Expires<=Now;});
+    if (Expires>Now) Smoke.Add({Center,Radius,Expires});
 }
 
 void ADock04State::EmitStimulus(const FDockStimulus& Event)
@@ -48,9 +56,7 @@ void ADock04State::EmitStimulus(const FDockStimulus& Event)
     if (Event.Kind==EDockCue::Smoke)
     {
         if (Event.Duration<=0 || !IsNightShift()) return;
-        const double Now=GetWorld()->GetTimeSeconds();
-        Smoke.RemoveAllSwap([Now](const FDockSmoke& Cloud){return Cloud.Expires<=Now;});
-        Smoke.Add({Event.Point,Event.Radius,Now+Event.Duration});
+        AddSmoke(Event.Point,Event.Radius,GetServerWorldTimeSeconds()+Event.Duration);
         return;
     }
     for (TActorIterator<ADockGuard> It(GetWorld());It;++It)
@@ -139,27 +145,39 @@ void ADock04Controller::ClientGuardLine_Implementation(const FString& Line)
 
 // Placeholder subtitles for nearby speech. Delivery and AI perception are
 // independent. A dropped caption cannot change a guard's information.
-void ADockGuard::CallOut(const TCHAR* Line)
+bool ADockGuard::CallOut(const TCHAR* Line,const ACoopOperator* ContactTarget,bool Murmur)
 {
-    if (!bWarehouse || CallRest>0 || bDown) return;
-    CallRest=6.f;
+    if (!bWarehouse || CallRest>0 || bDown) return false;
+    bool DeliveredAny=false;
     const double Now=GetWorld()->GetTimeSeconds();
     const FVector Mouth=GetActorLocation()+Eyes;
     for (auto It=GetWorld()->GetPlayerControllerIterator(); It; ++It)
     {
         auto* PC=Cast<ADock04Controller>(It->Get());
-        if (!PC || PC->NextGuardLine>Now) continue;
+        if (!PC || PC->NextGuardLine>Now || (Murmur && PC->NextMurmur>Now)) continue;
         auto* Listener=Cast<ACoopOperator>(PC->GetPawn());
         if (!Listener || Listener->Life) continue;
         const FVector Ear=Listener->EyePosition();
         const double D=FVector::Distance(Mouth,Ear);
-        if (D>1950) continue;
+        if (Murmur && D>950.) continue;
+        const bool Targeted=Listener==ContactTarget && bSaw && Threat.Get()==Listener;
+        // Only the operator still in sight can hear their contact shout across
+        // the warehouse. A switch, cover or smoke during the delay cancels it.
+        if (D>1950 && (!Targeted || D>GuardFireRangeCm || Safe(Listener->GetActorLocation(),bWarehouse) ||
+            (YardPost() && Listener->GetActorLocation().Y>=1350) || !SeesEyes(SightOrigin(),*Listener))) continue;
         FCollisionQueryParams Q(SCENE_QUERY_STAT(GuardVoice),false,this);
         Q.AddIgnoredActor(Listener);
-        if (D>620 && GetWorld()->LineTraceTestByChannel(Mouth,Ear,ECC_Visibility,Q)) continue;
-        PC->NextGuardLine=Now+3.6;
+        if ((Murmur || D>620) && GetWorld()->LineTraceTestByChannel(Mouth,Ear,ECC_Visibility,Q)) continue;
+        // A real warning takes priority even if the bolt just landed.
+        if (Murmur) PC->NextMurmur=Now+1.6;
+        else PC->NextGuardLine=Now+3.6;
         PC->ClientGuardLine(Line);
+        DeliveredAny=true;
+        if (ContactTarget && FParse::Param(FCommandLine::Get(),TEXT("Dock04Guards")))
+            UE_LOG(LogTemp,Display,TEXT("NS11 contact sent post=%d targeted=%d distance=%.0f"),Post,Targeted,D);
     }
+    if (!Murmur && DeliveredAny) CallRest=6.f;
+    return DeliveredAny;
 }
 
 void ADockGuard::BreakNerve()
@@ -569,6 +587,13 @@ void ADockGuard::RevisitEvidence()
     Focus=Next;
 }
 
+bool ADockGuard::InspectClatter() const
+{
+    return !Recall.IsEmpty() && Recall[0].Label==TEXT("Clatter") && LastVisual>=5.f &&
+        !bSaw && !Threat.IsValid() && !Glimpse.IsValid() && Vigilance<=0 &&
+        FVector::Dist2D(Recall[0].Point,Focus)<80. && GetWorld()->GetTimeSeconds()-Recall[0].Time<12.;
+}
+
 void ADockGuard::CheckAngle()
 {
     if (PostSeconds>0) return;
@@ -598,6 +623,12 @@ void ADockGuard::CheckAngle()
                 FVector::Dist2D(It->GetActorLocation(),Focus)<600)) &&
             FVector::Dist2D(It->Destination,Focus)<750) return;
     ++Checks;
+    if (InspectClatter())
+    {
+        if (Checks==1 && FVector::Dist2D(Here,Focus)>185.)
+            Navigate(EDockMove::Investigate,Focus);
+        return;
+    }
     const FVector Bearing=(FVector(Focus)-Here).GetSafeNormal2D();
     const FVector Offset=Bearing.Cross(FVector::UpVector)*((Post%2?1.:-1.)*(Checks==1?125.:-230.));
     if (FVector::Dist2D(Here,Focus)>355 && (Checks==1 || Temperament.Nerve>.54f))
