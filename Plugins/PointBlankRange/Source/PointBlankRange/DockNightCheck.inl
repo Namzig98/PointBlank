@@ -31,7 +31,7 @@ static void NightContactCheck(UWorld& World)
     if (Shots)
     {
         UE_LOG(LogTemp,Display,TEXT("NS01 contact fire at %s"),*Pawn->GetActorLocation().ToString());
-        FScreenshotRequest::RequestScreenshot(TEXT("NS01_Contact.png"),true,false);
+        SliceFrame(TEXT("NS01_Contact.png"),true,false);
         Point=99;
         return;
     }
@@ -44,7 +44,8 @@ static void NightContactCheck(UWorld& World)
 }
 
 // Disposable garage profiles. Drive the host with real character movement.
-// Remote operators wait at the van while the host enters and tests the reroute.
+// Guests normally wait at the van. -StaffCrew adds a client-controlled
+// approach, rear guard and return during the quiet replay.
 void ADock04State::CheckNightShift()
 {
 #if !UE_BUILD_SHIPPING
@@ -54,8 +55,28 @@ void ADock04State::CheckNightShift()
     int Count=GetNetMode()==NM_Standalone?1:4;
     if (Stairs) FParse::Value(FCommandLine::Get(),TEXT("NightCrew="),Count);
     if (Count<1 || Count>4) return;
+#include "DockSplitOrderCheck.inl"
     if (!HasAuthority())
     {
+        if (IsNightShift() && FParse::Param(FCommandLine::Get(),TEXT("NightDeparture")))
+        {
+            // No delivery diversion is staged here. Check the ending each
+            // passenger receives, after both replicated actors have caught up.
+            if (!Outcome || !Host->ExitResult || ReviewIndex==84) return;
+            const int Round=Host->SettledRuns-1;
+            if (Round<0 || Round>=5) return;
+            constexpr int Money[]={4500,9000,14100,14100,14100};
+            constexpr int Award[]={4500,4500,5100,0,0};
+            if (Host->Balance!=Money[Round] || Host->Payout!=Award[Round] ||
+                Host->ExitResult!=(Round<3?1:4) || Host->StyleBonus!=(Round==2?600:0) ||
+                Outcome!=(Round<3?1:Round==3?2:3) || CrewPaid!=Count*Award[Round] ||
+                (AlarmSeconds>=0)!=(Round<2) || ClosedRoutes || DeliveryUntil>0) return;
+            if (Round!=3 && (!bSecurityOff || LoadingBeams.IsEmpty() || LoadingBeams[0]->IsVisible())) return;
+            UE_LOG(LogTemp,Display,TEXT("VS02 guest departure round=%d payout=%d cash=%lld"),Round,Host->Payout,Host->Balance);
+            ReviewIndex=84;
+            return;
+        }
+        if (IsNightShift()) MoveStaffCrew(*this,*Host,*CastChecked<ACoopOperator>(Host->GetPawn()));
         if (IsNightShift() && FParse::Param(FCommandLine::Get(),TEXT("NightFailures")))
         {
             static bool SawDown=false, SawRescue=false, SawTreatment=false, SawRecovery=false;
@@ -152,9 +173,10 @@ void ADock04State::CheckNightShift()
     for (TActorIterator<ADock04Controller> It(GetWorld());It;++It) if (*It!=Host) Crew.Add(*It);
     if (Crew.Num()!=Count || PlayerArray.Num()!=Count) return;
     for (auto* Member:Crew)
-        if (!Member->GetPawn() || !Member->AccountSlot.StartsWith(TEXT("PB_Dock04_Test_"))) return;
+        if (!Member->CanPlay() || !Member->GetPawn() || !Member->AccountSlot.StartsWith(TEXT("PB_Dock04_Test_"))) return;
     auto* Op=CastChecked<ACoopOperator>(Host->GetPawn());
     const bool CheckCut=FParse::Param(FCommandLine::Get(),TEXT("NightCut"));
+    const bool Session=FParse::Param(FCommandLine::Get(),TEXT("SliceSession"));
     const int Bonus=CheckCut?4200:0;
     const int LoudCut=4500+Bonus/Count+(CheckCut?600:0);
     constexpr int QuietCut=5100;
@@ -164,11 +186,12 @@ void ADock04State::CheckNightShift()
     static double Until=0,SegmentStart=0;
     const double Now=GetServerWorldTimeSeconds();
     const bool Failures=FParse::Param(FCommandLine::Get(),TEXT("NightFailures"));
+#include "DockDepartureCheck.inl"
     if (IsGarage())
     {
         if (Step!=0 || Now<.8) return;
         if (Trip==2 && Count==1 && !Failures)
-            FScreenshotRequest::RequestScreenshot(TEXT("NS08_Garage.png"),true,false);
+            SliceFrame(TEXT("NS08_Garage.png"),true,false);
         Step=1;
         if (FParse::Param(FCommandLine::Get(),TEXT("SliceReload")) || Trip==2)
         {
@@ -178,21 +201,52 @@ void ADock04State::CheckNightShift()
                 if (Failures)
                     ensureAlways(Bank && Bank->Receipts.Num()==2 && !Member->Balance && Member->Stock==1 && Member->Kit==1);
                 else
-                    ensureAlways(Bank && Bank->Receipts.Num()==2 && Member->Balance==LoudCut+QuietCut-(Member==Host?600:0) && !(Member->Kit&HQ::PickKit));
+                {
+                    const int Total=LoudCut+QuietCut+(Session?TrainingAward:0);
+                    const int Purchases=Member==Host?600+(Session?3420:0):0;
+                    ensureAlways(Bank && Bank->Receipts.Num()==(Session?3:2) && Member->Balance==Total-Purchases && !(Member->Kit&HQ::PickKit));
+                    if (Session)
+                    {
+                        const int ExpectedGear=Member==Host?19:3;
+                        ensureAlways(Bank && Bank->bTrained && Member->bTrained && Bank->Cash==Member->Balance);
+                        ensureAlways(Member->Stock==ExpectedGear && Member->Kit==ExpectedGear);
+                    }
+                }
                 const int ExpectedBest=Failures?0:FMath::Max(LoudCut,QuietCut);
                 const int ExpectedNet=Failures?0:QuietCut-(Member==Host?HQ::Value(HQ::PickKit):0);
                 ensureAlways(Bank && Bank->Extractions==(Failures?0:2) && Member->Extractions==Bank->Extractions);
                 ensureAlways(Bank && Bank->SettledRuns==2 && Member->SettledRuns==2 && Bank->BestRaidCut==ExpectedBest && Bank->LastRaidNet==ExpectedNet);
                 ensureAlways(Member->BestRaidCut==ExpectedBest && Member->LastRaidNet==ExpectedNet);
             }
+            if (Session) UE_LOG(LogTemp,Display,TEXT("VS01 continuous verified crew=%d receipts=3 extracts=2 host=%lld"),Count,Host->Balance);
             UE_LOG(LogTemp,Display,TEXT("NS01 bank verified players=%d cash=%lld"),Count,Host->Balance);
             return;
+        }
+        if (Session && !Trip)
+        {
+            for (auto* Member:Crew)
+                ensureAlways(Member->bTrained && Member->Balance==TrainingAward && !Member->Extractions && Member->Kit==3);
+            // Buy the pick using only the first-clear award. Save it for the
+            // second trip so the first run still exercises the drill.
+            ensureAlways(Op->TeleportTo({-285,-395,92},FRotator::ZeroRotator));
+            Host->ServerStation(2,5);
+            ensureAlways(Host->Balance==900 && (Host->Kit&HQ::PickKit));
+            Host->ServerStation(2,5);
+            ensureAlways(Host->Balance==900 && !(Host->Kit&HQ::PickKit) && (Host->Stock&HQ::PickKit));
+            UE_LOG(LogTemp,Display,TEXT("VS01 first purchase pick stashed cash=900"));
         }
         if (Trip && !Failures)
         {
             Op->TeleportTo({-285,-395,92},FRotator::ZeroRotator);
             Host->ServerStation(2,5);
             ensureAlways(Host->Kit&HQ::PickKit);
+            if (Session)
+            {
+                ensureAlways(Host->Balance==900+LoudCut && Host->Extractions==1);
+                Host->ServerStation(2,1);
+                ensureAlways((Host->Kit&16) && Host->Balance==900+LoudCut-3420);
+                UE_LOG(LogTemp,Display,TEXT("VS01 replay equipped pick and armor price=3420"));
+            }
         }
         Op->TeleportTo({-380,225,92},FRotator::ZeroRotator);
         Host->ServerStation(3,1);
@@ -200,7 +254,7 @@ void ADock04State::CheckNightShift()
         for (int I=0;I<Count;++I)
         {
             Crew[I]->GetPawn()->TeleportTo({16,-210,92},FRotator::ZeroRotator);
-            Crew[I]->ServerStation(4,0);
+            Crew[I]->ServerReady(PlanRevision,Crew[I]->Kit,true);
             Crew[I]->GetPawn()->TeleportTo({-620.,-225.+150*I,92},FRotator::ZeroRotator);
         }
         Op->TeleportTo({16,-210,92},FRotator::ZeroRotator);
@@ -213,21 +267,20 @@ void ADock04State::CheckNightShift()
     {
         if (Count==1 && !Failures && !Trip && Host->ReportAge>.18f && Host->ReportAge<.6f && Way!=98)
         {
-            FScreenshotRequest::RequestScreenshot(TEXT("NS08_Reveal.png"),true,false);
+            SliceFrame(TEXT("NS08_Reveal.png"),true,false);
             Way=98;
         }
         if (Now<Until) return;
         if (Count==1 && Way!=99)
         {
-            FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("NS08_%s_%d.png"),Failures?TEXT("Loss"):TEXT("Return"),Trip),true,false);
+            SliceFrame(FString::Printf(TEXT("NS08_%s_%d.png"),Failures?TEXT("Loss"):TEXT("Return"),Trip),true,false);
             Way=99;
             Until=Now+.4;
             return;
         }
         ++Trip;
         Step=Way=0;
-        GetWorld()->ServerTravel(FString(TEXT("/Engine/Maps/Entry?game=/Script/PointBlankRange.Dock04Mode?Garage"))+
-            (Count==4?TEXT("?listen"):TEXT("")),true);
+        Host->ReturnToGarage();
         return;
     }
     if (Failures)
@@ -243,6 +296,19 @@ void ADock04State::CheckNightShift()
             if (Way==0)
             {
                 bDevFreeze=true;
+                ensureAlways(Host->GetViewTarget()==Op);
+                Op->DebugCycleView(Host);
+                ensureAlways(Host->GetViewTarget()==Op);
+                Op->Life=2;
+                Op->DebugCycleView(Host);
+                auto* First=Cast<ACoopOperator>(Host->GetViewTarget());
+                ensureAlways(First && First!=Op && !First->Life);
+                Op->DebugCycleView(Host);
+                auto* Second=Cast<ACoopOperator>(Host->GetViewTarget());
+                ensureAlways(Second && Second!=First && Second!=Op && !Second->Life);
+                Op->Life=0;
+                Host->SetViewTarget(Op);
+                UE_LOG(LogTemp,Display,TEXT("NS17 view verified living owner retained and dead teammate cycle"));
                 ensureAlways(Patient->TeleportTo({-4840,1710,-28},FRotator::ZeroRotator));
                 ensureAlways(Op->TeleportTo({-4840,1575,-28},FRotator::ZeroRotator));
                 Guest->Kit|=32;
@@ -363,7 +429,7 @@ void ADock04State::CheckNightShift()
             {
                 if (!ensureAlways(Now<Until && Outside==2)) return;
                 if (!Shots) return;
-                if (Count==1) FScreenshotRequest::RequestScreenshot(TEXT("NS12_Court.png"),true,false);
+                if (Count==1) SliceFrame(TEXT("NS12_Court.png"),true,false);
                 ReviewIndex=2;
                 Until=Now+.3;
             }
@@ -418,13 +484,14 @@ void ADock04State::CheckNightShift()
             }
             else if (ReviewIndex==4)
             {
-                FScreenshotRequest::RequestScreenshot(TEXT("NS13_Order.png"),true,false);
+                SliceFrame(TEXT("NS13_Order.png"),true,false);
                 Until=Now+.5;
                 ++ReviewIndex;
             }
             else if (ReviewIndex==5)
             {
                 Host->SetPacking(false);
+                Host->SetControlRotation(FRotator(-20,0,0));
                 Host->ServerUse();
                 ensureAlways(OrderFilled());
                 OpenSafes|=NightShift::Unlocked;
@@ -436,7 +503,13 @@ void ADock04State::CheckNightShift()
                 ensureAlways(bLeaving);
                 ++ReviewIndex;
             }
-            else if (ReviewIndex==6 && Outcome)
+            else if (ReviewIndex==6 && LoadPhase>.26f)
+            {
+                ensureAlways(Shipment && Shipment->IsVisible());
+                SliceFrame(TEXT("NS14_Load.png"),true,false);
+                ++ReviewIndex;
+            }
+            else if (ReviewIndex==7 && Outcome)
             {
                 const int64 Old=Host->Balance;
                 Host->SettleRaid(*this);
@@ -523,7 +596,7 @@ void ADock04State::CheckNightShift()
             }
             else if (ReviewIndex==3 && Now>Until)
             {
-                FScreenshotRequest::RequestScreenshot(TEXT("NS12_Load.png"),true,false);
+                SliceFrame(TEXT("NS12_Load.png"),true,false);
                 Until=Now+.4;
                 ReviewIndex=4;
             }
@@ -537,7 +610,7 @@ void ADock04State::CheckNightShift()
             }
             else if (ReviewIndex==5 && Now>Until)
             {
-                FScreenshotRequest::RequestScreenshot(TEXT("NS12_Depart.png"),true,false);
+                SliceFrame(TEXT("NS12_Depart.png"),true,false);
                 ReviewIndex=6;
             }
             else if (ReviewIndex==6 && Outcome)
@@ -633,7 +706,7 @@ void ADock04State::CheckNightShift()
                     if (Captures<3 && DistanceMoved>45+Captures*96)
                     {
                         ++Captures;
-                        FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("NS01_Stride%d.png"),Captures),true,false);
+                        SliceFrame(FString::Printf(TEXT("NS01_Stride%d.png"),Captures),true,false);
                     }
                 }
                 PreviousScout=Current;
@@ -733,7 +806,7 @@ void ADock04State::CheckNightShift()
             }
             else if (ReviewIndex==3)
             {
-                FScreenshotRequest::RequestScreenshot(TEXT("NS01_Attention.png"),true,false);
+                SliceFrame(TEXT("NS01_Attention.png"),true,false);
                 // Offscreen screenshot readback can stall for several scans.
                 // Wait for actual contact and return fire, with a deadline.
                 Until=Now+.45;
@@ -1004,12 +1077,22 @@ void ADock04State::CheckNightShift()
             const FVector Far=Eye+FVector(0,1200,0);
             Probe.React(FDockStimulus::Shot(Far,0,true));
             ensureAlways(!Probe.Alerted());
-            Probe.React(FDockStimulus::Shot(Far,0,false));
+            // A footstep within 380 cm in open space merits investigation.
+            // Check a quieter bearing separately, before the loud report sets
+            // vigilance and blocks lower-priority evidence.
+            FVector Distant=Eye;
+            for (const FVector Offset : {FVector(410,0,0),FVector(-410,0,0),FVector(0,410,0),FVector(0,-410,0)})
+                if (Probe.Clear(Eye,Eye+Offset)) { Distant=Eye+Offset; break; }
+            if (!ensureAlways(Distant!=Eye)) return;
+            Probe.React({EDockCue::Footstep,Distant,450,100});
+            ensureAlways(Probe.Alert==EDockAlert::Suspicious && !Probe.Threat.IsValid());
+            Probe.React({EDockCue::Impact,Front,650,150});
             ensureAlways(Probe.Alert==EDockAlert::Investigate && !Probe.bSaw);
             Probe.Transition(EDockAlert::Patrol);
             Probe.React({EDockCue::Footstep,Front,450,100});
-            ensureAlways(Probe.Alert==EDockAlert::Suspicious && !Probe.Threat.IsValid());
-            Probe.React({EDockCue::Impact,Front,650,150});
+            ensureAlways(Probe.Alert==EDockAlert::Investigate && !Probe.Threat.IsValid());
+            Probe.Transition(EDockAlert::Patrol);
+            Probe.React(FDockStimulus::Shot(Far,0,false));
             ensureAlways(Probe.Alert==EDockAlert::Investigate && !Probe.bSaw);
             Probe.React({EDockCue::Flash,Eye+FVector(0,920,0),1600,0,3});
             ensureAlways(Probe.Blind==0);
@@ -1070,16 +1153,28 @@ void ADock04State::CheckNightShift()
         }
         else if (StairPhase==2)
         {
+            static double InspectAt=0;
             if (At.Z>=401 && At.Y<1190 && G.Route.IsEmpty() && AtVan(*Op))
             {
                 ensureAlways(Op->TeleportTo(PlayerSpot,FRotator::ZeroRotator));
                 Until=Now;
+                InspectAt=Now+1.;
                 Host->SetControlRotation((At+FVector(0,0,50)-PlayerSpot).Rotation());
+            }
+            if (!AtVan(*Op) && Now>=InspectAt && !G.Reports)
+            {
+                InspectAt=Now+2.;
+                const FVector Eye=G.SightOrigin(),Barrel=G.Muzzle->GetComponentLocation();
+                UE_LOG(LogTemp,Display,TEXT("NS01 stair aim east=%d t=%.2f state=%d saw=%d clearCamera=%d clearArm=%d clearSight=%d clearShot=%d windup=%.2f moving=%d at %s"),
+                    East,Now-Until,int(G.Alert),G.bSaw,G.SeesEyes(Eye,*Op),G.Clear(Eye,Barrel),
+                    G.Clear(Eye,G.AimPoint,Op),G.Clear(Barrel,G.AimPoint,Op),G.Windup,!G.Route.IsEmpty(),*At.ToString());
             }
             if (At.Z>=401 && G.Reports>0)
             {
-                UE_LOG(LogTemp,Display,TEXT("NS01 upper fire east=%d at %s"),East,*At.ToString());
-                if (Count==1) FScreenshotRequest::RequestScreenshot(East?TEXT("NS01_EastFire.png"):TEXT("NS01_WestFire.png"),true,false);
+                UE_LOG(LogTemp,Display,TEXT("NS01 upper fire east=%d at %s exposed=%.2fs direct=%d eye=%s muzzle=%s target=%s"),
+                    East,*At.ToString(),Now-Until,G.bSaw,*G.SightOrigin().ToString(),
+                    *G.Muzzle->GetComponentLocation().ToString(),*G.AimPoint.ToString());
+                if (Count==1) SliceFrame(East?TEXT("NS01_EastFire.png"):TEXT("NS01_WestFire.png"),true,false);
                 ensureAlways(Now-Until>.45);
                 Until=Now+.25;
                 ++ReviewIndex;
@@ -1098,12 +1193,13 @@ void ADock04State::CheckNightShift()
         }
         return;
     }
+    const bool Live=Session && FParse::Param(FCommandLine::Get(),TEXT("NightLive"));
     const int PatrolScale=Count==1 && FParse::Param(FCommandLine::Get(),TEXT("NightFullRoster"))?4:Count;
     static FString Pending;
     static double CaptureAt=0;
     if (!Pending.IsEmpty() && Now>=CaptureAt)
     {
-        FScreenshotRequest::RequestScreenshot(Pending,true,false);
+        SliceFrame(Pending,true,false);
         Pending.Reset();
     }
     auto Shot=[&](const TCHAR* Name,float Yaw,float ViewPitch=0)
@@ -1112,7 +1208,8 @@ void ADock04State::CheckNightShift()
         if (Count==1)
         {
             Pending=FString::Printf(TEXT("NS01_%d_%s.png"),Trip,Name);
-            CaptureAt=Now+.12;
+            const bool Contact=FCString::Strcmp(Name,TEXT("PanelOffline"))==0 || FCString::Strcmp(Name,TEXT("Before"))==0;
+            CaptureAt=Now+(Contact?.28:FCString::Strcmp(Name,TEXT("Manager"))==0?.4:.12);
         }
     };
     if (FParse::Param(FCommandLine::Get(),TEXT("NightPanel")))
@@ -1145,6 +1242,7 @@ void ADock04State::CheckNightShift()
         else
         {
             ensureAlways(bSecurityOff && SecurityLevel==2 && !EscalateAt && !ClosedRoutes && !LoadingBeams[0]->IsVisible());
+            ensureAlways(SwitchPhase>=.33f && DisconnectHandle->GetComponentLocation().Z<FruitCo::SecurityPanel.Z-23.);
             // Simulate another run starting with the panel already cut.
             SecurityLevel=0;
             AlarmSeconds=-1;
@@ -1184,7 +1282,7 @@ void ADock04State::CheckNightShift()
                 ensureAlways(!BoxUnlocked(*this,NightShift::SafeBox));
                 Shot(TEXT("Manifest"),90,0);
                 Way=2;
-                Until=Now+.5;
+                Until=Now+.85;
                 return;
             }
             if (Now<Until) return;
@@ -1192,12 +1290,16 @@ void ADock04State::CheckNightShift()
             {
                 ensureAlways(Op->TeleportTo({-40,1620,496},FRotator(0,90,0)));
                 Shot(TEXT("Manager"),90,-23);
+                Host->ServerUse();
+                Host->SetPacking(false);
+                ensureAlways(InspectedCases&(1u<<OffBooks::Office));
                 Host->ServerRummage(Item);
                 Way=1;
                 Until=Now+1.75;
                 return;
             }
             if (Now<Until) return;
+            ensureAlways(HatchPhase[OffBooks::Office]>=.54f);
             Host->ServerPack(Item,false,11);
             ensureAlways(!Cut.Holder && Cut.Type==OffBooks::Live);
             Host->ServerPack(Item,false);
@@ -1208,9 +1310,9 @@ void ADock04State::CheckNightShift()
         for (int I=0;I<4;++I)
             ensureAlways(GetWorld()->LineTraceTestByChannel(Dock04::NightSpawn(I)+FVector(0,0,60),NightShift::Payroll,ECC_Visibility));
         ensureAlways(!Shipment->IsVisible() && !ClosedRoutes);
-        // First run isolates physical lockdown and settlement. Second run
-        // leaves the full roster active to verify the actual stealth route.
-        if (Trip) NightShift::Deploy(*GetWorld(),PatrolScale);
+        // Default runs isolate lockdown and settlement on the first pass.
+        // NightLive has already deployed the normal roster for both trips.
+        if (Trip && !Live) NightShift::Deploy(*GetWorld(),PatrolScale);
         for (double Y:{850.,-200.})
             ensureAlways(GetWorld()->LineTraceTestByChannel({-3350,2370,35},{-2700,Y,155},ECC_Visibility));
         Shot(TEXT("Van"),0);
@@ -1220,6 +1322,7 @@ void ADock04State::CheckNightShift()
         SegmentStart=Now;
         return;
     }
+    if (Live && !Trip && !Outcome && (Step==8 || Step==4 || Step==6) && CheckRaidContact(*Host,*Op,Now)) return;
     if (Now<Until) return;
     if (Step==2 || Step==8 || Step==6)
     {
@@ -1228,15 +1331,23 @@ void ADock04State::CheckNightShift()
         const FVector2D Trailer[]={{-4500,435},{-4200,180},{-3775,-310},{-3775,-825},{-3775,-1270},{-2140,-1285},{-1810,-1285},{-1710,-1770},{584,-1770},{673,-1920},{800,-1920},{800,-1160},{1110,-1160},{2330,-1190},{2330,-650},{2190,-510},{2140,450},{2010,450},{2010,210},{2010,20},{2340,0},{2410,-90},{2470,-240}};
         const FVector2D Staff[]={{-4590,825},{-3200,850},{-2800,850},{-2430,850},{-2430,1110},{-2050,1110},{-1870,980},{-2020,1100},{-2450,1136},{-2466,1180},{-2475,1320},{-2080,1320},{-2040,1595},{-1580,1610},{-1260,1660},{-1260,1370},{-760,1330},{-350,1290},{400,1270},{950,1330},{1380,1355},{1500,1300},{1940,1290},{1940,1100},{2210,1090},{2380,990},{2410,755},{2540,615},{2540,395},{2340,406},{2345,0},{2410,-90},{2470,-240}};
         const FVector2D Exit[]={{2410,-90},{2345,0},{2340,406},{2540,395},{2540,615},{2410,755},{2380,990},{2210,1090},{1940,1100},{1940,1290},{1500,1300},{1380,1355},{950,1330},{400,1270},{-350,1290},{-760,1330},{-1260,1370},{-1260,1660},{-1580,1610},{-2040,1595},{-2080,1320},{-2475,1320},{-2466,1180},{-2450,1136},{-2020,1100},{-1870,980},{-2050,1110},{-2430,1110},{-2430,850},{-2800,850},{-3200,850},{-3900,850},{-4590,825},{-4860,1160},{-4840,1510},{-4760,1660},{-4830,1770},{-4840,2030},{-4800,2280},{-4350,2350},{-3720,2340},{-3530,2370},{-3210,2370}};
+        static const TArray<FVector2D> QuietExit=[&]()
+        {
+            TArray<FVector2D> Route;
+            Route.Append(Exit,30); // Through the Staff door.
+            Route.Append({{-3100,850},{-3110,1120},{-3540,1120},{-3620,1280},{-4560,1280}});
+            Route.Append(Exit+33,UE_ARRAY_COUNT(Exit)-33); // Rejoin at the alley.
+            return Route;
+        }();
         const bool High=FParse::Param(FCommandLine::Get(),TEXT("NightHigh"));
-        const auto Path=Step==6?TConstArrayView<FVector2D>(Exit):Step==2?TConstArrayView<FVector2D>(Alley):
+        const auto Path=Step==6?(Trip?TConstArrayView<FVector2D>(QuietExit):TConstArrayView<FVector2D>(Exit)):Step==2?TConstArrayView<FVector2D>(Alley):
             Trip?TConstArrayView<FVector2D>(Staff):High?TConstArrayView<FVector2D>(Trailer):TConstArrayView<FVector2D>(Loading);
         const FVector Offset=FVector(Path[Way],0)-Op->GetActorLocation();
         if (Offset.Size2D()>10)
         {
             if (Now-SegmentStart>12)
             {
-                UE_LOG(LogTemp,Error,TEXT("NS01 blocked trip=%d step=%d way=%d at %s"),Trip,Step,Way,*Op->GetActorLocation().ToString());
+                UE_LOG(LogTemp,Error,TEXT("NS01 route stopped trip=%d step=%d way=%d life=%d security=%d at %s"),Trip,Step,Way,int(Op->Life),int(SecurityLevel),*Op->GetActorLocation().ToString());
                 Step=90;
                 return;
             }
@@ -1312,7 +1423,9 @@ void ADock04State::CheckNightShift()
             if (Trip && Way==17) Shot(TEXT("Staff"),0);
         }
         else if (Way==0) Shot(TEXT("StaffExit"),96);
-        else if (Trip && Way==30) Op->UnCrouch();
+        // Stay low to the back of the yard container. Standing directly
+        // across the loading aperture exposes the operator to a returning patrol.
+        else if (Trip && Way==34) Op->UnCrouch();
         // The hatch run can reach the van about 1.5s before the pack fires.
         // Observe both sides of that deadline instead of assuming travel time.
         if (!Trip && !CheckCut && Step==6 && Way==Path.Num()-1 && DyeAt>Now)
@@ -1400,6 +1513,24 @@ void ADock04State::CheckNightShift()
     }
     if (Step==5)
     {
+        if (Trip && FParse::Param(FCommandLine::Get(),TEXT("StaffCrew")))
+        {
+            int Posted=0;
+            for (auto* Member:Crew)
+            {
+                if (Member==Host) continue;
+                const auto* Pawn=CastChecked<ACoopOperator>(Member->GetPawn());
+                const FVector At=Pawn->GetActorLocation();
+                if (Pawn->bIsCrouched && !Pawn->Life && At.X> -2700 && At.X< -2275 && At.Y>700 && At.Y<1250)
+                    ++Posted;
+            }
+            if (Posted!=3)
+            {
+                UE_LOG(LogTemp,Error,TEXT("VS02 only %d guests inside Staff at payroll"),Posted);
+                return;
+            }
+            UE_LOG(LogTemp,Display,TEXT("VS02 host verified three crew inside Staff"));
+        }
         Host->ServerPack(uint8(EJob::Cash),false);
         Host->SetPacking(false);
         ensureAlways(Carrier==Op && !Shipment->IsVisible() && !(Host->Kit&HQ::PickKit));
@@ -1409,9 +1540,25 @@ void ADock04State::CheckNightShift()
     }
     if (Step==7)
     {
-        Deadline=Now-.01;
-        TickEscape();
+        if (Live)
+        {
+            if (!Outcome || bSettlementPending) return;
+            if (!Trip)
+            {
+                int Roster=0,Returns=0;
+                for (TActorIterator<ADockGuard> Guard(GetWorld());Guard;++Guard)
+                {
+                    ++Roster;
+                    Returns+=Guard->Reports;
+                }
+                ensureAlways(Roster>=7+2*(Count-1) && Op->Shots>0 && Op->ConfirmedHits>0 && Returns>0 && !Op->Life && bYardCalled);
+                UE_LOG(LogTemp,Display,TEXT("VS02 live raid roster=%d shots=%d hits=%d returnFire=%d hp=%d seconds=%d"),
+                    Roster,Op->Shots,Op->ConfirmedHits,Returns,Host->Health,ElapsedSeconds);
+            }
+        }
+        else { Deadline=Now-.01; TickEscape(); }
         ensureAlways(Outcome==1 && ElapsedSeconds>0 && (Trip?AlarmSeconds<0:AlarmSeconds>=0));
+        if (bSettlementPending) return;
         ensureAlways(PayrollValue()==4500*Count);
         ensureAlways(!Trip || (Host->SpentKit&HQ::PickKit));
         for (auto* Member:Crew)

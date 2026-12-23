@@ -1,5 +1,9 @@
 # Vertical slice task board
 
+## VS-02 · Visual playtest and loading, 23 December
+
+Anthony paused the Windows comparison to inspect the new surfaces and lighting. Win64 Development Editor `VS02-light3` opened a fresh Garage in `VS-01/20261223-015345-643-Solo` at 1600 × 900. Earlier route `37e9aba51eab` and impaired departures `a9ef50bda9c0` passed. Following this visual playtest he requested synchronized loading before publication. The [Windows checks](VS-01.md#synchronized-deployment) cover the subsequent implementation.
+
 ## NS-06 integration with NS-12 and NS-13
 
 Combined afbab2a with c706da2. The inventory HUD retained the side-order panel. Only local identifier names changed in DockPack, DockPackHUD and DockGarageHUD relative to development. Win64 Development Editor and architecture checks passed. The build still reports float conversion warnings in CombatLabPanel.

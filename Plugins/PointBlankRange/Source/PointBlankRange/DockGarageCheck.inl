@@ -10,6 +10,23 @@ void ADock04Controller::CheckGarage(ADock04State& State)
         // Confirm receipt of the owner-only preset replication over a real client RPC.
         static bool Ack=false;
         if (!Ack && Presets[0]==3) { Ack=true; ServerGear(EDockGearAction::SavePreset,1); }
+        // Only the guest moved to the van can send these requests. Wait for
+        // replication of the real new plan and of the guest's own ready flag.
+        static int Vote=0;
+        if (State.PlanRevision==3 && HQStation()==4 && !Vote && !bReady && !State.ReadyCount)
+        {
+            Vote=1;
+            SetGaragePanel(4);
+            ConfirmGarageSelection(false);
+            ConfirmGarageSelection(false);
+        }
+        if (Vote==1 && bReady && State.ReadyCount==1)
+        {
+            Vote=2;
+            ConfirmGarageSelection(false);
+            ServerReady(State.PlanRevision-1,Kit,true);
+            UE_LOG(LogTemp,Display,TEXT("Garage guest confirmed current plan and sent delayed old vote"));
+        }
         return;
     }
     if (!State.IsGarage() || !AccountSlot.StartsWith(TEXT("PB_Dock04_Test_"))) return;
@@ -17,20 +34,34 @@ void ADock04Controller::CheckGarage(ADock04State& State)
     if (GetNetMode()==NM_ListenServer)
     {
         static bool Done=false;
+        static TWeakObjectPtr<ADock04Controller> Voter;
+        static bool Acknowledged=false;
+        static double CancelledAt=0;
         if (Done || State.PlayerArray.Num()!=4) return;
+        if (Voter.IsValid())
+        {
+            if (State.ReadyCount==1 && Voter->bReady) Acknowledged=true;
+            if (!Acknowledged || Voter->bReady || State.ReadyCount) return;
+            if (!CancelledAt) CancelledAt=GetWorld()->TimeSeconds;
+            if (GetWorld()->TimeSeconds-CancelledAt<.6) return;
+            ensureAlways(!Voter->bReady && GetWorld()->NextURL.IsEmpty());
+            Done=true;
+            UE_LOG(LogTemp,Display,TEXT("Garage crew verified players=4 remoteReady=1 cancelled=1"));
+            return;
+        }
         TArray<ADock04Controller*> Crew;
         for (TActorIterator<ADock04Controller> It(GetWorld());It;++It)
         {
-            if (!It->GetPawn() || !It->AccountSlot.StartsWith(TEXT("PB_Dock04_Test_"))) return;
+            if (!It->CanPlay() || !It->GetPawn() || !It->AccountSlot.StartsWith(TEXT("PB_Dock04_Test_"))) return;
             if (*It!=this && It->Presets[1]!=3) return;
             Crew.Add(*It);
         }
         if (Crew.Num()!=4) return;
-        Done=true;
-        auto Station=[](ADock04Controller* Member,FVector Point,int Id,int Row)
+        auto Station=[&](ADock04Controller* Member,FVector Point,int Id,int Row)
         {
             Member->GetPawn()->SetActorLocation(Point);
-            Member->ServerStation(Id,Row);
+            if (Id==4 && !Row) Member->ServerReady(State.PlanRevision,Member->Kit,true);
+            else Member->ServerStation(Id,Row);
         };
         const FVector Planning(-380,225,92),VanDesk(16,-210,92);
         Station(this,Planning,3,0);
@@ -51,11 +82,35 @@ void ADock04Controller::CheckGarage(ADock04State& State)
         for (auto* Member:Crew)
             if (Member!=this) Station(Member,Planning,3,1);
         ensureAlways(State.Contract==5);
+        const uint32 TutorialPlan=State.PlanRevision;
         Station(this,Planning,3,1);
         ensureAlways(State.Contract==6 && State.ReadyCount==0);
+        Guest->GetPawn()->SetActorLocation(VanDesk);
+        Guest->ServerReady(TutorialPlan,Guest->Kit,false);
+        ensureAlways(!Guest->bReady);
+        Guest->ServerReady(TutorialPlan,Guest->Kit,true);
+        ensureAlways(!Guest->bReady);
+        const uint32 InitialRoute=State.PlanRevision;
+        PlanRoute=2;
+        Station(this,Planning,3,1);
+        Guest->ServerReady(InitialRoute,Guest->Kit,true);
+        ensureAlways(!Guest->bReady && State.BriefRoute==2);
+        Guest->ServerReady(State.PlanRevision,1,true);
+        ensureAlways(!Guest->bReady);
+        Guest->ServerReady(State.PlanRevision,Guest->Kit,true);
+        Guest->ServerReady(State.PlanRevision,Guest->Kit,true);
+        ensureAlways(Guest->bReady && State.ReadyCount==1);
+        Guest->ServerReady(InitialRoute,Guest->Kit,false);
+        ensureAlways(Guest->bReady);
+        Guest->ServerReady(State.PlanRevision,Guest->Kit,false);
+        ensureAlways(!Guest->bReady && !State.ReadyCount);
+        UE_LOG(LogTemp,Display,TEXT("Garage vote verified old plan, changed route, changed kit and duplicate input"));
         Station(this,VanDesk,4,1);
         ensureAlways(GetWorld()->NextURL.IsEmpty());
-        UE_LOG(LogTemp,Display,TEXT("Garage crew verified players=4"));
+        GetPawn()->SetActorLocation(FVector(-620,-225,92));
+        Voter=Guest;
+        Guest->GetPawn()->SetActorLocation(VanDesk);
+        Guest->ClientSetLocation(VanDesk,FRotator::ZeroRotator);
         return;
     }
     if (GetNetMode()!=NM_Standalone) return;
@@ -84,6 +139,21 @@ void ADock04Controller::CheckGarage(ADock04State& State)
     {
         if (Step==26)
             Shot(TEXT("GarageRoom.png"));
+        if (Step==29)
+        {
+            FInputKeyEventArgs Key;
+            Key.Event=IE_Pressed;
+            Key.Key=EKeys::L;
+            bLocalProfileError=true;
+            ensureAlways(!GarageInput(Key) && !HQPanel && !bShowMouseCursor);
+            bLocalProfileError=false;
+            SetGaragePanel(HQ::LoadoutPanel);
+            bBankError=true;
+            Key.Key=EKeys::F6;
+            ensureAlways(!GarageInput(Key) && !HQPanel && !bShowMouseCursor);
+            bBankError=false;
+            UE_LOG(LogTemp,Display,TEXT("Garage profile retry input verified"));
+        }
         if (Step==38)
         {
             Op->SetActorLocation(FVector(250,407,92));

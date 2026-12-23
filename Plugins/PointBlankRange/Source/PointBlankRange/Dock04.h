@@ -39,11 +39,21 @@ public:
     UPROPERTY(Replicated) int32 Kit=1;
     UPROPERTY(Replicated) bool bReady=false;
     UPROPERTY(Replicated) bool bBankError=false;
+    UPROPERTY(Replicated) bool bAccountReady=false;
     int GearDrag=INDEX_NONE, PlanRoute=0;
     int HQPanel=0, HQSelection=0;
     FString HQNote, AccountSlot;
     float NoteUntil=0;
     bool bRegistered=false;
+    UPROPERTY(Replicated) bool bSceneReady=false;
+    UFUNCTION(Server,Reliable) void ServerSceneReady();
+    bool CanPlay() const;
+    bool bLocalProfileError=false;
+    bool bRetriedRegistration=false;
+    double RegisterAgainAt=0;
+#if !UE_BUILD_SHIPPING
+    bool bTestDeploymentFailure=false, bTestReceiptFailure=false;
+#endif
     int HQHover=INDEX_NONE;
     void SetGaragePanel(int Panel);
     void GaragePointer(bool Click);
@@ -51,11 +61,14 @@ public:
     bool GarageInput(const FInputKeyEventArgs& Params);
     int HQStation() const;
     void RegisterOperator();
+    void ReturnToGarage(bool AllowUnsaved=false);
+    bool CommitRaidSave(class UDockBank& Bank,const FString& Slot,bool Loaner,bool Receipt);
     bool ConsumePick();
     void SettleRaid(class ADock04State& State);
     void CheckGarage(class ADock04State& State);
     UFUNCTION(Server,Reliable) void ServerRegister(FGuid Id);
     UFUNCTION(Server,Reliable) void ServerStation(int32 Station,int32 Row);
+    UFUNCTION(Server,Reliable) void ServerReady(uint32 PlanSeen,int32 KitSeen,bool bWantsReady);
     UFUNCTION(Server,Reliable) void ServerHeal();
     UFUNCTION(Client,Reliable) void ClientNotice(const FString& Note);
     float LastDamage=-100;
@@ -111,6 +124,7 @@ public:
     UPROPERTY(Replicated) int32 BestRaidCut=0;
     UPROPERTY(Replicated) int32 LastRaidNet=0;
     UPROPERTY(Replicated) int32 SettledRuns=0;
+    UPROPERTY(Replicated) bool bTrained=false;
     UPROPERTY(Replicated) int32 Extractions=0;
     UPROPERTY(Replicated) int32 OrderBonus=0;
     UPROPERTY(Replicated) int32 StyleBonus=0;
@@ -153,6 +167,15 @@ struct FDockFind
     TWeakObjectPtr<ACoopOperator> DroppedBy;
 };
 
+// A result belongs to a profile, even if its controller leaves between a
+// failed disk write and the host's retry. Never retain a departed pawn.
+struct FDockSettlement
+{
+    bool bBoarded;
+    int32 Payout,Kit,ReplacementCost;
+    bool Write(const ADock04State& State,const FString& Slot,ADock04Controller* Recipient);
+};
+
 UCLASS()
 class ADock04State : public ACoopRangeState
 {
@@ -160,8 +183,18 @@ class ADock04State : public ACoopRangeState
 public:
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
     UPROPERTY(Replicated) uint8 BriefRoute=0;
+    UPROPERTY(Replicated) uint32 PlanRevision=0;
     UPROPERTY(Replicated) int32 Contract=0;
     UPROPERTY(Replicated) int32 ReadyCount=0;
+    // Separate from the crew's voluntary departure vote and immutable payroll size.
+    UPROPERTY(Replicated) uint8 SceneSeats=0;
+    UPROPERTY(Replicated) uint8 ScenesReady=0;
+    UPROPERTY(Replicated) uint8 InitialGuards=0;
+    UPROPERTY(Replicated) double SceneStartAt=0;
+    bool bSceneStarted=false;
+    void BeginArrival();
+    bool TickArrival();
+    TSharedPtr<struct FDockArrival> Arrival;
     static constexpr int TrainingAward=1500;
     bool IsNightShift() const { return Contract==6 && !IsGarage(); }
     bool IsTraining() const { return Contract==5 && !IsGarage(); }
@@ -170,6 +203,9 @@ public:
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> TrainingDoors;
     void TickTraining();
     void CheckNightShift();
+#if !UE_BUILD_SHIPPING
+    TSharedPtr<struct FDockSessionReview> SessionReview;
+#endif
     bool bDevSandbox=false,bDevFreeze=false,bDevPanel=true;
     int32 DevRow=0;
     float DevDrillSeconds=22;
@@ -182,6 +218,8 @@ public:
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> LoadingBeams;
     void PageReceiving();
     UPROPERTY(Replicated) float DyeAt=0;
+    TSharedPtr<struct FDockSoundscape> Soundscape;
+    void TickSoundscape();
     void TickShiftCues();
     UPROPERTY(Transient) TArray<TObjectPtr<class UPointLightComponent>> WarningLights;
     float NextShiftCue=0, NextMotor=0, LastDrillEnd=0;
@@ -192,6 +230,12 @@ public:
     UPROPERTY(ReplicatedUsing=ApplyProgress) TArray<float> DrillEnds;
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> RouteShutters;
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> MountedDrills;
+    UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> CaseHatches;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DisconnectHandle;
+    UPROPERTY(Replicated) uint8 InspectedCases=0;
+    float HatchPhase[8]={};
+    float SwitchPhase=0, MountPhase=0, LoadPhase=0;
+    void TickHandling(float Dt);
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> EscapeDoor;
     void UpdateShutters();
     bool bBackupSent=false;
@@ -223,6 +267,7 @@ public:
     void RefreshCrew(AController* Leaving=nullptr);
     virtual EOperatorAccess OperatorAccess(const ACoopOperator& Op) const override;
     virtual bool CapturesOperatorInput(const APlayerController& Controller) const override;
+    virtual bool AllowsLiveSpectating() const override { return false; }
     virtual bool AllowsBenchmark() const override { return false; }
     virtual double ShotDistance() const override { return 6500.; }
     virtual bool Strike(const FHitResult& Hit,int32 Shooter,uint8 Slot) override;
@@ -247,6 +292,11 @@ public:
     // 0 live, 1 extracted, 2 wiped, 3 deadline without a passenger or shipment.
     UPROPERTY(Replicated) uint8 Outcome=0;
     void TickEscape();
+    // Stop a normal return from throwing away a failed guest save.
+    UPROPERTY(Replicated) bool bSettlementPending=false;
+    TMap<FString,FDockSettlement> PendingSettlements;
+    double RetryPaymentsAt=0;
+    void RetrySettlements();
     void CheckSlice();
     void TickSurvival(float Dt);
     bool AtVan(const ACoopOperator& Op) const;
@@ -310,6 +360,11 @@ UCLASS()
 class ADockTrainingState : public ADockExpeditionState
 {
     GENERATED_BODY()
+public:
+    virtual void BeginPlay() override;
+    bool LessonAssetsReady() const;
+private:
+    TSharedPtr<struct FStreamableHandle> DoorAssets;
 };
 UCLASS()
 class ADock04HUD : public AHUD

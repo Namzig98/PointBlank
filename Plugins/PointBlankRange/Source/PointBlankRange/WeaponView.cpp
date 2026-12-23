@@ -1,4 +1,5 @@
 #include "PointBlankRange.h"
+#include "SceneFinish.h"
 #include "CombatLab.h"
 #include "CoopRange.h"
 #include "Components/PoseableMeshComponent.h"
@@ -60,8 +61,8 @@ void ARangeShooter::Select(int32 Id)
         if(!Mesh) return;
         for(int32 I=0;I<Mesh->GetStaticMaterials().Num();++I)
         {
-            auto* Tint=UMaterialInstanceDynamic::Create(Paint,Component);
-            Tint->SetVectorParameterValue("Color",Finish(Mesh->GetStaticMaterials()[I].MaterialSlotName.ToString()));
+            const FString Slot=Mesh->GetStaticMaterials()[I].MaterialSlotName.ToString();
+            auto* Tint=SceneFinish::Weapon(Paint,Component,Slot,Finish(Slot));
             Component->SetMaterial(I,Tint);
         }
     };
@@ -104,8 +105,7 @@ void ARangeShooter::UpdateBrass(float Dt)
             Mesh->SetCastShadow(false);
             Mesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder")));
             auto* FinishMat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-            auto* Tint=UMaterialInstanceDynamic::Create(FinishMat,Mesh);
-            Tint->SetVectorParameterValue("Color",FLinearColor(.64f,.37f,.09f));
+            auto* Tint=SceneFinish::Weapon(FinishMat,Mesh,TEXT("Brass"),FLinearColor(.64f,.37f,.09f));
             Mesh->SetMaterial(0,Tint);
             Mesh->RegisterComponent();
         }
@@ -292,6 +292,12 @@ void ARangeShooter::PoseWeapon(float Dt)
         const double Free=Brace*(1.-Ads);
         Position+=FVector(-1.45*Brace,-.56*StrikeSide*Free,-.82*Free);
         Rot=FRotator(-1.1*Free,0.,-3.4*StrikeSide*Free).Quaternion()*Rot;
+    }
+    if (Gesture.Lower>0.)
+    {
+        // Drop the muzzle to the firing side before freeing the off hand.
+        Position+=FVector(Pistol?-11.:-6.,6.,Pistol?-10.:-9.)*Gesture.Lower;
+        Rot=FQuat::Slerp(FQuat::Identity,FRotator(-24.,7.,-10.).Quaternion(),Gesture.Lower)*Rot;
     }
     Weapon->SetRelativeLocationAndRotation(Position,Rot);
     Weapon->GetAttachParent()->SetRelativeLocationAndRotation(FVector::ZeroVector,FQuat::Identity);

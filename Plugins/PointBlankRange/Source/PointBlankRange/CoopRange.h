@@ -60,6 +60,7 @@ public:
     // Gameplay permissions are evaluated on both peers. UI capture is local only.
     virtual EOperatorAccess OperatorAccess(const ACoopOperator&) const { return EOperatorAccess::Active; }
     virtual bool CapturesOperatorInput(const APlayerController&) const { return false; }
+    virtual bool AllowsLiveSpectating() const { return true; }
     virtual bool PlayReport(const AActor&,uint8,int32,bool) { return false; }
     virtual bool AllowsBenchmark() const { return true; }
     virtual double ShotDistance() const { return RangeWeapons::TraceLength; }
@@ -135,11 +136,14 @@ public:
     UPROPERTY(Replicated) int32 ConfirmedHits = 0;
     float HitTime = 0;
     void IssueGear(int32 Gear);
+    // Call on authority only after a successful action, in world centimetres.
+    void PlayInteraction(FVector Target,EOperatorGesture Action);
     FVector EyePosition() const;
     int32 GearMask() const { return Issued; }
     int32 ReserveRounds() const { return Reserve[WeaponSlot]; }
     void SupplyEmptyReserve(int32 Rounds);
 #if !UE_BUILD_SHIPPING
+    void DebugCycleView(APlayerController* PC) { CycleView(PC); }
     void DebugRestock(int32 Gear);
     void DebugGrantWeapon(uint8 Slot);
     void DebugFireOnce() { if (HasAuthority()) { ServerTrigger(true); ServerTrigger(false); } }
@@ -166,6 +170,7 @@ private:
     FTimerHandle ReloadTimer;
     bool CanOperate() const;
     FOperatorRecoil Spring;
+    UFUNCTION(NetMulticast, Unreliable) void ShowInteraction(FVector_NetQuantize Target,uint8 Action);
     void PlayShot(int32 Number, uint8 Slot, uint8 Step);
     void CheckWeapons(float Dt, APlayerController* PC);
     bool bTriggerHeld = false;

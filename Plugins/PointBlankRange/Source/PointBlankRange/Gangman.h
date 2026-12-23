@@ -13,12 +13,13 @@
 
 namespace Gangman
 {
+inline constexpr const TCHAR* MeshPath=TEXT("/Game/PointBlank/Characters/Gangman/SK_PB_Gangman.SK_PB_Gangman");
+
 // The stock body owns damage traces, grip, physical animation and ragdoll.
 inline void Dress(USkeletalMeshComponent& Body)
 {
     if (FParse::Param(FCommandLine::Get(),TEXT("StockGuards"))) return;
-    auto* Mesh=LoadObject<USkeletalMesh>(nullptr,
-        TEXT("/Game/PointBlank/Characters/Gangman/SK_PB_Gangman.SK_PB_Gangman"),nullptr,LOAD_NoWarn);
+    auto* Mesh=LoadObject<USkeletalMesh>(nullptr,MeshPath,nullptr,LOAD_NoWarn);
     if (!Mesh || !Body.GetSkeletalMeshAsset()) return;
     const auto& Ref=Mesh->GetRefSkeleton();
     for (int32 I=0; I<Ref.GetNum(); ++I)

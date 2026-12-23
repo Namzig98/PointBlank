@@ -2,11 +2,11 @@
 {
     const int Route=FMath::Clamp<int>(PC->PlanRoute,0,2);
     const TCHAR* Entries[]={TEXT("01    STAFF    /    QUIET"),TEXT("02    LOADING    /    LOUD"),TEXT("03    REEFER    /    HIGH")};
-    const TCHAR* Advice[]={TEXT("Intercom entry. Cut sensors before crossing."),
-        TEXT("Live beams raise the alarm. Cover the drill."),
-        TEXT("North stairs to roof. The drop is one way.")};
+    const TCHAR* Advice[]={TEXT("Use the intercom. Cut power before picking the safe."),
+        TEXT("Cross live beams and backup comes. Cover the drill."),
+        TEXT("Take the north stairs. Plan a way back before dropping.")};
     Redline->Label(InfoX,GM-116,TEXT("NIGHT SHIFT   /   10 MIN"),Paper,21,false,false,false,true);
-    Redline->Label(GC+290,GM-112,TEXT("[ Q / R ]    STUDY ENTRY"),Gold,16);
+    Redline->Label(GC+550,GM-112,TEXT("[ Q / R ]    STUDY ENTRY"),Gold,16,false,true);
     for (int N=0;N<3;++N)
     {
         const float RowY=GM-79+40*N;
@@ -30,6 +30,6 @@
     Redline->Image(nullptr,InfoX+19,GM+EntryY,29,3,Amber);
     Redline->Label(InfoX,GM+24,TEXT("VAN"),Paper,14);
     Redline->Label(InfoX,GM+49,Advice[Route],Paper,17);
-    Redline->Label(InfoX,GM+75,TEXT("Payroll + optional freight   /   Extract at van"),Gold,17);
+    Redline->Label(InfoX,GM+75,TEXT("Pack payroll, load the van and board. Extras optional."),Gold,17);
     Redline->Label(InfoX,GM+101,TEXT("+$600 aboard   /   No alarm or $3,000 in extras"),Paper,16);
 }

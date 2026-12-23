@@ -2,6 +2,7 @@
 
 #include "Components/PoseableMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "SceneFinish.h"
 
 // Both range rigs drive the same four sibling influences. Only transforms
 // cross the animation worker boundary, never component or asset writes.
@@ -28,6 +29,8 @@ struct FOperatorHeadFit
             if (Joint < 0 || Rig.GetParentIndex(Joint) != Root) return;
         }
         Part.SetSkinnedAssetAndUpdate(Asset, true);
+        SceneFinish::Art(Part);
+        if (SceneFinish::Active()) Part.SetCastShadow(true);
     }
 
     // Preserve the original animated joint positions inside the collar.

@@ -2,7 +2,7 @@ namespace DockSecurity
 {
 bool Enabled(const ADock04State& State)
 {
-    if (!State.HasAuthority() || !State.IsExpedition() || State.Outcome || State.bLeaving ||
+    if (!State.HasAuthority() || !State.IsExpedition() || State.Outcome || (State.bLeaving && !State.IsNightShift()) ||
         State.Deadline<=State.GetServerWorldTimeSeconds()) return false;
     static const bool TestOptIn=!FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")) ||
         FParse::Param(FCommandLine::Get(),TEXT("SecurityCheck"));
@@ -240,11 +240,15 @@ void ADock04State::TickSecurity(float Dt)
         }
         return;
     }
+    // Keep the clean-run bonus at risk until departure. No fresh responders
+    // or new shutter closures once the driver has started the countdown.
+    if (bLeaving) return;
     if (IsNightShift() && !bYardCalled)
     {
 #if !UE_BUILD_SHIPPING
         // Legacy fixtures isolate the interior roster and payout route.
         if (!FParse::Param(FCommandLine::Get(),TEXT("NightCheck")) ||
+            FParse::Param(FCommandLine::Get(),TEXT("NightLive")) ||
             FParse::Param(FCommandLine::Get(),TEXT("NightPressure")) || FParse::Param(FCommandLine::Get(),TEXT("NightYard")))
 #endif
             CallYardGuards();
@@ -267,7 +271,10 @@ void ADock04State::TickSecurity(float Dt)
         ForceNetUpdate();
         UE_LOG(LogTemp,Display,TEXT("Dock security lockdown"));
     }
-    if (IsNightShift() && FParse::Param(FCommandLine::Get(),TEXT("NightCheck")) && !FParse::Param(FCommandLine::Get(),TEXT("NightPressure"))) return;
+#if !UE_BUILD_SHIPPING
+    if (IsNightShift() && FParse::Param(FCommandLine::Get(),TEXT("NightCheck")) &&
+        !FParse::Param(FCommandLine::Get(),TEXT("NightPressure")) && !FParse::Param(FCommandLine::Get(),TEXT("NightLive"))) return;
+#endif
     if (IsNightShift())
     {
         // The same single pair can answer a drill even with shutters disabled.

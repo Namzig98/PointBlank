@@ -204,12 +204,26 @@ if (PC->bPacking && !Op->Life)
     };
     if (Preview) DrawPlacement(false);
     Box(Left,Expanded?600:582,306,1,Line);
-    Print(Left,Expanded?607:601,TEXT("CARRIED VALUE"),White,17);
-    Print(Right,Expanded?603:597,Money(StashValue(*State,*Op)),Gold,21,false,true);
+    // Training teaches grid space with priced examples. Only the once-per-
+    // operator boarding award can reach the bank.
+    const bool TutorialPack=State->IsTraining();
+    const int BoardingAward=PC->bTrained?0:ADock04State::TrainingAward;
+    Print(Left,Expanded?607:601,TutorialPack?TEXT("BOARDING AWARD"):TEXT("CARRIED VALUE"),White,17);
+    Print(Right,Expanded?603:597,Money(TutorialPack?BoardingAward:StashValue(*State,*Op)),Gold,21,false,true);
+    const bool BillsLoaded=State->IsTraining() && (State->Progress&Delivered)!=0;
+    const bool CarryingBills=Bills && Bills->Holder==Op;
+    const bool CrewHasBills=Bills && Bills->Holder && !CarryingBills;
+    const bool CanSeeBills=Bills && Items.ContainsByPredicate([&](EJob Item)
+    {
+        return IsFind(Item) && &State->Finds[uint8(Item)-FirstFind]==Bills && !UnknownCase(*PC,Item);
+    });
     if (State->IsTraining())
     {
-        Print(Left,643,TEXT("REQUIRED    /    MARKED BILLS"),Mint,16);
-        Print(Left,670,TEXT("Choose a load. Extras are practice only."),White,15);
+        Print(Left,643,BillsLoaded?TEXT("VAN   /   BILLS LOADED"):
+            CarryingBills?TEXT("PACKED   /   MARKED BILLS"):
+            CrewHasBills?TEXT("CREW   /   CARRYING BILLS"):TEXT("REQUIRED   /   MARKED BILLS"),Mint,16);
+        Print(Left,670,PC->bTrained?TEXT("Practice only. Award already claimed."):
+            TEXT("Board to earn it. Extras are practice."),White,15);
     }
     if (State->OrderTypes.Num()==2)
     {
@@ -272,7 +286,7 @@ if (PC->bPacking && !Op->Life)
     if (Store) DrawPlacement(true);
     const int InfoY=InBox?BoxY+BoxRows*PackCellPitch+18:385;
     Box(VX,InfoY,VR-VX,1,Line);
-    Print(VX,InfoY+16,TEXT("IDENTIFIED VALUE"),White,17);
+    Print(VX,InfoY+16,TutorialPack?TEXT("PRACTICE VALUE"):TEXT("IDENTIFIED VALUE"),White,17);
     Print(VR,InfoY+11,Money(Value),Gold,21,false,true);
     const auto Focus=Dragging?Drag:Hover;
     if (UsesGrid(Focus) && !UnknownCase(*PC,Focus))
@@ -287,7 +301,9 @@ if (PC->bPacking && !Op->Life)
             const bool Wanted=State->OrderTypes.Contains(Type);
             if (Type) Print(VX,InfoY+41,FString(Grades[Buyer::Grade(Type)])+(Wanted?TEXT("    /    SIDE ORDER"):TEXT("")),Wanted?Mint:White,14,true);
         }
-        if (IsFind(Focus) && State->Finds[uint8(Focus)-FirstFind].Type==TraceParcel::Type && TraceParcel::Armed(*State))
+        if (TutorialPack && Bills && IsFind(Focus) && &State->Finds[uint8(Focus)-FirstFind]==Bills)
+            Print(VX,InfoY+65,TEXT("Marked bills   1 x 1    Load at van"),Mint,16);
+        else if (IsFind(Focus) && State->Finds[uint8(Focus)-FirstFind].Type==TraceParcel::Type && TraceParcel::Armed(*State))
             Print(VX,InfoY+65,TEXT("Pickup trips alarm. Cut sensors first."),Gold,16);
         else Print(VX,InfoY+65,FString::Printf(TEXT("%s    %d x %d    %s"),*ItemName(Focus),D.X,D.Y,*Money(ValueOf(Focus))),Gold,17);
     }
@@ -302,9 +318,15 @@ if (PC->bPacking && !Op->Life)
         Print(VX+30,InfoY+65,TEXT("Rummaging..."),White,17);
         Print(VR,InfoY+65,FString::Printf(TEXT("%d of %d"),FMath::Min(Known+1,Total),Total),Gold,17,false,true);
     }
+    else if (State->IsTraining() && !Over)
+        Print(VX,InfoY+65,BillsLoaded?TEXT("Stay at the rear of the van."):
+            CarryingBills?TEXT("Stow the bills at the van with E."):
+            CrewHasBills?TEXT("Cover your teammate on the way back."):
+            CanSeeBills?(Load>=Capacity?TEXT("Free one cell for the bills."):TEXT("Ctrl + click Bills to pack them.")):
+            TEXT("Find the marked bills."),Gold,15);
     else if (InBox && UsesSafeLayout(*State,Pack.BoxIndex) && !Over)
         Print(VX,InfoY+65,Expanded?TEXT("Keep space for the shipment."):
-            State->IsTraining()?TEXT("Gold or rifle case. Leave room for bills."):TEXT("Gold or rifle case. Reserve 3 x 2 for cash."),Gold,15);
+            TEXT("Gold or rifle case. Reserve 3 x 2 for cash."),Gold,15);
     else Print(VX,InfoY+65,Over?FString(TEXT("Release to drop")):FString(TEXT("Valuables stowed   +"))+Money(StowedValue(*State)),White,16);
     Y0=2*CenterY;
     Box(-X0,736,W/S,74,Ink);
@@ -316,8 +338,13 @@ if (PC->bPacking && !Op->Life)
         Box(116+14*I,768,12,11,Line);
         if (Filled>0) Box(116+14*I,768,12*Filled,11,PC->Health<=36?Red:CombatAmber);
     }
-    Print(286,763,FString::Printf(TEXT("VAN CARGO   %d / %d"),State->LoadedCount(),State->Capacity),White,17);
-    Print(451,760,Money(State->CargoValue()),Gold,21);
+    if (State->IsTraining())
+        Print(286,763,BillsLoaded?TEXT("VAN   /   BILLS LOADED"):TEXT("VAN   /   NO BILLS"),Gold,17);
+    else
+    {
+        Print(286,763,FString::Printf(TEXT("VAN CARGO   %d / %d"),State->LoadedCount(),State->Capacity),White,17);
+        Print(451,760,Money(State->CargoValue()),Gold,21);
+    }
     Print(610,763,BoxPanel && !IsFind(Drag)?FString(TEXT("Mission cargo cannot go in a lockbox.")):
         Full?FString(TEXT("Blocked. Item stays where it is.")):
         Store?FString(TEXT("Release to store in lockbox")):
@@ -326,7 +353,11 @@ if (PC->bPacking && !Op->Life)
         Held?FString(TEXT("Drag into backpack or release to cancel")):
         HotWeapon!=INDEX_NONE?FString(TEXT("Click to equip")):
         PC->MessageUntil>LocalTimeSeconds?PC->PackMessage:
-        State->IsTraining()?FString(PocketCount(*State,*Op)?TEXT("Take marked bills. E closes your pack."):TEXT("Wait for marked bills, then Ctrl + click")):
+        State->IsTraining()?FString(BillsLoaded?TEXT("E to close. Board at the van's rear."):
+            CarryingBills?TEXT("E to close. Take the bills to the van."):
+            CrewHasBills?TEXT("E to close. Escort the carrier."):
+            PC->Searching?TEXT("Stay close while searching for bills."):
+            CanSeeBills?TEXT("Drag Bills to a free cell or Ctrl + click."):TEXT("E to close. Search near the bills.")):
         PC->Searching?FString(TEXT("Stay close. Closing cancels search.")):FString(TEXT("[1 / 2 / 3] Equip")),Full?Red:Muted,16);
     Print(1010,763,Held?TEXT("Drag to move       [R]  Rotate"):TEXT("Ctrl + Click   Quick take"),White,17);
     Print(1320,763,TEXT("[I]  Close"),FPackView::CloseButton(PC->PackCursor,CenterY)?Gold:White,17);

@@ -16,7 +16,7 @@ The receiving support was shifted and two props shortened for door clearance. A 
 
 **High** — Climb the side steps into the reefer at Dock 02. Cross the rear of the rack hall to the north stair and take the condenser deck. The yellow rail marks a one-way drop into the counting room. Use `Ranges/Test-NightShift.ps1 -High` to test this entrance.
 
-All approaches pay the same $18,000 before optional loot. The standalone NightShift.cmd test profile supplies one practice pick. Standard garage play requires purchase and deployment. No new persistent currency or unlocks. The room ideas below include proposals beyond the playable test.
+All approaches start with $4,500 in payroll per deployed operator ($18,000 for four) before optional loot, damage to the bills and bonuses. The standalone NightShift.cmd test profile supplies one practice pick. Standard garage play requires purchase and deployment. No new persistent currency or unlocks. The room ideas below include proposals beyond the playable test.
 
 ## NS-05 · Priority freight
 

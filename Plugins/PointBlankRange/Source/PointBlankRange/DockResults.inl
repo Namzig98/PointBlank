@@ -110,9 +110,15 @@ for (int32 I=1;I<int32(UE_ARRAY_COUNT(Names));++I)
 if (!Entries) Redline->Label(P,Y+420,PC->ExitResult?TEXT("No equipment lost or used"):TEXT("Settling equipment"),Muted,19);
 
 Redline->Image(nullptr,L,Y+531,R-L,1,Rule);
-Redline->Label(L,Y+551,PC->bBankError?TEXT("Payout could not be saved"):State->bDevSandbox?TEXT("Practice only   /   No bank changes"):
-    !Won?TEXT("No payout   /   Next run   +$600 for boarding without an alarm"):
-    Alarmed?TEXT("Next run   /   Clean getaway   +$600   /   Board without an alarm"):
-    TEXT("Next run   /   Heavy haul   +$600   /   Escape with $3,000 in extras"),PC->bBankError?Red:Muted,17);
-Redline->Label(R,Y+550,PC->HasAuthority()?(DockDev::Enabled(*State)?TEXT("[ F5 ]    FRESH TEST"):TEXT("[ F5 ]    RETURN TO GARAGE")):
+const TCHAR* NextRun=State->bSettlementPending && PC->HasAuthority()?TEXT("Crew save pending. Left Shift + F5 leaves unsaved."):
+    PC->bBankError?TEXT("Save failed. Waiting for host retry.") :State->bDevSandbox?TEXT("Practice only   /   No bank changes"):
+    !Paid?TEXT("Settling your share..."):
+    State->Outcome==2?TEXT("Crew wiped   /   Try the Staff intercom to draw guards away."):
+    !Payroll?TEXT("No payout   /   Load payroll with E before chasing extras."):
+    PC->ExitResult==3?TEXT("Half share   /   Stay alive and aboard for a full cut."):
+    PC->ExitResult!=1?TEXT("No payout   /   Stay at the van's rear through departure."):
+    Alarmed?TEXT("Cut sensors and use a pick. Board without an alarm for +$600."):
+    TEXT("Going loud next time? Board with $3,000 in extras for +$600.");
+Redline->Label(L,Y+551,NextRun,PC->bBankError?Red:Paper,17);
+Redline->Label(R,Y+550,State->bSettlementPending && PC->HasAuthority()?TEXT("[ F5 ]    RETRY SAVES AND RETURN"):PC->HasAuthority()?(DockDev::Enabled(*State)?TEXT("[ F5 ]    FRESH TEST"):TEXT("[ F5 ]    RETURN TO GARAGE")):
     TEXT("WAITING FOR HOST"),Paper,18,false,true,false,true);

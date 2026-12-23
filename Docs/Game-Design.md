@@ -255,7 +255,7 @@ These were the initial requirements. See [playtest history](Playtest-History.md)
 
 Learn the loop with loaner gear. Clear rooms, open a safe, pack marked bills and get out. First success pays $1,500 per passenger. Back in the garage, decide whether to spend $600 on a single-use pick or bring the free drill. In Night Shift, choose an entry, steal the payroll, weigh optional loot against exposure and get the crew back aboard. Check the payout and decide what to risk next.
 
-Use the [session review](Roadmap.md#session-review) for proposed pacing and the [task board](Task-Board.md) for assignments. Prior [district checks](Dollhouse.md#full-loop) remain historical evidence. Fresh solo and crew playtests are pending.
+Use the [session review](Roadmap.md#session-review) for proposed pacing and the [task board](Task-Board.md) for assignments. Prior [district checks](Dollhouse.md#full-loop) remain historical evidence. The [slice checklist](Slice-Checklist.md) separates scripted solo and four-process checks from the pending uncoached playtests.
 
 ## Release roadmap
 

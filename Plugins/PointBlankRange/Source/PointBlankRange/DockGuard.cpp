@@ -16,6 +16,8 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Animation/AnimSequence.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "UnrealClient.h"
@@ -119,6 +121,28 @@ void ADockGuard::SpawnPost(UWorld& World,int Index,FVector Start,FVector End,dou
     G->FinishSpawning(T);
 }
 
+namespace
+{
+constexpr const TCHAR* GuardPistolPath=TEXT("/Game/Weapons/Pistol/Meshes/SM_Pistol.SM_Pistol");
+}
+
+void ADockTrainingState::BeginPlay()
+{
+    Super::BeginPlay();
+    // Start the first guard's visual load while the crew reads the briefing.
+    // Hold references only for this world. Spawn timing and the guard's normal
+    // asset lookup remain independent of when streaming completes.
+    if (GetNetMode()==NM_DedicatedServer || !FApp::CanEverRender()) return;
+    TArray<FSoftObjectPath> Paths{FSoftObjectPath(GuardPistolPath)};
+    if (!FParse::Param(FCommandLine::Get(),TEXT("StockGuards"))) Paths.Emplace(Gangman::MeshPath);
+    DoorAssets=UAssetManager::GetStreamableManager().RequestAsyncLoad(MoveTemp(Paths));
+}
+
+bool ADockTrainingState::LessonAssetsReady() const
+{
+    return !DoorAssets || DoorAssets->HasLoadCompleted() || DoorAssets->WasCanceled();
+}
+
 void ADockGuard::BeginPlay()
 {
     Body->SetSkeletalMeshAsset(LoadObject<USkeletalMesh>(nullptr,
@@ -128,7 +152,7 @@ void ADockGuard::BeginPlay()
     StepLeft=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Walk/MF_Unarmed_Walk_Left.MF_Unarmed_Walk_Left"));
     StepRight=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Walk/MF_Unarmed_Walk_Right.MF_Unarmed_Walk_Right"));
     PistolPose=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/Mannequins/Anims/Pistol/MF_Pistol_Idle_ADS.MF_Pistol_Idle_ADS"));
-    Sidearm->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Weapons/Pistol/Meshes/SM_Pistol.SM_Pistol")));
+    Sidearm->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,GuardPistolPath));
     Report=LoadObject<USoundBase>(nullptr,TEXT("/Game/XRFramework/Audio/Fire01.Fire01"));
     Super::BeginPlay();
     Reaction->bYieldOnImpact=true;
@@ -199,6 +223,8 @@ void ADockGuard::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
     DOREPLIFETIME(ADockGuard,Reports);
     DOREPLIFETIME(ADockGuard,Focus);
     DOREPLIFETIME(ADockGuard,Pace);
+    DOREPLIFETIME(ADockGuard,ShelterPose);
+    DOREPLIFETIME(ADockGuard,LimbPose);
     DOREPLIFETIME(ADockGuard,InjuryPose);
     DOREPLIFETIME(ADockGuard,InjuryStroke);
     DOREPLIFETIME(ADockGuard,InjuryHand);
@@ -1443,7 +1469,7 @@ void ADockGuard::Engage(float Dt)
 void ADockGuard::Tick(float Dt)
 {
     if (Dt<=0) return;
-    if (auto* Dock=GetWorld()->GetGameState<ADock04State>(); Dock && Dock->Outcome)
+    if (auto* Dock=GetWorld()->GetGameState<ADock04State>(); Dock && (!Dock->bSceneStarted || Dock->Outcome))
     {
         Muzzle->SetIntensity(0);
         return;
@@ -1475,6 +1501,8 @@ void ADockGuard::Tick(float Dt)
         Super::Tick(Dt);
         if (Stance.Grounded) Pace=(GetActorLocation()-Before)/Dt;
         // Replicate the injured pose, never run cover planning on a client.
+        ShelterPose=Hide>0?2:bAtCover?1:0;
+        LimbPose=FVector(Function.LeftLeg,Function.RightLeg,0);
         InjuryPose=FVector(Stance.Knee,Stance.Lower,Stance.Grounded?1.:0.);
         InjuryStroke=Stance.Grounded?FVector(Stance.Roll,Stance.StrokeWeight,FMath::Fmod(Stance.Cycle,2.f)):
             FVector(Stance.DragWeight,Stance.DragPhase,0);
@@ -1482,6 +1510,8 @@ void ADockGuard::Tick(float Dt)
     else
     {
         Function.Hand=InjuryHand;
+        Function.LeftLeg=LimbPose.X;
+        Function.RightLeg=LimbPose.Y;
         Stance.Knee=int32(InjuryPose.X);
         if (Stance.Knee) Stance.Side=Stance.Knee;
         Stance.Lower=InjuryPose.Y;

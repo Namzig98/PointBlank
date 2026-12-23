@@ -11,6 +11,8 @@ The [approved visual direction and four original PNGs](Game-Design.md#art-direct
 
 ## Game UI references
 
+For loading, [Relay Ridge](https://opengame.io/gui?set=relay-ridge&screen=refinery-checkpoint-loading) and [Alder County Winter](https://opengame.io/gui?set=alder-county-winter&screen=cold-valley-connecting-loading-screen) informed the destination hierarchy and placement of live status. The game uses our Style B Garage and Compound paintings with the Rift Heist wordmark, a short objective, animated slashes and a crew count. Keep the text readable at 960 × 540. The Garage and Tutorial currently share an illustration. Preserve both PNG paths when reorganizing art, as the build stages them directly.
+
 When designing game UI, use the OpenGame Game UI Database MCP server `opengame-gui` at `https://gui.opengame.io/mcp`. Use `search_screens` by game, screen type or art style, then inspect relevant images with `get_screen`. Keep project assets and gameplay state local. These are generated references, not evidence of how the original games behave.
 
 For inventory, see [Rail Yard Extraction](https://opengame.io/gui?set=rail-yard-extraction&screen=grid-based-tactical-gear-and-stash-screen) for compact gear labels and [Alder County Winter](https://opengame.io/gui?set=alder-county-winter&screen=grid-slot-tactical-backpack-inventory) for translucent storage panels. Check readability during live play.

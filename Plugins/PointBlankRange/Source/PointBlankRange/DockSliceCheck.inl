@@ -1,5 +1,19 @@
 #include "DockBank.h"
 
+// Keep the same script, movements and HUD during a capture-free pacing pass.
+static void SliceFrame(const FString& Name,bool UI,bool Suffix)
+{
+    static const bool Skip=FParse::Param(FCommandLine::Get(),TEXT("SliceNoCaptures"));
+    if (!Skip) FScreenshotRequest::RequestScreenshot(Name,UI,Suffix);
+}
+
+// Only used by -Dock04Check -NightCheck -SliceSession in a disposable process.
+// Test the real return to the Garage between contracts without changing profiles.
+namespace SliceSession { static bool AfterTraining=false; }
+
+// Use the same sight traces and trigger input as the live warehouse driver.
+static bool CheckRaidContact(ADock04Controller& PC,ACoopOperator& Op,double Now);
+
 // Development-only regression fixture. One disposable profile per process.
 // Travel destroys this GameState, so count completed trips at process scope.
 void ADock04State::CheckSlice()
@@ -35,13 +49,20 @@ void ADock04State::CheckSlice()
         if (*It!=Host) Crew.Add(*It);
     if (Crew.Num()!=Count || PlayerArray.Num()!=Count) return;
     for (auto* Member:Crew)
-        if (!Member->GetPawn() || !Member->AccountSlot.StartsWith(TEXT("PB_Dock04_Test_"))) return;
+        if (!Member->CanPlay() || !Member->GetPawn() || !Member->AccountSlot.StartsWith(TEXT("PB_Dock04_Test_"))) return;
     static int Trip=0;
     static int StepIndex=0;
     static int StepFrames=0;
-    if (++StepFrames<20) return;
+    // Hold presentation steps for the existing captures. Feed the walk every tick.
+    if (StepIndex!=3 && ++StepFrames<20) return;
     StepFrames=0;
     auto* Op=CastChecked<ACoopOperator>(Host->GetPawn());
+    if (IsTraining() && (Outcome>1 || (Op->Life && StepIndex!=4 && StepIndex!=5)))
+    {
+        UE_LOG(LogTemp,Error,TEXT("Tutorial driver stopped trip=%d step=%d hp=%d life=%d outcome=%d shots=%d hits=%d"),
+            Trip,StepIndex,Host->Health,Op->Life,Outcome,Op->Shots,Op->ConfirmedHits);
+        return;
+    }
     auto Move=[](ADock04Controller* PC,FVector P)
     {
         ensureAlways(PC->GetPawn()->TeleportTo(P,FRotator::ZeroRotator));
@@ -66,6 +87,26 @@ void ADock04State::CheckSlice()
             return;
         }
         if (StepIndex!=0) return;
+        if (!Trip && Count==1)
+        {
+            // Keep the planning board open through presentation. Issuing the
+            // travel request on the capture frame used to record a blank sky.
+            static int Planning=0;
+            if (!Planning)
+            {
+                Move(Host,{-380,225,92});
+                Host->SetGaragePanel(3);
+                ++Planning;
+                return;
+            }
+            if (Planning==1)
+            {
+                SliceFrame(TEXT("KillhousePlan.png"),true,false);
+                ++Planning;
+                return;
+            }
+            Host->SetGaragePanel(0);
+        }
         const int ExpectedCash=Trip==2?TrainingAward-600:Trip?TrainingAward:0;
         for (int I=0;I<Count;++I)
         {
@@ -88,17 +129,12 @@ void ADock04State::CheckSlice()
             return;
         }
         Move(Host,{-380,225,92});
-        if (!Trip && Count==1)
-        {
-            Host->SetGaragePanel(3);
-            FScreenshotRequest::RequestScreenshot(TEXT("KillhousePlan.png"),true,false);
-        }
         Host->ServerStation(3,0);
         ensureAlways(Contract==5);
         for (int I=0;I<Count;++I)
         {
             Move(Crew[I],{16,-210,92});
-            Crew[I]->ServerStation(4,0);
+            Crew[I]->ServerReady(PlanRevision,Crew[I]->Kit,true);
             Move(Crew[I],{-620.,-225.+150*I,92});
         }
         ensureAlways(ReadyCount==Count);
@@ -131,7 +167,7 @@ void ADock04State::CheckSlice()
                 ensureAlways(bSecurityOff);
             }
             if (!Trip && Count==1 && LessonUntil-GetServerWorldTimeSeconds()>6 && LessonUntil-GetServerWorldTimeSeconds()<6.72)
-                FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("TrainingBrief%d.png"),I),true,false);
+                SliceFrame(FString::Printf(TEXT("TrainingBrief%d.png"),I),true,false);
             return;
         }
         if (TrainingDoor==I)
@@ -142,7 +178,7 @@ void ADock04State::CheckSlice()
                 const auto Head=It->Body->GetSocketLocation(TEXT("head"));
                 Host->SetControlRotation((Head-Op->EyePosition()).Rotation());
                 if (!Trip && Count==1 && !Op->Shots)
-                    FScreenshotRequest::RequestScreenshot(TEXT("TrainingGuard.png"),true,false);
+                    SliceFrame(TEXT("TrainingGuard.png"),true,false);
                 Op->DebugFireOnce();
                 if (Op->Shots>5 && !It->bDown)
                 {
@@ -188,7 +224,7 @@ void ADock04State::CheckSlice()
             if (SecurityLevel<2)
             {
                 if (Count==1 && Host->WatchedSince>=0)
-                    FScreenshotRequest::RequestScreenshot(TEXT("TrainingCamera.png"),true,false);
+                    SliceFrame(TEXT("TrainingCamera.png"),true,false);
                 return;
             }
             ensureAlways(Host->WatchedSince<0 || GetServerWorldTimeSeconds()-Host->WatchedSince>=Safes::Detection);
@@ -204,7 +240,7 @@ void ADock04State::CheckSlice()
             Host->ServerDrill();
             ensureAlways(!OpenSafes && DrillEnds[0]==End && Host->DialBox<0);
             Host->SetControlRotation({-15,180,0});
-            if (Count==1) FScreenshotRequest::RequestScreenshot(TEXT("TrainingDefense.png"),true,false);
+            if (Count==1) SliceFrame(TEXT("TrainingDefense.png"),true,false);
         }
         ++StepIndex;
         return;
@@ -219,18 +255,36 @@ void ADock04State::CheckSlice()
         if (!Trip && Safes::Running(*this,0))
         {
             ensureAlways(!OpenSafes && NearbyFinds(*this,*Op).IsEmpty());
+            // A responder can lean round the door jamb with the head joint
+            // still behind cover. Aim from the shooter's eye and require the
+            // actual shot trace to reach an exposed part of that responder.
+            const FVector Eye=Op->EyePosition();
+            const FCollisionQueryParams Query(NAME_None,false,Op);
             for (TActorIterator<ADockGuard> It(GetWorld());It;++It)
             {
                 if (It->bDown || !It->Reports) continue;
-                const auto Head=It->Body->GetSocketLocation(TEXT("head"));
-                if (!It->Clear(Head,Op->EyePosition(),Op)) continue;
-                Host->SetControlRotation((Head-Op->EyePosition()).Rotation());
-                if (Count==1) FScreenshotRequest::RequestScreenshot(TEXT("TrainingAttack.png"),true,false);
-                Op->DebugFireOnce();
+                const FVector Head=It->Body->GetSocketLocation(TEXT("head"));
+                FVector Aim=FVector::ZeroVector;
+                for (const FVector& Target : {Head+FVector(0,0,5),Head,
+                    It->Body->GetSocketLocation(TEXT("neck_01")), It->Body->GetSocketLocation(TEXT("spine_05")),
+                    It->Body->GetSocketLocation(TEXT("clavicle_l")), It->Body->GetSocketLocation(TEXT("clavicle_r")),
+                    It->Body->GetSocketLocation(TEXT("spine_03"))})
+                {
+                    FHitResult Hit;
+                    GetWorld()->LineTraceSingleByChannel(Hit,Eye,Target,ECC_Visibility,Query);
+                    if (Hit.GetComponent()!=It->Body || Hit.BoneName.IsNone()) continue;
+                    Aim=Target-Eye;
+                    break;
+                }
+                if (Aim.IsNearlyZero()) continue;
+                Host->SetControlRotation(Aim.Rotation());
+                if (Count==1) SliceFrame(TEXT("TrainingAttack.png"),true,false);
+                if (!Op->Ammo() && Op->WeaponSlot) Op->SelectWeapon(0);
+                else Op->DebugFireOnce();
                 break;
             }
             if (ClosedRoutes && Count==1 && DrillEnds[0]-GetServerWorldTimeSeconds()>8)
-                FScreenshotRequest::RequestScreenshot(TEXT("TrainingReroute.png"),true,false);
+                SliceFrame(TEXT("TrainingReroute.png"),true,false);
             return;
         }
         if (!Trip && !Host->Identified.Contains(FirstFind+3))
@@ -267,14 +321,14 @@ void ADock04State::CheckSlice()
         if (Trip && !BoxUnlocked(*this,0))
         {
             if (!ensureAlways(Host->DialBox==0)) return;
-            if (Count==1 && GetServerWorldTimeSeconds()-Host->DialStart<1) FScreenshotRequest::RequestScreenshot(TEXT("TrainingDial.png"),true,false);
+            if (Count==1 && GetServerWorldTimeSeconds()-Host->DialStart<1) SliceFrame(TEXT("TrainingDial.png"),true,false);
             if (FMath::Abs(Safes::Phase(GetServerWorldTimeSeconds(),Host->DialStart)-.5f)<.17)
                 Host->ServerUse();
             return;
         }
         if (!ensureAlways(ReachableBox(*this,*Op)==0 && NearbyFinds(*this,*Op).Num()==4)) return;
         if (!Host->Identified.Contains(FirstFind+3)) return;
-        if (!Trip && Count==1) FScreenshotRequest::RequestScreenshot(TEXT("TrainingBox.png"),true,false);
+        if (!Trip && Count==1) SliceFrame(TEXT("TrainingBox.png"),true,false);
         ++StepIndex;
         return;
     }
@@ -312,14 +366,108 @@ void ADock04State::CheckSlice()
     }
     if (StepIndex==3)
     {
+        // A sweep at the shutter alone misses blocked approaches, corners and
+        // the final walk between the original crew starts at the van.
+        const FVector Gate=Trip?Killhouse::Door(2):Killhouse::Bypass;
+        const FVector2D Route[]={
+            {Gate.X+190,Gate.Y},{Gate.X-190,Gate.Y},{-1120,-1600},
+            {-2480,-1600},{-2480,-2200},{-3310,-2200},{-3500,-1900},
+            FVector2D(Dock04::LoadingPoint())
+        };
+        static int Way=0;
+        static double Started=0,Since=0;
+        static FVector Previous;
+        static bool Crossed=false;
+        const double Now=GetServerWorldTimeSeconds();
+        const FVector Here=Op->GetActorLocation();
+        if (!Started)
+        {
+            if (!ensureAlways(Here.X>Gate.X && ReachableBox(*this,*Op)==0 && !Host->bPacking)) return;
+            Previous=Here;
+            Started=Since=Now;
+        }
+        if (!ensureAlways(Finds[2].Holder==Op && !LoadedCount() && Op->GetCapsuleComponent()->IsCollisionEnabled())) return;
+        if (Previous.X>Gate.X && Here.X<=Gate.X)
+        {
+            if (!ensureAlways(FMath::Abs(Here.Y-Gate.Y)<65. && bool(ClosedRoutes)==!Trip &&
+                EscapeDoor->IsCollisionEnabled()==bool(Trip) && RouteShutters[0]->IsCollisionEnabled()==!Trip)) return;
+            Crossed=true;
+        }
+        Previous=Here;
+        const FVector Delta=FVector(Route[Way],0)-Here;
+        if (Now-Since>12.)
+        {
+            UE_LOG(LogTemp,Error,TEXT("Tutorial walk blocked trip=%d way=%d at %s toward %s hp=%d"),
+                Trip,Way,*Here.ToString(),*Route[Way].ToString(),Host->Health);
+            StepIndex=90;
+            return;
+        }
+        if (Delta.Size2D()>10.)
+        {
+            const FVector Direction=Delta.GetSafeNormal2D();
+            if (!CheckRaidContact(*Host,*Op,Now)) Host->SetControlRotation(Direction.Rotation());
+            Op->AddMovementInput(Direction,FMath::Min(1.,Delta.Size2D()/49.));
+            return;
+        }
+        Since=Now;
+        if (++Way<UE_ARRAY_COUNT(Route)) return;
+        Way=0;
+        if (!ensureAlways(Crossed && AtVan(*Op) && (!Trip || (!SecurityLevel && bSecurityOff)))) return;
+        // Move only the guests, after the host has cleared the loading lane.
         for (int I=1;I<Count;++I)
         {
             if (CastChecked<ACoopOperator>(Crew[I]->GetPawn())->Life) continue;
             Move(Crew[I],Dock04::VanRear+FVector(330.,(I-2)*150.,92));
         }
-        Move(Host,Dock04::LoadingPoint());
         Host->ServerUse();
-        ensureAlways(CargoValue()==TrainingAward);
+        if (!ensureAlways(Finds[2].Stowed && !Finds[2].Holder && CargoValue()==TrainingAward)) return;
+        UE_LOG(LogTemp,Display,TEXT("Tutorial walked trip=%d exit=%s bills=1 seconds=%.2f hp=%d at %s"),
+            Trip,Trip?TEXT("main"):TEXT("side"),Now-Started,Host->Health,*Here.ToString());
+        Started=0;
+        Crossed=false;
+        if (!Trip && Count==4 && FParse::Param(FCommandLine::Get(),TEXT("TutorialView")))
+        {
+            // Stage one downed passenger for the render check. TickEscape
+            // recomputes the count. Use normal revive and departure actions.
+            auto* Patient=CastChecked<ACoopOperator>(Crew[2]->GetPawn());
+            Patient->Life=1;
+            Patient->RescueEnd=GetServerWorldTimeSeconds()+25.f;
+            Patient->ApplyLife();
+            Patient->ForceNetUpdate();
+            Crew[2]->Health=0;
+            Host->SetControlRotation({-16,0,0});
+            StepIndex=18;
+            return;
+        }
+        Host->ServerDepart();
+        if (!ensureAlways(bLeaving)) return;
+        StepIndex=4;
+        return;
+    }
+    if (StepIndex==18)
+    {
+        if (!ensureAlways(!bLeaving && Passengers==3)) return;
+        SliceFrame(TEXT("TrainingRescue.png"),true,false);
+        StepIndex=19;
+        return;
+    }
+    if (StepIndex==19)
+    {
+        Host->ServerUse();
+        if (!ensureAlways(Crew[2]->Health==48)) return;
+        StepIndex=20;
+        return;
+    }
+    if (StepIndex==20)
+    {
+        if (!ensureAlways(!bLeaving && Passengers==4)) return;
+        SliceFrame(TEXT("TrainingAllAboard.png"),true,false);
+        StepIndex=21;
+        return;
+    }
+    if (StepIndex==21)
+    {
+        UE_LOG(LogTemp,Display,TEXT("Tutorial rescue verified 3 to 4 before departure"));
         Host->ServerDepart();
         if (!ensureAlways(bLeaving)) return;
         StepIndex=4;
@@ -327,9 +475,17 @@ void ADock04State::CheckSlice()
     }
     if (StepIndex==4)
     {
-        Deadline=GetServerWorldTimeSeconds()-.01f;
-        TickEscape();
+        if (FParse::Param(FCommandLine::Get(),TEXT("NightLive")))
+        {
+            if (!Outcome) return;
+        }
+        else
+        {
+            Deadline=GetServerWorldTimeSeconds()-.01f;
+            TickEscape();
+        }
         if (!ensureAlways(Outcome==1)) return;
+        if (bSettlementPending) return; // Wait for the normal write retry.
         for (auto* Member:Crew)
         {
             const int64 After=Member->Balance;
@@ -344,8 +500,8 @@ void ADock04State::CheckSlice()
     if (StepIndex==5)
     {
         ++Trip;
+        SliceSession::AfterTraining=true;
         StepIndex=0;
-        GetWorld()->ServerTravel(FString(TEXT("/Engine/Maps/Entry?game=/Script/PointBlankRange.Dock04Mode?Garage"))+
-            (Count==4?TEXT("?listen"):TEXT("")),true);
+        Host->ReturnToGarage();
     }
 }

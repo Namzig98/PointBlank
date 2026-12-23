@@ -1,5 +1,6 @@
-param([switch]$Crew,[switch]$Tutorial,[int]$Port=17920)
+param([switch]$Crew,[switch]$TutorialView,[switch]$Tutorial,[int]$Port=17920,[ValidateRange(-1,999999)][int]$GuardSeed=-1)
 $ErrorActionPreference='Stop'
+if ($TutorialView -and !$Crew) { throw 'Use -TutorialView with -Crew.' }
 & "$PSScriptRoot/Test-Architecture.ps1"
 $root=Split-Path $PSScriptRoot
 $ue=$env:UE_ROOT
@@ -14,6 +15,9 @@ function Start-SliceParticipant([int]$slot,[string]$url) {
     $flags="-game -unattended -nosound -NoLiveCoding -NoRayTracing -DisablePlugins=AndroidFileServer -ModelContextProtocolPort=$($Port+10+$slot) -NoSteam -forcelogflush -Dock04Check -SliceCheck -DockProfile=${tag}_$slot -log=${tag}_${pass}_$slot.log -nullrhi -port=$Port -ExecCmds=`"t.MaxFPS 30`""
     $flags+=" -SecurityCheck"
     if (!$Crew) { $flags=$flags.Replace("-nullrhi","-windowed -ResX=1280 -ResY=800 -RenderOffscreen -UseFixedTimeStep -FPS=30") }
+    if ($TutorialView -and !$slot -and !$pass) {
+        $flags=$flags.Replace("-nullrhi","-windowed -ResX=960 -ResY=540 -RenderOffscreen -TutorialView")
+    }
     if ($pass) { $flags+=" -SliceReload" }
     Start-Process $exe -WindowStyle Hidden -PassThru -ArgumentList "`"$root\PointBlank.uproject`" $url $flags"
 }
@@ -49,11 +53,21 @@ foreach ($pass in 0,1) {
             foreach ($event in 'Drill started box=0','Drill finished box=0','Training exit verified responders=3 fired=[23]','Dock lockdown backup','Safe verified drill=0 security=0') {
                 if (!(Select-String -Path $log -Pattern $event -Quiet)) { throw "Missing $event in $log" }
             }
+            foreach ($walk in 'Tutorial walked trip=0 exit=side bills=1','Tutorial walked trip=1 exit=main bills=1') {
+                if (@(Select-String -LiteralPath $log -Pattern $walk).Count -ne 1) { throw "Expected once in $log - $walk" }
+            }
             $doors=@(Select-String -Path $log -Pattern 'Killhouse opened door=([012]) held=([0-9.]+)')
             if ($doors.Count -ne 6) { throw "Incomplete tutorial doors $log" }
             for ($i=0;$i -lt 6;$i++) {
                 $groups=$doors[$i].Matches[0].Groups
                 if ([int]$groups[1].Value -ne ($i%3) -or [double]$groups[2].Value -lt 10) { throw "Early door release $log" }
+            }
+            if ($TutorialView) {
+                if (!(Select-String -Path $log -Pattern 'Tutorial rescue verified 3 to 4' -Quiet)) { throw "Missing crew rescue $log" }
+                foreach ($image in 'TrainingRescue','TrainingAllAboard') {
+                    $shot=Get-Item -LiteralPath "$root/Saved/Screenshots/WindowsEditor/$image.png"
+                    if ($shot.LastWriteTime -lt $procs[0].StartTime -or $shot.Length -lt 1024) { throw "Stale capture $image" }
+                }
             }
             if ($Crew) {
                 foreach ($i in 1..3) {
@@ -74,6 +88,6 @@ foreach ($pass in 0,1) {
 }
 
 if (!$Tutorial) {
-    & "$PSScriptRoot/Test-NightShift.ps1" -Crew:$Crew -Port ($Port+40)
-    & "$PSScriptRoot/Test-NightShift.ps1" -Failures -Crew:$Crew -Port ($Port+60)
+    & "$PSScriptRoot/Test-NightShift.ps1" -Crew:$Crew -GuardSeed $GuardSeed -Port ($Port+40)
+    & "$PSScriptRoot/Test-NightShift.ps1" -Failures -Crew:$Crew -GuardSeed $GuardSeed -Port ($Port+60)
 }

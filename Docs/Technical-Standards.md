@@ -16,6 +16,16 @@ Use Unreal Engine 5.9 and the [Windows setup](../README.md). Keep GroundedCombat
 - For a replacement Night Shift layout, keep spawn, traversal, security and objective locations on the mission side. A layout change should require no player or bank edits.
 - Run `Ranges/Test-Architecture.ps1` for a fast source dependency check. It also runs before the slice suite. It checks known names and calls, so review new dependencies manually too.
 
+## Loading and crew arrival
+
+The Garage ready vote agrees on a plan. A separate acknowledgement confirms that an operator has loaded the next world. Preserve both. The server holds the Tutorial briefing, heist clock, guard decisions, actions and movement while clients register. Host and guests wait for the equipped crew, initial guards and local warmup. The host checks that the crew remains ready for half a second, then publishes one actual start. Each client leaves the card on receipt, so clock estimates from a busy load cannot start play early or add a delay. A late arrival at an open Garage loads locally without pausing other players.
+
+Keep the blocking travel card independent of objects in the world. Draw the matching viewport card while normal rendering, texture streaming and replication run behind it. Wait for the render fence, initial frames, lesson assets and priority graphics pipelines. [Unreal's precaching guidance](https://dev.epicgames.com/documentation/unreal-engine/pso-precaching-for-unreal-engine) describes the outstanding request count. UE 5.9 exposes the priority threshold in `PipelineStateCache.cpp`. Windows counts high and highest priority requests during the wait. Lower priorities still compile. The automated session fails if the warmup limit is reached.
+
+Missing seats expire after 45 seconds if all connected controllers are registered. A registered player who leaves stops counting on logout. A guest still stuck in registration or acknowledgement after 120 seconds is disconnected. The host cannot skip an unreadable profile by waiting. F6 retries. Preserve crew-size, loadout, bank and receipt rules when changing this logic.
+
+Use `Test-NightShift.ps1 -Session -Crew -DelayGuest` for a deliberately slow client and `-LeaveDuringLoad` separately for a dropped connection. With `-WindowsGame`, add `-LoadingImages` to `-Crew -Departure` or `-LeaveDuringLoad` for four rendered views. Check every deployment for a single host start, full clock and unchanged guard positions. Compare the game thread performance counters only for peers on the same PC. Keep wall time through loading separate from frame intervals after release.
+
 ## Mission regression
 
 Use [the slice tests](Garage.md#checks) for Garage, Tutorial and Night Shift. Run the relevant focused test during iteration and the solo and crew suites when changing travel, replication or settlement. Keep dispatch identical between tests and ordinary play. The independent range checks below cover shared combat code.
@@ -38,6 +48,16 @@ Standalone tests cover the local mannequin. Network work requires a separate rem
 ## Playable review
 
 Choose one question before the pass. Set a review point at the earliest playable version and a second at the integrated result. For an ordinary change, use one baseline run and one matched retest. Budget extra passes for unresolved failures. Surface an unfinished test honestly when a budget runs out.
+
+When proposing or refining a mechanic, check [GameDev Superpowers](https://gamedevsuperpowers.com/) for a relevant demonstration or [symptom](https://gamedevsuperpowers.com/symptoms/). Follow the source links for deeper questions. If a reference informs a change, record the link, the player behavior we expect and one matched check. Treat the idea as a proposal until we have tried it in Rift Heist. Use our own code, art and tuning.
+
+| Design question | Reference and comparison |
+| --- | --- |
+| Why did a guard freeze? | [Sense, think, act](https://gamedevsuperpowers.com/lessons/sense-think-act/) and [stuck units](https://gamedevsuperpowers.com/symptoms/stuck-units/). Compare recognition, chosen destination and actual eye and barrel clearance against the same player position. A blocked muzzle can look like a guard who never noticed you. |
+| Can the crew anticipate danger and find a moment to regroup? | [Telegraphing](https://gamedevsuperpowers.com/lessons/telegraphing/) and [Left 4 Dead pacing](https://gamedevsuperpowers.com/case-studies/the-ai-systems-of-left-4-dead/). Mark the first readable warning, the first hit, the busiest exchange and the next safe decision on quiet and loud routes. Keep the limited roster and protected alley. |
+| Can someone tell which room a threat is in? | [Sound occlusion](https://gamedevsuperpowers.com/lessons/sound-occlusion/). Keep the source and listener distance constant. Compare the doorway, the wall and the floor above before changing overall volume. |
+| Did two people collect the same item? | [Authority models](https://gamedevsuperpowers.com/lessons/authority-models/). Race one find under lag, then compare the server owner, both packs and the final receipts after restart. |
+| Was the second trip the crew’s choice? | [Loops and arcs](https://gamedevsuperpowers.com/lessons/loops-and-arcs/) and [running a playtest](https://gamedevsuperpowers.com/lessons/running-a-playtest/). Stay quiet at the results screen. Record what the players choose before asking why. [Scripted routes](https://gamedevsuperpowers.com/lessons/automated-playtest-bots/) check that each option works. |
 
 ~~~powershell
 $run = .\Ranges\New-Playtest.ps1 -Task NS-01 -Mode Solo -Question "Can I find the staff exit after lockdown?"

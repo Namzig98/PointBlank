@@ -428,7 +428,7 @@ void ARangeShooter::SetupBodyClips()
     {
         const FString Path=FString::Printf(TEXT("/Game/FirstPerson/AS_FP_%s.AS_FP_%s"),PlayerGait::Cycles[I].Asset,PlayerGait::Cycles[I].Asset);
         auto* Clip=LoadObject<UAnimSequence>(nullptr,*Path,nullptr,LOAD_NoWarn);
-        if(Clip && Clip->GetSkeleton()==TargetMesh->GetSkeleton() && Clip->IsValidToPlay()
+        if(Clip && Clip->GetSkeleton()==TargetMesh->GetSkeleton()
             && Clip->GetAdditiveAnimType()==AAT_None && Clip->GetPlayLength()>0 && Clip->GetNumberOfSampledKeys()>1)
             BodyClips[I]=Clip;
         else UE_LOG(LogTemp,Warning,TEXT("Unavailable body clip %s, using fallback"),*Path);

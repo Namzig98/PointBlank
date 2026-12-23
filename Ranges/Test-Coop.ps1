@@ -32,7 +32,9 @@ $logs = 0..$last | ForEach-Object { "$root\Saved\Logs\$run-$_.log" }
 $processes = @()
 $owners = @()
 function Start-Participant($slot, $url) {
-    $flags = "-game -CoopCheck -CoopRounds=$Rounds -port=$Port -nullrhi -nosound -unattended -NoLiveCoding -NoSplash -NoSteam -NoCrashDialog -forcelogflush -ExecCmds=`"t.MaxFPS $FPS`" -abslog=`"$($logs[$slot])`""
+    # Editor processes share the host but need individual local tool listeners.
+    $toolPort=if ($Port -le 65522) { $Port+10+$slot } else { $Port-10-$slot }
+    $flags = "-game -CoopCheck -CoopRounds=$Rounds -port=$Port -ModelContextProtocolPort=$toolPort -nullrhi -nosound -unattended -NoLiveCoding -NoSplash -NoSteam -NoCrashDialog -forcelogflush -ExecCmds=`"t.MaxFPS $FPS`" -abslog=`"$($logs[$slot])`""
     if ($Benchmark -and $slot -gt 0) { $flags = $flags.Replace("t.MaxFPS $FPS","t.MaxFPS $ClientFPS") }
     if ($Weapons) { $flags += ' -CoopWeaponCheck' }
     if ($Benchmark) { $flags += ' -CoopBench' }

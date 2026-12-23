@@ -15,5 +15,5 @@ Assert-DependencyBoundary "$src/DockProgression.cpp" $names 'Supply contract dec
 $gear=@("$src/DockLoadout.h","$src/DockLoadout.cpp","$src/DockMarket.h")
 Assert-DependencyBoundary $gear "($names)|DockContracts|Dock04|DockGarage|DockBank|GetWorld|FVector" 'Loadout rules must remain independent of scenes, contracts and storage.'
 $outsideBank=$missions | Where-Object { $_.Name -ne 'DockBank.cpp' }
-Assert-DependencyBoundary $outsideBank.FullName 'UGameplayStatics::SaveGameToSlot' 'Write operator accounts through DockBank.'
+Assert-DependencyBoundary $outsideBank.FullName 'UGameplayStatics::(AsyncSaveGameToSlot|SaveGameToSlot|SaveDataToSlot)' 'Write operator accounts through DockBank.'
 Write-Host 'Player, mission and storage dependency checks passed.'

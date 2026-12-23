@@ -96,11 +96,13 @@ bool Interact(ADock04State& State,ADock04Controller& PC,ACoopOperator& Op,bool D
         State.Deadline<=State.GetServerWorldTimeSeconds()) return false;
     if (!Drill && AtIntercom(State,Op))
     {
+        Op.PlayInteraction(NightShift::Intercom,EOperatorGesture::Press);
         State.PageReceiving();
         return true;
     }
     if (!Drill && AtPanel(State,Op))
     {
+        Op.PlayInteraction(Sites(State)[0].SwitchPoint+FVector(-24,0,-19),EOperatorGesture::Press);
         State.bSecurityOff=true;
         if (State.IsNightShift() && State.SecurityLevel>=2)
         {
@@ -127,6 +129,7 @@ bool Interact(ADock04State& State,ADock04Controller& PC,ACoopOperator& Op,bool D
     const auto Point=BoxLocation(State,Index);
     if (Drill)
     {
+        Op.PlayInteraction(Point+FVector(-8,0,20),EOperatorGesture::Mount);
         State.DevDrillSeconds=DockDev::For(State).Drill;
         State.DrillEnds[Slot(State,Index)]=Now+State.DevDrillSeconds;
         PC.DialBox=INDEX_NONE;
@@ -140,6 +143,7 @@ bool Interact(ADock04State& State,ADock04Controller& PC,ACoopOperator& Op,bool D
     else if (!(PC.Kit&HQ::PickKit)) return true;
     else if (PC.DialBox!=Index)
     {
+        Op.PlayInteraction(Point,EOperatorGesture::Press);
         PC.DialBox=Index;
         PC.DialStart=Now;
         PC.ForceNetUpdate();
@@ -153,6 +157,7 @@ bool Interact(ADock04State& State,ADock04Controller& PC,ACoopOperator& Op,bool D
         return true;
     }
     if (!PC.ConsumePick()) return true;
+    Op.PlayInteraction(Point,EOperatorGesture::Pull);
     // The case contact is wired separately from the mechanical lock.
     if (State.IsNightShift() && !State.bSecurityOff) State.RaiseSecurity(Point,true);
     State.OpenSafes|=uint16(1u<<Index);
@@ -168,9 +173,10 @@ bool Interact(ADock04State& State,ADock04Controller& PC,ACoopOperator& Op,bool D
 
 void ADock04Controller::ServerDrill_Implementation()
 {
+    if (!CanPlay()) return;
     auto* State=GetWorld()->GetGameState<ADock04State>();
     auto* Op=Cast<ACoopOperator>(GetPawn());
-    if (State && Op) Safes::Interact(*State,*this,*Op,true);
+    if (State && Op && !AccountSlot.IsEmpty()) Safes::Interact(*State,*this,*Op,true);
 }
 
 void ADock04State::UpdateShutters()

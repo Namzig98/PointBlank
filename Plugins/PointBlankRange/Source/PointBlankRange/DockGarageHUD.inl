@@ -37,6 +37,10 @@
     Redline->Label(GL,GH-57,TEXT("PERSONAL CASH"),Paper,17,false,false,false,false,52);
     Redline->Label(GL+146,GH-61,Dollars(PC->Balance),Gold,22,false,false,false,true);
     const auto Quote=[&](int Index){return HQ::Price(Index,PC->Extractions);};
+    constexpr int PickIndex=8;
+    static_assert(HQ::ItemBit(PickIndex)==HQ::PickKit);
+    const bool PickEquipped=(PC->Kit&HQ::PickKit)!=0;
+    const bool PickStored=(PC->Stock&HQ::PickKit)!=0 && !PickEquipped;
     // Keep the same personal progression strip visible at every station.
     const int NextGoal=HQ::NextTier(PC->Extractions);
     const int Rate=HQ::Discount(PC->Extractions);
@@ -70,13 +74,37 @@
                 Redline->Label(GL+14,211,FString(Upgrade<3?TEXT("Armory    /    "):TEXT("Supplies    /    "))+
                     HQ::Items[Upgrade].Name+TEXT("    ")+Dollars(Quote(Upgrade)),Paper,17);
         }
-        Redline->Label(GL,GH-185,TEXT("[ L ]   STASH  /  LOADOUT"),Gold,16,false,false,false,false,80);
-        Redline->Label(GL,GH-154,TEXT("Armory and supplies   /   Buy gear"),Paper,19);
-        Redline->Label(GL,GH-125,TEXT("Plan at the table. Ready up at the van."),Paper,19);
+        // Explain the next decision in the existing two-line station strip.
+        const bool FirstVisit=!PC->bTrained && !PC->SettledRuns && !State->Contract;
+        const bool Training=State->Contract==5;
+        Redline->Label(GL,GH-185,FirstVisit?TEXT("FIRST JOB   /   WASD TO MOVE"):TEXT("[ L ]   STASH  /  LOADOUT"),Gold,16,false,false,false,false,80);
+        if (FirstVisit)
+        {
+            Redline->Label(GL,GH-154,TEXT("[ E ]   Use the planning table on the right"),Paper,19);
+            Redline->Label(GL,GH-125,HostPlayer?TEXT("Try Tutorial or go straight to Night Shift."):
+                TEXT("The host picks the job. Ready at the van."),Paper,19);
+        }
+        else if (Training)
+        {
+            Redline->Label(GL,GH-154,TEXT("Training includes a loaner carbine."),Paper,19);
+            Redline->Label(GL,GH-125,PickEquipped?TEXT("Using your own pick spends it."):
+                TEXT("No purchase needed. Use the free drill."),Paper,19);
+        }
+        else
+        {
+            Redline->Label(GL,GH-154,PickEquipped?FString(TEXT("Slim pick equipped   /   One safe")):
+                PickStored?FString(TEXT("[ L ]   Equip your stored slim pick")):
+                TEXT("02   Supplies   /   Slim pick   ")+Dollars(Quote(PickIndex)),Paper,19);
+            Redline->Label(GL,GH-125,PickEquipped?TEXT("Cut sensors first for a quiet opening."):
+                TEXT("Or keep your cash. The free drill is loud."),Paper,19);
+        }
         Redline->Label(GR,GH-153,TEXT("CREW CONTRACT"),Gold,18,false,true,false,false,70);
         Redline->Label(GR,GH-127,Mission,Paper,33,false,true,false,true);
-        Redline->Label(GR,GH-57,State->Contract?TEXT("Ready up at the van"):HostPlayer?
-            TEXT("Choose a contract at the planning table"):TEXT("Waiting for the host to choose a contract"),Paper,18,false,true);
+        const TCHAR* NextStep=!State->Contract?(HostPlayer?TEXT("03   Planning   /   Choose a contract"):TEXT("Waiting for the host to choose a contract")):
+            !PC->bReady?TEXT("04   Deploy   /   [ E ]   Ready at the van"):
+            !AllReady?TEXT("Waiting for the crew to ready up"):
+            HostPlayer?TEXT("04   Deploy   /   Launch from the van"):TEXT("Waiting for the host to launch");
+        Redline->Label(GR,GH-57,NextStep,Paper,18,false,true);
         if (Nearby)
         {
             Stripe(GC-136,GM+90,272,49);
@@ -165,8 +193,13 @@
             {
                 if (I==4 || I==7)
                     Redline->Image(GArt(I==4?EArt::Armor:EArt::Daypack),InfoX,GM-12,I==4?90:81,90);
-                if (I!=4 || !Rate) Redline->Label(InfoX,GM+96,
-                    ((HQ::ItemBit(I))&HQ::PickKit)?TEXT("ONE SAFE   /   DRILL INCLUDED"):TEXT("LIMIT   /   ONE PER OPERATOR"),Gold,16);
+                if (I==PickIndex)
+                {
+                    Redline->Label(InfoX,GM-14,TEXT("Cut security first. A live safe trips the alarm."),Paper,18);
+                    Redline->Label(InfoX,GM+20,TEXT("Press E to start. Press E again in the center."),Paper,18);
+                    Redline->Label(InfoX,GM+96,TEXT("FREE ALTERNATIVE   /   F   Drill loud for 22s"),Gold,16);
+                }
+                else if (I!=4 || !Rate) Redline->Label(InfoX,GM+96,TEXT("LIMIT   /   ONE PER OPERATOR"),Gold,16);
             }
             const int Saved=HQ::Items[I].Price-Quote(I);
             if (!Locker && Saved>0)
@@ -184,15 +217,25 @@
             const auto* Brief=Job?&HQ::Job(Job):nullptr;
             if (Planning && Job==6)
 #include "DockPlanning.inl"
+            else if (Job==5)
+            {
+                Redline->Label(InfoX,GM-108,TEXT("TUTORIAL   /   5 MIN"),Paper,32,false,false,false,true);
+                Redline->Label(InfoX,GM-56,PC->bTrained?FString(TEXT("PRACTICE   /   AWARD CLAIMED")):
+                    TEXT("FIRST CLEAR ABOARD   /   ")+Dollars(ADock04State::TrainingAward),Gold,21);
+                Redline->Label(InfoX,GM+5,TEXT("Clear two guards. Pack marked bills."),Paper,19);
+                Redline->Label(InfoX,GM+44,TEXT("Load the van and stay aboard to extract."),Paper,19);
+                Redline->Label(InfoX,GM+86,PickEquipped?TEXT("Loaner carbine. Using your own pick spends it."):
+                    TEXT("Loaner carbine and free drill. No purchase needed."),Paper,17);
+            }
             else
             {
-            Redline->Label(InfoX,GM-108,Job==6?TEXT("NIGHT SHIFT"):Job==5?TEXT("TUTORIAL"):TEXT("DISPATCH"),Paper,32,false,false,false,true);
-            Redline->Label(InfoX,GM-56,Job==6?TEXT("PAYROLL   /   10 MIN"):Job==5?TEXT("BASIC TRAINING"):Brief?Brief->Name:Mission,Gold,21);
+            Redline->Label(InfoX,GM-108,Job==6?TEXT("NIGHT SHIFT"):TEXT("DISPATCH"),Paper,32,false,false,false,true);
+            Redline->Label(InfoX,GM-56,Job==6?TEXT("PAYROLL   /   10 MIN"):Brief?Brief->Name:Mission,Gold,21);
             Redline->Label(InfoX,GM+5,Brief?Brief->Brief:TEXT("Choose a job at the planning table."),Paper,19);
             Redline->Label(InfoX,GM+44,Brief?Brief->Access:TEXT("No active job"),Paper,19);
             if (Job==6 && !Planning)
                 Redline->Label(InfoX,GM+86,TEXT("Gear at risk   /   ")+Dollars(HQ::Value(PC->Kit)),Gold,18);
-            else Redline->Label(InfoX,GM+86,Job==6?TEXT("Check the Dispatch board for priority freight."):Job==5?TEXT("Using a pick spends it, even in training."):TEXT("Start at dispatch. Equipped gear is at risk."),Muted,17);
+            else Redline->Label(InfoX,GM+86,TEXT("Start at dispatch. Equipped gear is at risk."),Muted,17);
             }
             if (Job==6 && State->Contract==6)
                 Redline->Label(InfoX,GM+125,FString(TEXT("Crew plan   /   "))+(State->BriefRoute==2?TEXT("Reefer"):State->BriefRoute==1?TEXT("Loading"):TEXT("Staff")),Gold,16);
@@ -214,6 +257,17 @@
         Redline->Label(GR-174,GH-57,TEXT("CLICK  /  WHEEL   TO SELECT"),Paper,17,false,true);
         Redline->Image(nullptr,GR-UI::CloseW,GH-66,UI::CloseW,UI::CloseH,CloseHot?Amber:Coal);
         Redline->Label(GR-UI::CloseW*.5f,GH-57,TEXT("CLOSE   [ ESC ]"),CloseHot?Coal:Paper,17,false,false,true);
+        if (!Vendor && PC->HQNote.IsEmpty())
+        {
+            const TCHAR* Guide=Planning?(HostPlayer?(State->Contract?TEXT("A new plan resets ready votes.   [ E ]   Close and go to the van."):
+                TEXT("Confirm a job, then ready up at the van.")):TEXT("Review the plan here. The host chooses the job.")):
+                !State->Contract?TEXT("Go to 03   /   Planning first."):
+                !PC->bReady?TEXT("Each player must confirm Ready Up."):
+                !AllReady?TEXT("Wait for every player to ready up."):
+                !HostPlayer?TEXT("All ready. Waiting for the host."):
+                Selected?TEXT("All ready. Confirm to leave."):TEXT("All ready.   [ DOWN ]   Select Launch Heist.");
+            Redline->Label(GC,GH-113,Guide,Paper,18,false,false,true);
+        }
         if (Vendor && !Locker && PC->HQNote.IsEmpty())
             Redline->Label(GC,GH-113,TEXT("SHIFT + ENTER   /   Buy unowned gear directly into your stash"),Paper,18,false,false,true);
 #include "DockGearSlots.inl"
