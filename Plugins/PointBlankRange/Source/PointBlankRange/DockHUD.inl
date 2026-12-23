@@ -28,15 +28,16 @@ void ADock04HUD::DrawHUD()
     auto& Tune=DockUI();
     if (!PC->DragItem) Tune.Refresh();
     const auto Tone=[](uint8 R,uint8 G,uint8 B,float A=1){ return FLinearColor::FromSRGBColor(FColor(R,G,B)).CopyWithNewOpacity(A); };
-    const FLinearColor Ink=Tone(15,40,42,.86f),Deep=Tone(9,24,26),Well=Tone(4,14,16,.74f),
-        White=Tone(240,241,234),Muted=Tone(159,181,178),Gold=Tone(247,176,52),Mint=Tone(125,214,188),Red=Tone(255,92,66);
+    // Cream, rift orange and coal are the logo's own three colors.
+    const FLinearColor Ink=Tone(15,28,31,.86f),Deep=Tone(13,22,25),Coal=Tone(28,25,26),
+        White=Tone(255,240,217),Muted=Tone(196,197,186),Gold=Tone(255,186,66),Mint=Tone(134,228,199),Red=Tone(255,90,51);
     // Scale only the corner groups. Keep small-window labels legible
     // while allowing the scene to take up more of a high-resolution viewport.
     const float ViewScale=FMath::Min(W/1280.f,H/720.f);
     const float CombatHudScale=FMath::Min(ViewScale*1.1f,FMath::Min(ViewScale,FMath::Max(.84f,ViewScale*.68f))*Tune[FDockUI::Hud]);
     const bool Packing=!State->Outcome && PC->bPacking && !Op->Life;
     const float LayoutScale=Packing?FPackView::Scale(W,H):(State->IsGarage() || State->Outcome)?ViewScale:CombatHudScale;
-    Redline->BeginLayout(LayoutScale,!Packing && !State->Outcome && !State->IsGarage());
+    Redline->BeginLayout(LayoutScale);
     ON_SCOPE_EXIT { Redline->FinishLayout(); };
 
     #include "DockRedline.inl"
@@ -61,7 +62,7 @@ void ADock04HUD::DrawHUD()
     const float Wide=W/Scale,High=H/Scale;
     const float Margin=48*Tune[FDockUI::Inset];
     const float Near=Margin,Far=Wide-Margin,Top=Margin*.8f,Floor=High-Margin*.8f;
-    const FLinearColor Plate=Ink.CopyWithNewOpacity(FMath::Min(1.f,.8f+.2f*Tune[FDockUI::Shade]));
+    const float Dusk=FMath::Min(1.f,.78f+.22f*Tune[FDockUI::Shade]);
     const bool LabMode=CombatLab::Active(GetWorld());
     const bool Night=State->IsNightShift();
 
@@ -76,12 +77,11 @@ void ADock04HUD::DrawHUD()
     const int Cut=!Loaded?0:!Night?State->CargoValue():ADock04State::PayrollPerOperator+Extras/CrewSize+
         (Premium?600:0)+(State->OrderFilled()?ADock04State::OrderReward:0);
 
-    // A short message with a plate that fits it. Shared by warnings and lab resets.
+    // A short centered message. Shared by warnings and lab resets.
     auto Banner=[&](const FString& Message,FLinearColor Color,float Y)
     {
-        const float Half=Redline->TextWidth(Message,24,true)*.5f+20;
-        Block(Wide*.5f-Half,Y/Scale,Half*2,40,Plate);
-        Redline->Label(Wide*.5f,Y/Scale+5,Message,Color,24,false,false,true,true);
+        Dim(Wide*.5f,Y/Scale+18,Redline->TextWidth(Message,27,true)*2+160,150,Dusk);
+        Redline->Label(Wide*.5f,Y/Scale,Message,Color,27,false,false,true,true);
     };
     // Damage cues go under the interface. Your status has to stay readable when you are hurt.
     if (!Packing)
@@ -90,8 +90,8 @@ void ADock04HUD::DrawHUD()
     }
     if (!LabMode)
     {
-        #include "DockHudClock.inl"
         #include "DockPackHUD.inl"
+        #include "DockHudClock.inl"
         #include "DockHudAlarm.inl"
         #include "DockHudJob.inl"
         #include "DockHudPrompt.inl"

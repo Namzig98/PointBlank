@@ -67,7 +67,7 @@ constexpr float ActionX=56,ActionY=154,ActionW=498,ActionH=46;
 constexpr float CloseW=152,CloseH=40;
 // Entry routes under the job list, and the two loadout drop targets.
 constexpr float RouteX=ListX,RouteY=32,RouteW=RowW,RouteH=56,RoutePitch=60;
-constexpr float DropX=-56,DropY=-256,DropW=304,DropH=56,DropPitch=316;
+constexpr float DropX=60,DropY=-326,DropW=262,DropH=74,DropPitch=268;
 int Rows(int Panel) { return Panel==HQ::LoadoutPanel?HQ::ItemCount-1:Panel==1?3:Panel==2?HQ::SupplyRows:Panel==3?HQ::JobCount():2; }
 }
 

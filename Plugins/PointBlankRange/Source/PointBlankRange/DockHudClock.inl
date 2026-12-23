@@ -1,41 +1,38 @@
-// Top right. Time left, what is in the van, and what leaving now is worth to you.
+// Top right. Time left, and what leaving now is worth to you.
 // The inventory has its own footer, so it only keeps the clock.
 if (Packing)
 {
     const float K=Scale/LayoutScale,Right=Far*K,Y=Top*K;
-    const FString Label=State->bLeaving?TEXT("Van is leaving"):TEXT("Van leaves in");
-    Block(Right-196*K,Y,196*K,104*K,Ink);
-    Redline->Label(Right-14*K,Y+8*K,Label,White,20*K,false,true);
-    Digits(Right-14*K,Y+24*K,MinSec(Seconds),Seconds<=60?Red:Gold,64*K);
+    Redline->Label(Right,Y,State->bLeaving?TEXT("Van is leaving"):TEXT("Van leaves in"),White,22*K,false,true,false,true);
+    Digits(Right,Y+34*K,MinSec(Seconds),Seconds<=60?Red:White,62*K);
 }
 else
 {
-    const float PW=316,X=Far-PW,Left=X+16,Right=Far-16;
-    const bool Rows=State->IsExpedition() && !State->IsTraining();
-    const bool Count=(Loaded || State->bLeaving) && CrewSize>1;
-    const float PH=(Rows?216:92)+(Count?28:0);
-    Block(X,Top,PW,PH,Plate);
-    if (Seconds<=60) Block(X,Top,PW,4,Red);
-    Redline->Label(Left,Top+31,State->bLeaving?TEXT("Van is leaving"):TEXT("Van leaves in"),White,22);
-    Digits(Right,Top+3,MinSec(Seconds),Seconds<=60?Red:White,68);
-    float Y=Top+88;
-    if (Rows)
+    Dim(Far-60,Top+60,1000,620,Dusk);
+    Redline->Label(Far,Top-6,State->bLeaving?TEXT("Van is leaving"):TEXT("Van leaves in"),White,23,false,true,false,true);
+    Digits(Far,Top+32,MinSec(Seconds),Seconds<=60?Red:White,74);
+    float Y=Top+128;
+    if (State->IsExpedition() && !State->IsTraining())
     {
-        Block(Left,Y-4,PW-32,1,Muted.CopyWithNewOpacity(.35f));
-        Glyph(EArt::IconVan,Left,Y+4,26,Muted);
-        Redline->Label(Left+34,Y+3,TEXT("In the van"),White,22);
-        Redline->Label(Right,Y+3,Money(State->CargoValue()),White,22,false,true,false,true);
-        Redline->Label(Left,Y+42,TEXT("Your cut"),White,22);
-        Redline->Headline(Right,Y+27,Money(Cut),Loaded?Gold:Muted,42,2);
-        // The bonus the crew can still earn, and how far off it is.
+        // Your number is the big one. The van's total explains it.
+        const float CutW=Redline->HeadlineWidth(Money(Cut),44);
+        Redline->Headline(Far,Y,Money(Cut),Loaded?Gold:Muted,44,2);
+        Redline->Label(Far-CutW-16,Y+12,TEXT("Your cut"),White,23,false,true,false,true);
         const FString Bonus=!Loaded?FString(TEXT("Nobody is paid until the payroll is in")):
-            !Alarmed?FString(TEXT("Includes $600 for no alarm so far")):
-            Premium?FString(TEXT("Includes $600 for a heavy haul")):
+            !Alarmed?FString(TEXT("$600 of that is for no alarm")):
+            Premium?FString(TEXT("$600 of that is for a heavy haul")):
             FString::Printf(TEXT("%s more in extras adds $600"),*Money(3000-Extras));
-        Redline->Label(Right,Y+84,Bonus,!Loaded?Muted:Premium?Mint:White,19,false,true);
-        Y+=124;
+        Redline->Label(Far,Y+56,Bonus,!Loaded?Muted:Premium?Mint:White,21,false,true);
+        const FString Van=Money(State->CargoValue())+TEXT(" in the van");
+        Redline->Label(Far,Y+84,Van,White,21,false,true);
+        Glyph(EArt::IconVan,Far-Redline->TextWidth(Van,21)-36,Y+84,26,White);
+        Y+=116;
     }
-    if (Count)
-        Redline->Label(Right,Y,FString::Printf(TEXT("%d of %d in the van"),int(State->Passengers),CrewSize),
-            State->Passengers<CrewSize?Gold:Mint,21,false,true,false,true);
+    // One cut per operator, filled as they climb in.
+    if ((Loaded || State->bLeaving) && CrewSize>1)
+    {
+        Slashes(Far-CrewSize*15,Y,CrewSize,State->Passengers,15,30,State->Passengers<CrewSize?Gold:Mint);
+        Redline->Label(Far-CrewSize*15-12,Y+1,FString::Printf(TEXT("%d of %d aboard"),int(State->Passengers),CrewSize),
+            State->Passengers<CrewSize?Gold:Mint,22,false,true,false,true);
+    }
 }

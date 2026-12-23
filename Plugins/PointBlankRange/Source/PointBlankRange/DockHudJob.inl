@@ -22,7 +22,7 @@
     else if (Carrying==Op)
     {
         Goal=FString(TEXT("Get the "))+Prize+TEXT(" out");
-        Next=TEXT("Load it at the back of the van. G drops it.");
+        Next=TEXT("Load it at the back of the van. Press G to drop it.");
     }
     else if (Carrying)
     {
@@ -52,60 +52,56 @@
     }
     else
     {
-        Goal=Night?TEXT("Crack the payroll safe"):TEXT("Open the safe");
+        Goal=Night?TEXT("Crack the safe"):TEXT("Open the safe");
         Next=State->bSecurityOff?(HasPick?TEXT("Sensors are off. Pick it and stay quiet."):TEXT("Sensors are off, but the drill is still loud.")):
             Loud?TEXT("They know you are here. Drill it and hold the room."):
-            HasPick?TEXT("Cut the security panel, then pick the safe."):TEXT("Cut the security panel first. The drill is loud.");
+            HasPick?TEXT("Cut the security panel, then pick it."):TEXT("Cut the security panel first. The drill is loud.");
     }
-    Goal=Goal.ToUpper();
+    // The slash in front of the job is the state of the building: quiet, wary, or loud.
+    const FLinearColor Mood=Loud?Red:State->SecurityLevel==1?Gold:Mint;
+    const float TX=Near+44;
+    Dim(Near+180,Top+50,1300,640,Dusk);
+    Art(EArt::Slash,Near-2+3,Top-14+5,45,84,Coal);
+    Art(EArt::Slash,Near-2,Top-14,45,84,Mood);
+    Redline->Headline(TX,Top,Goal.ToUpper(),White,40);
+    Redline->Label(TX,Top+53,Next,White,24);
 
-    struct FLead { FString Name,Note; FLinearColor Tint; };
-    TArray<FLead,TInlineAllocator<4>> Leads;
+    float Y=Top+100;
+    const auto Lead=[&](const FString& Name,const FString& Note,FLinearColor Tint)
+    {
+        Redline->Label(TX,Y,Name,White,22);
+        Redline->Label(TX+Redline->TextWidth(Name,22)+12,Y,Note,Tint,22,false,false,false,true);
+        Y+=30;
+    };
     // Keep extras off the screen during a firefight. They come back once the payroll is safe.
     if (Night && (!Loud || Loaded) && !State->bLeaving)
     {
-        const auto Follow=[&](auto Matches,const FString& Name,const FString& Where)
+        const auto Follow=[&](auto Matches,const FString& Name,const FString& Where,FLinearColor Tint)
         {
             const auto* Item=State->Finds.FindByPredicate(Matches);
             if (!Item) return;
-            if (Item->Stowed) Leads.Add({Name,TEXT("in the van"),Mint});
-            else if (Item->Holder) Leads.Add({Name,Item->Holder==Op?FString(TEXT("in your bag")):NameOf(Item->Holder.Get())+TEXT(" has it"),Gold});
-            else if (!Where.IsEmpty()) Leads.Add({Name,Where,White});
+            if (Item->Stowed) Lead(Name,TEXT("in the van"),Mint);
+            else if (Item->Holder) Lead(Name,Item->Holder==Op?FString(TEXT("in your bag")):NameOf(Item->Holder.Get())+TEXT(" has it"),Gold);
+            else if (!Where.IsEmpty()) Lead(Name,Where,Tint);
         };
         // Dispatch intel stays readable after you walk away from the board.
         if (State->Progress&Freight::Clearance)
         {
-            Follow([](const FDockFind& F){return Freight::IsSpecial(F.Type);},TEXT("Priority freight, $3,600"),Sentence(Freight::Room(Freight::SpecialBox(*State))));
-            Follow([](const FDockFind& F){return F.Type==TraceParcel::Type;},TEXT("Traced parcel, $3,000"),
-                Sentence(TraceParcel::Room(*State))+(TraceParcel::Armed(*State)?TEXT(", trips the alarm"):TEXT("")));
+            const bool Armed=TraceParcel::Armed(*State);
+            Follow([](const FDockFind& F){return Freight::IsSpecial(F.Type);},TEXT("$3,600 freight in"),Sentence(Freight::Room(Freight::SpecialBox(*State))),Gold);
+            Follow([](const FDockFind& F){return F.Type==TraceParcel::Type;},TEXT("$3,000 parcel in"),
+                Sentence(TraceParcel::Room(*State))+(Armed?TEXT(", trips the alarm"):TEXT("")),Armed?Red:Gold);
         }
         if (State->OrderTypes.Num()==2)
             for (uint8 Type:State->OrderTypes)
                 if (Type && Type<=UE_ARRAY_COUNT(Catalog))
                 {
-                    // Several boxes can hold the same goods. Prefer the one that is furthest along.
+                    // Several boxes can hold the same goods. Report the one that is furthest along.
                     bool InVan=false; const ACoopOperator* Holder=nullptr;
                     for (const auto& F:State->Finds)
                         if (F.Type==Type) { InVan|=F.Stowed; if (F.Holder) Holder=F.Holder.Get(); }
-                    Leads.Add({FString(TEXT("Side order: "))+FString(Catalog[Type-1].Name).ToLower(),
-                        InVan?FString(TEXT("in the van")):Holder==Op?FString(TEXT("in your bag")):Holder?NameOf(Holder)+TEXT(" has it"):FString(TEXT("not found yet")),
-                        InVan?Mint:Holder?Gold:White});
+                    Lead(FString(TEXT("Side order: "))+FString(Catalog[Type-1].Name).ToLower(),
+                        InVan?FString(TEXT("in the van")):Holder==Op?FString(TEXT("in your bag")):Holder?NameOf(Holder)+TEXT(" has it"):FString(),InVan?Mint:Gold);
                 }
-    }
-    float PW=FMath::Max(Redline->HeadlineWidth(Goal,44),Redline->TextWidth(Next,22));
-    for (const auto& Lead:Leads) PW=FMath::Max(PW,Redline->TextWidth(Lead.Name,20)+Redline->TextWidth(Lead.Note,20,true)+34);
-    PW+=36;
-    const float PH=90+(Leads.Num()?14+Leads.Num()*27:0);
-    Block(Near,Top,PW,PH,Plate);
-    Block(Near,Top,6,PH,Gold);
-    Redline->Headline(Near+20,Top+3,Goal,White,44);
-    Redline->Label(Near+20,Top+52,Next,White,22);
-    float Y=Top+96;
-    if (Leads.Num()) Block(Near+20,Y-6,PW-36,1,Muted.CopyWithNewOpacity(.35f));
-    for (const auto& Lead:Leads)
-    {
-        Redline->Label(Near+20,Y,Lead.Name,Muted,20);
-        Redline->Label(Near+PW-16,Y,Lead.Note,Lead.Tint,20,false,true,false,true);
-        Y+=27;
     }
 }

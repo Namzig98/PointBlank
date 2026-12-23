@@ -4,18 +4,16 @@
     const bool Dragging=PC->GearDrag!=INDEX_NONE && PC->GetMousePosition(MX,MY);
     MX/=LayoutScale;
     MY/=LayoutScale;
-    for (int32 Slot=0;Slot<2;++Slot)
+    for (int32 Slot=0;Dragging && Slot<2;++Slot)
     {
         const float SlotLeft=GC+UI::DropX+Slot*UI::DropPitch,SlotTop=GM+UI::DropY;
-        const bool Target=Dragging && MX>=SlotLeft && MX<SlotLeft+UI::DropW && MY>=SlotTop && MY<SlotTop+UI::DropH;
-        Block(SlotLeft,SlotTop,UI::DropW,UI::DropH,Target?Gold:Well);
-        Redline->Label(SlotLeft+UI::DropW*.5f,SlotTop+13,Slot?TEXT("Drag here to leave it behind"):TEXT("Drag here to bring it"),
-            Target?Deep:Dragging?White:Muted,20,false,false,true,Target);
+        const bool Target=MX>=SlotLeft && MX<SlotLeft+UI::DropW && MY>=SlotTop && MY<SlotTop+UI::DropH;
+        Art(EArt::Rip,SlotLeft,SlotTop,UI::DropW,UI::DropH,Target?Red:Deep.CopyWithNewOpacity(.85f));
+        Redline->Label(SlotLeft+UI::DropW*.47f,SlotTop+UI::DropH*.5f-16,Slot?TEXT("Leave it here"):TEXT("Bring it"),White,24,false,false,true,true);
     }
     if (Dragging)
     {
         const float TagX=FMath::Clamp(MX+15,0.f,GW-300),TagY=FMath::Clamp(MY+15,0.f,GH-40);
-        Redline->Image(GArt(EArt::Stripe),TagX,TagY,300,40,Gold);
-        Redline->Label(TagX+14,TagY+6,HQ::Items[PC->GearDrag].Name,Deep,20,false,false,false,true);
+        Redline->Label(TagX,TagY,HQ::Items[PC->GearDrag].Name,Gold,25,false,false,false,true);
     }
 }

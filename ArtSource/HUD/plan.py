@@ -1,19 +1,23 @@
-"""Draw the Night Shift floor plan and its three routes from the level's own blocks.
+"""Draw the Night Shift map and its three marker routes from the level's own blocks.
 
 Run from anywhere after a layout change:  python ArtSource/HUD/plan.py
-Needs Pillow. World units are centimetres, +X east, +Y south.
+Room names, route notes and the paper itself are baked in. Needs Pillow, numpy and opencv-python. World units are centimetres, +X east, +Y south.
 """
 import heapq, re, random
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFilter
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+import props
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT/'Plugins/PointBlankRange/Source/PointBlankRange/DockFruitCo.inl'
 OUT = ROOT/'Plugins/PointBlankRange/Resources/Dock04/HUD'
-# Keep in step with DockPlanning.inl, which labels rooms through the same transform.
 X0, Y0, SPAN_X, SPAN_Y = -5250, -2250, 8050, 5000
 W, H, SS = 1380, 857, 2
 K = W/SPAN_X
+MX, MY, PW, PH = 50, 46, 1480, 1000      # print margins and the whole sheet
+FONTS = OUT.parent/'Fonts'
+face = lambda n, s: ImageFont.truetype(str(n), s)
 
 def blocks():
     name = ''
@@ -52,8 +56,30 @@ def sheet():
     for f in (1/3, 2/3): s.line([(im.width*f, 0), (im.width*f, im.height)], fill=70, width=3*SS)
     s.line([(0, im.height/2), (im.width, im.height/2)], fill=70, width=3*SS)
     im.paste((150, 150, 138), mask=shade.filter(ImageFilter.GaussianBlur(3*SS)))
-    im = im.resize((W, H), Image.LANCZOS)
-    im.save(OUT/'Plan.png')
+    im = im.resize((W, H), Image.LANCZOS); d = ImageDraw.Draw(im); f = face(FONTS/'BarlowCondensed-Bold.ttf', 36)
+    for x, y, name in ROOMS:
+        q = px(x, y); w = d.textlength(name, font=f)
+        d.rounded_rectangle([q[0]-w/2-7, q[1]-20, q[0]+w/2+7, q[1]+20], 6, fill=(231, 230, 220)); d.text(q, name, font=f, fill=(24, 42, 46), anchor='mm')
+    page = Image.new('RGB', (PW, PH), (214, 212, 199)); page.paste(im, (MX, MY)); d = ImageDraw.Draw(page)
+    ring = Image.new('L', (PW, PH), 0); q = ImageDraw.Draw(ring)       # somebody put a mug down on it
+    q.ellipse([60, 640, 262, 842], outline=95, width=9); q.arc([66, 646, 256, 836], 200, 330, fill=150, width=6)
+    page.paste((120, 82, 48), mask=ring.filter(ImageFilter.GaussianBlur(1.6)))
+    # Real folds, a torn edge and a contact shadow.
+    y, x = np.mgrid[0:PH+40, 0:PW+40].astype(np.float32); n = props.noise
+    e = np.minimum(np.minimum(x-16, PW+6-x), np.minimum(y-14, PH+2-y))+n(PH+40, PW+40, 5)*5+n(PH+40, PW+40, 40)*7
+    ht = n(PH+40, PW+40, 80)*16+n(PH+40, PW+40, 1.2)*.4
+    for i, c in enumerate((PW/3+10, PW*2/3+10)): ht += (7 if i else -7)*np.exp(-np.abs(x-c)/11)+np.abs(x-c)*.012
+    ht += 7*np.exp(-np.abs(y-PH*.5)/11)
+    col = np.full((PH+40, PW+40, 3), 214, np.float32); col[10:10+PH, 10:10+PW] = np.asarray(page)
+    out = Image.fromarray(props.drop(props.light(ht, col, np.clip(e, 0, 1), .02, 10, .3, (1, 1, .97)), 12, 20, 14, .6))
+    for cx, cy, r in ((120, 24, -7), (PW-110, 26, 6)):                  # masking tape
+        t = Image.new('RGBA', (190, 54), (226, 196, 112, 205)); td = ImageDraw.Draw(t)
+        for i in range(0, 54, 6): td.polygon([(0, i), (5, i+3), (0, i+6)], fill=(0, 0, 0, 0)); td.polygon([(190, i), (185, i+3), (190, i+6)], fill=(0, 0, 0, 0))
+        t = t.rotate(r, expand=True, resample=Image.BICUBIC); out.alpha_composite(t, (int(cx-t.width/2)+10, max(0, int(cy-t.height/2))))
+    out.save(OUT/'Plan.png')
+
+ROOMS = [(-2795, 2370, 'Van'), (-3300, 930, 'Staff'), (-3220, -330, 'Loading'), (-3390, -1480, 'Reefer'), (-2230, 1370, 'Lockers'), (-1210, 1390, 'Canteen'),
+    (780, 1660, 'Dispatch'), (-60, 400, 'Packing'), (-900, -940, 'Rack hall'), (1800, -1290, 'Cold store'), (2280, 950, 'Bonded'), (2180, 40, 'Payroll')]
 
 CELL = 40
 NX, NY = SPAN_X//CELL, SPAN_Y//CELL
@@ -97,7 +123,7 @@ def smooth(p, n=3):
         p = [p[0]]+[tuple(.25*p[i-1][k]+.5*p[i][k]+.25*p[i+1][k] for k in (0, 1)) for i in range(1, len(p)-1)]+[p[-1]]
     return p
 
-def marker(name, runs):
+def marker(name, runs, stops):
     """runs = [(points, dashed)]. Drawn like a felt pen over the print."""
     im = Image.new('RGBA', (W*SS, H*SS), (205, 38, 26, 0)); d = ImageDraw.Draw(im); ink = (205, 38, 26, 235)
     r = 3.3*SS
@@ -115,7 +141,14 @@ def marker(name, runs):
     cx, cy = px(2470, -330, SS)
     for q, (rx, ry) in enumerate([(62, 46), (57, 50)]):
         d.arc([cx-rx*SS+q*4, cy-ry*SS, cx+rx*SS, cy+ry*SS+q*3], 20+q*30, 372+q*20, fill=ink, width=int(4.4*SS))
-    im.resize((W, H), Image.LANCZOS).save(OUT/f'Route{name}.png')
+    im = im.resize((W, H), Image.LANCZOS)
+    page = Image.new('RGBA', (PW+40, PH+40), (205, 38, 26, 0)); page.paste(im, (MX+10, MY+10)); d = ImageDraw.Draw(page)
+    hand = props.HERE/'Fonts/CaveatBrush-Regular.ttf'; big, note = face(hand, 58), face(hand, 47)
+    for i, (sx, sy, dx, dy, text) in enumerate(stops):
+        q = px(sx, sy); q = (q[0]+MX+10+dx, q[1]+MY+10+dy)
+        d.text(q, str(i+1), font=big, fill=(205, 38, 26, 255), anchor='mm', stroke_width=9, stroke_fill=(228, 227, 216, 235)); d.text(q, str(i+1), font=big, fill=(205, 38, 26, 255), anchor='mm', stroke_width=1, stroke_fill=(205, 38, 26, 255))
+        y = PH-168+i*51; d.text((MX+620, y), f'{i+1}  {text}', font=note, fill=(205, 38, 26, 255))
+    page.save(OUT/f'Route{name}.png')
 
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
@@ -126,10 +159,13 @@ if __name__ == '__main__':
         for a, b in zip(stops, stops[1:]):
             p, n = path(g, a, b); out += p if not out else p[1:]; bad += n
         print('  through solids:', bad); return out
-    print('Staff');   marker('Staff', [(leg(van, (-4700, 1700), (-2640, 850), (-1800, 980), pay), False)])
-    print('Loading'); marker('Loading', [(leg(van, (-4700, 1500), (-4000, -200), (-2640, -200), (1980, -620), (1980, -440), pay), False)])
+    print('Staff');   marker('Staff', [(leg(van, (-4700, 1700), (-2640, 850), (-1800, 980), pay), False)],
+        [(-4620, 1660, 34, -26, 'Ring the intercom. Staff clear out for 3 min'), (-1730, 960, 34, 12, 'Cut the panel. Beams, camera, shutters dead'), (2510, -390, -96, -34, 'Pick the safe, pack it, walk out')])
+    print('Loading'); marker('Loading', [(leg(van, (-4700, 1500), (-4000, -200), (-2640, -200), (1980, -620), (1980, -440), pay), False)],
+        [(-2740, -200, 34, -34, 'Beams trip the alarm. 12 sec to lockdown'), (1990, -500, -34, -30, 'Get through before this one drops'), (2510, -390, 62, 52, 'Drill 22 sec. Hold the room')])
     print('Reefer')
     ground = leg(van, (-4700, 1500), (-4420, -500), (-3770, -940))
     inside = leg((-2620, -1250), (560, -1250), (720, -1900))
     marker('Reefer', [(ground, False), ([(-3770, -940), (-3770, -1170), (-3690, -1250), (-3300, -1250), (-2620, -1250)], False), (inside, False),
-                      ([(720, -1900), (810, -1165), (1150, -1000), (2010, 160)], True), (leg((2010, 210), (2080, 20), pay), False)])
+                      ([(720, -1900), (810, -1165), (1150, -1000), (2010, 160)], True), (leg((2010, 210), (2080, 20), pay), False)],
+        [(-3775, -1040, 0, 40, 'Side steps, through the trailer'), (750, -1800, -44, 0, 'North stair up to the roof'), (2010, 210, -34, 14, 'Drop the hatch. No way back up')])

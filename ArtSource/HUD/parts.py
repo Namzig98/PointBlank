@@ -1,44 +1,13 @@
-"""Paint the flat HUD parts: pegboard, shutter hazard strip, floor-line stripe and white icons.
+"""Paint the flat HUD parts: white icons.
 
 python ArtSource/HUD/parts.py    Needs Pillow. All shapes are drawn here; nothing is traced or imported.
 """
-import random
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 OUT = Path(__file__).resolve().parents[2]/'Plugins/PointBlankRange/Resources/Dock04/HUD'
 OUT.mkdir(parents=True, exist_ok=True)
-random.seed(4)
-
-def pegboard(name, w, h, pitch=34, r=3.2, s=2):
-    im = Image.new('RGBA', (w*s, h*s), (23, 58, 60, 255)); d = ImageDraw.Draw(im)
-    for y in range(pitch//2, h, pitch):
-        for x in range(pitch//2, w, pitch):
-            d.ellipse([(x-r)*s, (y-r+1)*s, (x+r)*s, (y+r+1)*s], fill=(44, 84, 85))
-            d.ellipse([(x-r)*s, (y-r)*s, (x+r)*s, (y+r)*s], fill=(10, 30, 32))
-    im.resize((w, h), Image.LANCZOS).save(OUT/name)
-
-def worn(im, amount, seed):
-    """Chip small flecks out of the alpha, heavier along the edges."""
-    rnd = random.Random(seed); w, h = im.size; a = im.getchannel('A'); d = ImageDraw.Draw(a)
-    for _ in range(int(w*h*amount/900)):
-        x = rnd.randrange(w); y = rnd.choice([rnd.randrange(h), int(h*rnd.random()**4), h-1-int(h*rnd.random()**4)])
-        q = rnd.random()*3.2+.5; d.ellipse([x-q*2, y-q*.6, x+q*2, y+q*.6], fill=rnd.randrange(30, 170))
-    im.putalpha(a); return im
-
-def stripe(name, w, h):
-    s = 2; im = Image.new('RGBA', (w*s, h*s), (255, 255, 255, 0)); d = ImageDraw.Draw(im); rnd = random.Random(9)
-    top = [(x, rnd.uniform(0, 1.6)*s) for x in range(0, w*s+1, 9*s)]; bot = [(x, (h-rnd.uniform(0, 1.6))*s) for x in range(w*s, -1, -9*s)]
-    d.polygon(top+bot, fill=(255, 255, 255, 255)); worn(im, .35, 2).resize((w, h), Image.LANCZOS).save(OUT/name)
-
-def hazard(name='Hazard.png', w=1040, h=36, pitch=52):
-    s = 2; im = Image.new('RGBA', (w*s, h*s), (24, 26, 27, 255)); d = ImageDraw.Draw(im); p = pitch*s
-    for x in range(-h*s-p, w*s+p, p): d.polygon([(x, h*s), (x+p/2, h*s), (x+p/2+h*s, 0), (x+h*s, 0)], fill=(240, 166, 43, 255))
-    f = Image.new('L', im.size, 0); q = ImageDraw.Draw(f); rnd = random.Random(5)
-    for _ in range(420):
-        x, y, r = rnd.randrange(w*s), rnd.randrange(h*s), rnd.random()*3+.6; q.ellipse([x-r*2, y-r*.7, x+r*2, y+r*.7], fill=rnd.randrange(60, 170))
-    im.paste((58, 60, 58, 255), mask=f); im.resize((w, h), Image.LANCZOS).save(OUT/name)
-
 S = 4  # icons live on a 48 grid
+
 def icon(name, draw):
     im = Image.new('RGBA', (96*S, 96*S), (255, 255, 255, 0)); k = 2*S; d = ImageDraw.Draw(im)
     on, off = (255, 255, 255, 255), (255, 255, 255, 0)
@@ -64,5 +33,4 @@ def drill(P, R, C, L, o): R(5,11,29,24,r=3); P([(11,24),(21,24),(18,41),(8,41)])
 def case(P, R, C, L, o): R(4,15,44,40,r=3); L([(17,15),(17,9),(31,9),(31,15)],3); R(4,25,44,27,o); R(21,23,27,30)
 
 if __name__ == '__main__':
-    pegboard('Pegboard.png', 1336, 830); stripe('Stripe.png', 950, 92); hazard(); hazard('HazardThin.png', 2272, 20, 40)
     for n, f in dict(Van=van, Bag=bag, Vest=vest, Trauma=cross, Injector=syringe, Pick=pick, Ammo=ammo, Seen=eye, Hidden=eyeoff, Down=down, Dead=skull, Drill=drill, Payroll=case).items(): icon(n, f)

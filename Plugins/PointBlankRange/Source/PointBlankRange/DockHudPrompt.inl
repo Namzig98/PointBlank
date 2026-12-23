@@ -73,36 +73,43 @@
         if (Loaded && Aboard && !State->bLeaving)
             Offer(TEXT("V"),TEXT("Call the departure"),FString::Printf(TEXT("The van goes in %d s. Get everyone in."),FMath::Min(State->IsTraining()?5:15,Seconds)),White);
     }
-    float PW=0;
-    for (const auto& One:Ask)
-        PW=FMath::Max(PW,FMath::Max(Redline->TextWidth(One.Does,27,true),Redline->TextWidth(One.Cost,20))+(One.Key.IsEmpty()?0:52));
     float RowY=Y;
+    if (Dial) Dim(Mid,Y-46,760,190,.8f*Dusk);
+    if (Ask.Num()) Dim(Mid,Y+22+Ask.Num()*18,980,190+Ask.Num()*70,.8f*Dusk);
     for (const auto& One:Ask)
     {
-        const float RowH=One.Cost.IsEmpty()?50:76,X=Mid-PW*.5f-18;
-        Block(X,RowY,PW+36,RowH,Plate);
-        float TextX=X+18;
-        if (!One.Key.IsEmpty()) { Keycap(TextX,RowY+7,One.Key,25); TextX+=52; }
-        Redline->Label(TextX,RowY+5,One.Does,One.Key.IsEmpty()?Gold:White,27,false,false,false,true);
-        if (!One.Cost.IsEmpty()) Redline->Label(TextX,RowY+42,One.Cost,One.Tint,20);
-        RowY+=RowH+6;
+        const float KeyW=One.Key.IsEmpty()?0.f:KeyWidth(One.Key,29)+14,DoesW=Redline->TextWidth(One.Does,31,true);
+        const float X=Mid-(KeyW+DoesW)*.5f;
+        if (!One.Key.IsEmpty()) Keycap(X,RowY-1,One.Key,29);
+        Redline->Label(X+KeyW,RowY,One.Does,One.Key.IsEmpty()?Gold:White,31,false,false,false,true);
+        if (!One.Cost.IsEmpty()) Redline->Label(Mid,RowY+42,One.Cost,One.Tint,23,false,false,true);
+        RowY+=One.Cost.IsEmpty()?54:80;
     }
     if (Dial)
     {
-        const float Half=Safes::Window*400;
-        Block(Mid-200,Y-34,400,18,Well);
-        Block(Mid-Half,Y-34,Half*2,18,Mint);
-        Block(Mid-203+400*Safes::Phase(Now,PC->DialStart),Y-42,6,34,White);
+        // The needle is a slash. Stop it inside the green cuts.
+        constexpr int Cuts=39;
+        const float Pitch=12,X=Mid-Cuts*Pitch*.5f;
+        for (int I=0;I<Cuts;++I)
+        {
+            const float Along=(I+.5f)/Cuts-.5f;
+            const bool Good=FMath::Abs(Along)<=Safes::Window;
+            Art(EArt::Sliver,X+I*Pitch+1.5f,Y-66+2.5f,Pitch,Good?38:28,Coal);
+            Art(EArt::Sliver,X+I*Pitch,Y-66,Pitch,Good?38:28,Good?Mint:White.CopyWithNewOpacity(.3f));
+        }
+        const float Needle=X+Cuts*Pitch*Safes::Phase(Now,PC->DialStart);
+        Art(EArt::Slash,Needle-21,Y-96,48,90,Coal);
+        Art(EArt::Slash,Needle-24,Y-100,48,90,Red);
     }
 
     // Spoken lines sit under the prompt, clear of the sights.
     const auto Subtitle=[&](const FString& Who,const FString& Line,float LineY,float Alpha)
     {
-        const float NameW=Who.IsEmpty()?0:Redline->TextWidth(Who,22,true)+12;
-        const float Full=NameW+Redline->TextWidth(Line,22),X=Mid-Full*.5f;
-        Block(X-14,LineY,Full+28,34,Plate.CopyWithNewOpacity(Plate.A*Alpha));
-        if (!Who.IsEmpty()) Redline->Label(X,LineY+2,Who,Gold.CopyWithNewOpacity(Alpha),22,false,false,false,true);
-        Redline->Label(X+NameW,LineY+2,Line,White.CopyWithNewOpacity(Alpha),22);
+        const float NameW=Redline->TextWidth(Who,25,true)+12;
+        const float Full=NameW+Redline->TextWidth(Line,25),X=Mid-Full*.5f;
+        Dim(Mid,LineY+18,Full*1.8f,130,.7f*Dusk*Alpha);
+        Redline->Label(X,LineY,Who,Gold.CopyWithNewOpacity(Alpha),25,false,false,false,true);
+        Redline->Label(X+NameW,LineY,Line,White.CopyWithNewOpacity(Alpha),25);
     };
     if (Night && State->DriverUntil>Now)
         Subtitle(TEXT("Driver"),State->DriverLine,High*.885f,FMath::Clamp(float(State->DriverUntil-Now)*3.f,0.f,1.f));

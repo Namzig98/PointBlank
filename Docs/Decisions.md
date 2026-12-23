@@ -12,5 +12,5 @@ The [living design](Game-Design.md) owns gameplay decisions. Record new decision
 | Confirmed | 30-minute slice, 2–3 hour Early Access and 8–10 hour full release | Prove the loop before expanding content. |
 | Direction | Test a tighter indoor warehouse heist with an alley start, varied rooms and valuables along the way. | Night Shift replaces the original district on the planning table. |
 | Proposal | [Night Shift](Payroll-Night-Shift.md) room plan and a separate pocket world with early or automatic return. | RF-01 is parked. The district and Dollhouse are retired. Their prior implementation remains in Git history. |
-| Proposed | [Interface redesign](Interface.md) replaces the Redline look | Style B colors, the alarm shutter, crew health, live cut and a real floor plan. Needs an Unreal build and a crew playtest. |
+| Proposed | [Interface redesign](Interface.md) replaces the Redline look | No panels. Logo lettering, slash meters, the alarm rift, real props, crew health, live cut and a real floor plan. Needs an Unreal build and a crew playtest. |
 | Open | Blueprint eligibility and destructive research, split authorization, payout percentages, shared upgrade ownership | Keep proposals in [open decisions](Game-Design.md#open-decisions) until resolved. |
