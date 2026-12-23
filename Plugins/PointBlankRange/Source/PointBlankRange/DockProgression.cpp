@@ -19,9 +19,11 @@ void ADock04Controller::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
     DOREPLIFETIME(ADock04Controller,Stock);
     DOREPLIFETIME(ADock04Controller,Presets);
     DOREPLIFETIME(ADock04Controller,bReady);
+    DOREPLIFETIME_CONDITION(ADock04Controller,bSceneReady,COND_OwnerOnly);
     DOREPLIFETIME(ADock04Controller,bBankError);
     DOREPLIFETIME(ADock04Controller,Health);
     DOREPLIFETIME_CONDITION(ADock04Controller,Exposure,COND_OwnerOnly);
+    DOREPLIFETIME_CONDITION(ADock04Controller,bAccountReady,COND_OwnerOnly);
     DOREPLIFETIME(ADock04Controller,PlateHitsLeft);
     DOREPLIFETIME(ADock04Controller,HealEnd);
 
@@ -34,6 +36,7 @@ void ADock04Controller::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
     DOREPLIFETIME(ADock04Controller,LastRaidNet);
     DOREPLIFETIME(ADock04Controller,SettledRuns);
     DOREPLIFETIME_CONDITION(ADock04Controller,Extractions,COND_OwnerOnly);
+    DOREPLIFETIME_CONDITION(ADock04Controller,bTrained,COND_OwnerOnly);
     DOREPLIFETIME_CONDITION(ADock04Controller,OrderBonus,COND_OwnerOnly);
     DOREPLIFETIME(ADock04Controller,StyleBonus);
     DOREPLIFETIME(ADock04Controller,bNewBest);
@@ -43,18 +46,43 @@ void ADock04Controller::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 void ADock04Controller::RegisterOperator()
 {
     bRegistered=true;
+    bLocalProfileError=false;
+    RegisterAgainAt=GetWorld()->TimeSeconds+1.0;
     SetGaragePanel(0);
     if (HasAuthority()) { ServerRegister(FGuid()); return; }
     FString Local;
     auto* Bank=UDockBank::OpenLocal(Local);
-    if (!Bank) { ClientNotice(TEXT("Cannot load operator ID")); return; }
+    if (!Bank) { bLocalProfileError=true; ClientNotice(TEXT("Cannot load operator ID")); return; }
     if (!Bank->OperatorId.IsValid())
     {
         Bank->OperatorId=FGuid::NewGuid();
         if (!Bank->SaveTo(Local))
-        { ClientNotice(TEXT("Cannot save operator ID")); return; }
+        { bLocalProfileError=true; ClientNotice(TEXT("Cannot save operator ID")); return; }
     }
     ServerRegister(Bank->OperatorId);
+}
+
+bool ADock04Controller::CommitRaidSave(UDockBank& Bank,const FString& Slot,bool Loaner,bool Receipt)
+{
+#if !UE_BUILD_SHIPPING
+    // Reject each phase once. The optional receipt test stages only a partial sibling file.
+    bool& Injected=Receipt?bTestReceiptFailure:bTestDeploymentFailure;
+    if (!Injected && Slot.StartsWith(TEXT("PB_Dock04_Test_")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("SliceIOCheck")))
+    {
+        Injected=true;
+        UE_LOG(LogTemp,Display,TEXT("VS02 refused save receipt=%d guest=%d"),Receipt,!IsLocalController());
+        if (Receipt && FParse::Param(FCommandLine::Get(),TEXT("SliceShortWrite")))
+            return Bank.SaveTo(Slot,false,true);
+        return false;
+    }
+    if (!Loaner && Slot.StartsWith(TEXT("PB_Dock04_Test_")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("Dock04Check")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("SliceLostAck")))
+        return Bank.SaveTo(Slot,true);
+#endif
+    return Loaner?Bank.EnsureSaved(Slot):Bank.SaveTo(Slot);
 }
 
 void ADock04Controller::ServerRegister_Implementation(FGuid Id)
@@ -64,21 +92,30 @@ void ADock04Controller::ServerRegister_Implementation(FGuid Id)
     if (!State || !Op || !AccountSlot.IsEmpty() || (!State->IsGarage() && !State->IsExpedition())) return;
     FString Slot;
     auto* Bank=UDockBank::OpenLocal(Slot);
-    if (!Bank) { ClientNotice(TEXT("Cannot read bank")); return; }
+    if (!Bank) { bBankError=true; ClientNotice(TEXT("Cannot read bank")); return; }
     if (!IsLocalController())
     {
-        if (!Id.IsValid()) return;
+        if (!Id.IsValid())
+        {
+            ClientReturnToMainMenuWithTextReason(FText::FromString(TEXT("Invalid operator ID")));
+            return;
+        }
         Slot+=TEXT("_Guest_")+Id.ToString();
         for (TActorIterator<ADock04Controller> It(GetWorld());It;++It)
-            if (It->AccountSlot==Slot) { ClientNotice(TEXT("Operator already connected")); return; }
+            if (It->AccountSlot==Slot)
+            {
+                ClientReturnToMainMenuWithTextReason(FText::FromString(TEXT("Operator already connected")));
+                return;
+            }
         Bank=UDockBank::OpenOrCreate(Slot);
-        if (!Bank) { ClientNotice(TEXT("Cannot read guest bank")); return; }
+        if (!Bank) { bBankError=true; ClientNotice(TEXT("Cannot read guest bank")); return; }
     }
 #if !UE_BUILD_SHIPPING
     const auto Preview=DockPreviewRules(*State,Slot,IsLocalController());
     State->bDevSandbox=Preview.bDisposable;
     if (State->bDevSandbox) Bank=NewObject<UDockBank>();
 #endif
+    bBankError=false;
     Stock=(Bank->Stock&HQ::PersonalMask)|1;
     Kit=HQ::NormalizeKit(Bank->Kit,Stock);
     for (int I=0;I<HQ::PresetCount;++I) Presets[I]=Bank->Presets[I];
@@ -87,11 +124,13 @@ void ADock04Controller::ServerRegister_Implementation(FGuid Id)
     LastRaidNet=Bank->LastRaidNet;
     SettledRuns=Bank->SettledRuns;
     Extractions=Bank->Extractions;
+    bTrained=Bank->bTrained;
     if (State->IsExpedition())
     {
         auto& Manifest=GetGameInstance()->GetSubsystem<UDockManifest>()->Outbound;
         const int32* Expected=Manifest.Find(Slot);
-        if (!Expected || *Expected!=Kit || State->Outcome)
+        if (!Expected || *Expected!=Kit || State->Outcome || State->bLeaving || State->LoadedCount() ||
+            (State->Deadline>0 && State->GetServerWorldTimeSeconds()>=State->Deadline))
         {
             ClientReturnToMainMenuWithTextReason(FText::FromString(TEXT("Join the crew in the garage")));
             return;
@@ -103,7 +142,7 @@ void ADock04Controller::ServerRegister_Implementation(FGuid Id)
         {
             // A first-time operator has no save yet. Loaner gear skips the normal
             // equipment debit, so establish the receipt journal before launch.
-            if (!Bank->EnsureSaved(Slot))
+            if (!CommitRaidSave(*Bank,Slot,true,false))
             { bBankError=true; ClientPackNotice(TEXT("Deployment save failed")); return; }
             Manifest.Remove(Slot);
             IssuedPersonalKit=Kit&Terms.AllowedExtras;
@@ -111,12 +150,13 @@ void ADock04Controller::ServerRegister_Implementation(FGuid Id)
             Op->IssueGear(Kit);
             Kit&=~8;
             AccountSlot=Slot;
+            bAccountReady=true;
             ForceNetUpdate();
             return;
         }
         Bank->Stock=(Stock&~Kit&HQ::PersonalMask)|1;
         Bank->Kit=1;
-        if (!State->bDevSandbox && !Bank->SaveTo(Slot))
+        if (!State->bDevSandbox && !CommitRaidSave(*Bank,Slot,false,false))
         { bBankError=true; ClientPackNotice(TEXT("Deployment save failed")); return; }
         Manifest.Remove(Slot);
         IssuedPersonalKit=Kit&HQ::PersonalMask&~1;
@@ -128,12 +168,14 @@ void ADock04Controller::ServerRegister_Implementation(FGuid Id)
     }
     else Op->IssueGear(Kit);
     AccountSlot=Slot;
+    bAccountReady=true;
     UE_LOG(LogTemp,Display,TEXT("Garage registered raid=%d kit=%d cash=%lld"),State->IsExpedition(),Kit,Balance);
     ForceNetUpdate();
 }
 
 void ADock04Controller::ServerGear_Implementation(EDockGearAction Action,int32 Index)
 {
+    if (!CanPlay()) return;
     auto* Garage=GetWorld()->GetGameState<ADockGarageState>();
     auto* Op=Cast<ACoopOperator>(GetPawn());
     if (!Garage || !Op || !GetWorld()->NextURL.IsEmpty() || AccountSlot.IsEmpty()) return;
@@ -167,8 +209,29 @@ void ADock04Controller::ServerGear_Implementation(EDockGearAction Action,int32 I
     ClientNotice(Message);
 }
 
+// A delayed cancel must never arm a different contract or loadout. Repeated
+// requests specify the same choice until the server acknowledges the vote.
+void ADock04Controller::ServerReady_Implementation(uint32 PlanSeen,int32 KitSeen,bool bWantsReady)
+{
+    if (!CanPlay()) return;
+    auto* Garage=GetWorld()->GetGameState<ADockGarageState>();
+    if (!Garage || !GetWorld()->NextURL.IsEmpty() || HQStation()!=4 || AccountSlot.IsEmpty()) return;
+    if (!Garage->Contract) { ClientNotice(TEXT("Select a contract first")); return; }
+    if (PlanSeen!=Garage->PlanRevision || KitSeen!=Kit)
+    {
+        ClientNotice(TEXT("Plan or kit changed. Check before readying."));
+        return;
+    }
+    if (bReady==bWantsReady) return;
+    bReady=bWantsReady;
+    Garage->RefreshCrew();
+    ForceNetUpdate();
+    ClientNotice(bReady?TEXT("Ready for departure"):TEXT("Ready status cancelled"));
+}
+
 void ADock04Controller::ServerStation_Implementation(int32 Station,int32 Row)
 {
+    if (!CanPlay()) return;
     auto* State=GetWorld()->GetGameState<ADockGarageState>();
     if (!State || Station<1 || Station>4 || Station!=HQStation() || Row<0 ||
         Row>=(Station==1?3:Station==2?HQ::SupplyRows:Station==3?HQ::JobCount():2) || !GetWorld()->NextURL.IsEmpty()) return;
@@ -186,23 +249,20 @@ void ADock04Controller::ServerStation_Implementation(int32 Station,int32 Row)
         if (!IsLocalController()) return;
         State->Contract=HQ::JobId(Row);
         State->BriefRoute=State->Contract==6?FMath::Clamp(PlanRoute,0,2):0;
-        for (TActorIterator<ADock04Controller> It(GetWorld());It;++It) It->bReady=false;
+        ++State->PlanRevision;
+        for (TActorIterator<ADock04Controller> It(GetWorld());It;++It)
+            if (It->bReady) { It->bReady=false; It->ForceNetUpdate(); }
         ClientNotice(FString(HQ::Job(State->Contract).Name)+TEXT(" selected"));
     }
     else
     {
         if (!State->Contract) { ClientNotice(TEXT("Select a contract first")); return; }
-        if (!Row)
-        {
-            bReady=!bReady;
-            ClientNotice(bReady?TEXT("Ready for departure"):TEXT("Ready status cancelled"));
-        }
-        else if (IsLocalController())
+        if (Row==1 && IsLocalController())
         {
             TMap<FString,int32> Crew;
             for (TActorIterator<ADock04Controller> It(GetWorld());It;++It)
             {
-                if (!It->bReady || It->AccountSlot.IsEmpty())
+                if (!It->CanPlay() || !It->bReady || It->AccountSlot.IsEmpty())
                 { ClientNotice(TEXT("Waiting for the crew")); return; }
                 Crew.Add(It->AccountSlot,It->Kit);
             }
@@ -218,9 +278,10 @@ void ADock04Controller::ServerStation_Implementation(int32 Station,int32 Row)
 
 void ADock04Controller::ServerHeal_Implementation()
 {
+    if (!CanPlay()) return;
     const auto* State=GetWorld()->GetGameState<ADock04State>();
     const auto* Op=Cast<ACoopOperator>(GetPawn());
-    if (!State || !State->IsExpedition() || State->Outcome || !Op || Op->Life ||
+    if (!State || !State->IsExpedition() || AccountSlot.IsEmpty() || State->Outcome || !Op || Op->Life ||
         !(Kit&32) || Health<=0 || Health>=100 || HealEnd>0 ||
         (State->Deadline>0 && State->GetServerWorldTimeSeconds()>=State->Deadline)) return;
     HealStartShots=Op->Shots;
@@ -281,40 +342,63 @@ bool ADock04Controller::ConsumePick()
     return true;
 }
 
+bool FDockSettlement::Write(const ADock04State& State,const FString& Slot,ADock04Controller* Recipient)
+{
+    auto* Bank=UDockBank::LoadExisting(Slot);
+    if (!Bank) return false;
+    // A write can reach disk before its success is acknowledged. Refresh the
+    // owner without applying cash, recovered gear or extraction credits twice.
+    const bool Existing=Bank->Receipts.Contains(State.RaidId);
+    bool Record=false;
+    if (!Existing)
+    {
+        const auto Terms=DockContractTerms(State);
+        if (Terms.FirstClearAward)
+        {
+            Payout=bBoarded && !Bank->bTrained?Terms.FirstClearAward:0;
+            if (Payout) Bank->bTrained=true;
+        }
+        if (!Terms.LoanerGear && bBoarded)
+        {
+            Bank->Kit=Kit&HQ::PersonalMask;
+            Bank->Stock|=Bank->Kit;
+        }
+        if (Terms.bTrackResults)
+        {
+            Record=Payout>Bank->BestRaidCut;
+            if (Record) Bank->BestRaidCut=Payout;
+            Bank->LastRaidNet=Payout-ReplacementCost;
+            ++Bank->SettledRuns;
+            if (bBoarded) ++Bank->Extractions;
+        }
+        Bank->Cash+=Payout;
+        Bank->Receipts.Add(State.RaidId);
+        const bool Saved=Recipient?Recipient->CommitRaidSave(*Bank,Slot,false,true):Bank->SaveTo(Slot);
+        if (!Saved) return false;
+    }
+    if (Recipient)
+    {
+        Recipient->Balance=Bank->Cash;
+        Recipient->BestRaidCut=Bank->BestRaidCut;
+        Recipient->LastRaidNet=Bank->LastRaidNet;
+        Recipient->SettledRuns=Bank->SettledRuns;
+        Recipient->Extractions=Bank->Extractions;
+        Recipient->bTrained=Bank->bTrained;
+        Recipient->Payout=Payout;
+        if (!Existing) Recipient->bNewBest=Record;
+        Recipient->bBankError=false;
+    }
+    return true;
+}
+
 void ADock04Controller::SettleRaid(ADock04State& State)
 {
-    if (State.bDevSandbox) return;
-    if (AccountSlot.IsEmpty() || !State.RaidId.IsValid()) return;
-    auto* Bank=UDockBank::LoadExisting(AccountSlot);
-    if (!Bank) { bBankError=true; return; }
-    if (Bank->Receipts.Contains(State.RaidId)) return;
-    const auto Terms=DockContractTerms(State);
-    if (Terms.FirstClearAward)
+    if (!HasAuthority() || !State.HasAuthority() || !State.Outcome || !ExitResult || State.bDevSandbox) return;
+    if (AccountSlot.IsEmpty() || !State.RaidId.IsValid() || State.PendingSettlements.Contains(AccountSlot)) return;
+    FDockSettlement Result{ExitResult==1,Payout,Kit,HQ::Value(SpentKit|LostKit)};
+    if (!Result.Write(State,AccountSlot,this))
     {
-        Payout=ExitResult==1 && !Bank->bTrained?Terms.FirstClearAward:0;
-        if (Payout) Bank->bTrained=true;
+        bBankError=true;
+        State.PendingSettlements.Add(AccountSlot,Result);
     }
-    if (!Terms.LoanerGear && ExitResult==1)
-    {
-        Bank->Kit=Kit&HQ::PersonalMask;
-        Bank->Stock|=Bank->Kit&HQ::PersonalMask;
-    }
-    const bool bRecord=Terms.bTrackResults && Payout>Bank->BestRaidCut;
-    if (Terms.bTrackResults)
-    {
-        if (bRecord) Bank->BestRaidCut=Payout;
-        Bank->LastRaidNet=Payout-HQ::Value(SpentKit|LostKit);
-        ++Bank->SettledRuns;
-        if (ExitResult==1) ++Bank->Extractions;
-    }
-    Bank->Cash+=Payout;
-    Bank->Receipts.Add(State.RaidId);
-    bBankError=!Bank->SaveTo(AccountSlot);
-    if (bBankError) return;
-    Balance=Bank->Cash;
-    BestRaidCut=Bank->BestRaidCut;
-    LastRaidNet=Bank->LastRaidNet;
-    SettledRuns=Bank->SettledRuns;
-    Extractions=Bank->Extractions;
-    bNewBest=bRecord;
 }

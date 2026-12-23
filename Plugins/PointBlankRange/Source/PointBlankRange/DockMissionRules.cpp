@@ -4,6 +4,8 @@
 
 EOperatorAccess ADock04State::OperatorAccess(const ACoopOperator& Op) const
 {
+    const auto* PC=Cast<ADock04Controller>(Op.GetController());
+    if (!bSceneStarted || (PC && !PC->bSceneReady)) return EOperatorAccess::Inactive;
     if (IsGarage()) return EOperatorAccess::WalkOnly;
     if (Outcome || (IsExpedition() && !Op.GearMask())) return EOperatorAccess::Inactive;
     return EOperatorAccess::Active;
@@ -12,7 +14,7 @@ EOperatorAccess ADock04State::OperatorAccess(const ACoopOperator& Op) const
 bool ADock04State::CapturesOperatorInput(const APlayerController& Controller) const
 {
     const auto* PC=Cast<ADock04Controller>(&Controller);
-    return PC && (PC->HQPanel || PC->bPacking || PC->bSuppressShot);
+    return PC && (!PC->CanPlay() || PC->HQPanel || PC->bPacking || PC->bSuppressShot);
 }
 
 FDockContractTerms DockContractTerms(const ADock04State& State)

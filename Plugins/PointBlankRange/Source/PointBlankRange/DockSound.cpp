@@ -1,7 +1,11 @@
 #include "DockSound.h"
 #include "CombatLab.h"
 #include "Dock04.h"
-#include "DockFruitMarkers.h"
+#include "Dock04Layout.h"
+#include "DockGuard.h"
+#include "Components/StaticMeshComponent.h"
+#include "EngineUtils.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
@@ -14,21 +18,33 @@ namespace
 {
 // Original, short mono layers. The weapon report remains the primary sound.
 // Cache the waveforms so automatic fire never synthesizes on the audio thread.
-enum class EVoice { Stone, Steel, Fibre, Cloth, Chime, Horn, Motor, Bolt, Scanner, Crack, Plate, Wound, Heart, Pressure, Whistle, Count };
+enum class EVoice { Stone, Steel, Fibre, Cloth, Chime, Horn, Motor, Bolt, Scanner, Crack, Plate, Wound, Heart, Pressure, Whistle,
+    Sole, Boot, Grate, Release, Seat, Latch, Departure, Yard, Vent, Shop, Idle, Count };
 constexpr int Rate=24000;
-constexpr float Seconds=.26f;
+bool Outside(FVector P) { return FMath::Abs(P.X)>2700 || FMath::Abs(P.Y)>2000 || P.Z>=920; }
+bool Bed(EVoice Voice) { return Voice>=EVoice::Yard && Voice<=EVoice::Shop; }
+bool Step(EVoice Voice) { return Voice>=EVoice::Sole && Voice<=EVoice::Grate; }
+bool TraceMix()
+{
+    static const bool Enabled=FParse::Param(FCommandLine::Get(),TEXT("Dock04Audio"));
+    return Enabled;
+}
 const TArray<int16>& Samples(EVoice Voice)
 {
     static TArray<int16> Bank[int(EVoice::Count)];
     auto& Wave=Bank[int(Voice)];
     if (Wave.Num()) return Wave;
     FRandomStream Random(1409+int(Voice));
-    float Low=0;
+    const float Seconds=Bed(Voice)?2.4f:Voice==EVoice::Idle?1.32f:Voice==EVoice::Motor?.81f:.26f;
+    Wave.Reserve(int(Rate*Seconds));
+    float Low=0,Slow=0,Sub=0;
     for (int I=0; I<int(Rate*Seconds); ++I)
     {
         const float T=float(I)/Rate;
         const float Noise=Random.FRandRange(-1.f,1.f);
         Low+=.23f*(Noise-Low);
+        Slow+=.041f*(Low-Slow);
+        Sub+=.012f*(Slow-Sub);
         auto Ring=[T](float Hz,float Decay,float Delay=0.f)
         {
             const float Age=T-Delay;
@@ -98,8 +114,59 @@ const TArray<int16>& Samples(EVoice Voice)
             V=Open*(.31f*FMath::Sin(Phase+.025f*Low)+.032f*Noise);
             break;
         }
+        case EVoice::Sole:
+        case EVoice::Boot:
+        case EVoice::Grate:
+        {
+            // Heel compression, toe roll, then a short grit scrape. A stiffer
+            // tread and small gear knock distinguish a patrol from the crew.
+            const bool Guard=Voice==EVoice::Boot;
+            const float Roll=FMath::Max(0.f,T-.063f);
+            V=.44f*Ring(Guard?138:104,37)+.18f*Ring(184,51,.061f)
+                +(.65f*Low+1.8f*Slow)*FMath::Exp(-34*T)
+                +(.53f*Low+.07f*Noise)*FMath::Min(1.f,Roll*160)*FMath::Exp(-22*Roll);
+            if (Guard) V+=.11f*Ring(612,50,.083f)+.08f*Ring(1035,74,.104f);
+            if (Voice==EVoice::Grate) V+=.22f*Ring(328,22)+.12f*Ring(1274,37,.012f)+.08f*Ring(1912,40);
+            break;
+        }
+        case EVoice::Release:
+            V=.28f*Snap+.26f*Ring(1590,64)+.19f*Ring(826,54,.021f)
+                +.64f*Low*FMath::Min(1.f,T*12)*FMath::Exp(-10*T);
+            break;
+        case EVoice::Seat:
+            V=.5f*Snap+.42f*Ring(202,39)+.16f*Ring(840,68)+.19f*Ring(1327,42,.065f)
+                +.21f*Ring(430,64,.077f)+.56f*Low*FMath::Exp(-18*T);
+            break;
+        case EVoice::Latch:
+            V=.33f*Snap+.32f*Ring(517,48)+.18f*Ring(1184,55,.046f)
+                +.32f*Ring(121,28,.14f)+.12f*Ring(394,33,.149f);
+            break;
+        case EVoice::Departure:
+            // Single short radio pip, distinct from the two-note intercom.
+            V=(.42f*Ring(806,17)+.12f*Ring(1612,24))*FMath::Min(1.f,T*240);
+            break;
+        case EVoice::Shop:
+        case EVoice::Yard:
+        case EVoice::Vent:
+        {
+            // Diffuse wind, shop transformer and warehouse refrigeration.
+            // Band-limited air keeps the speech band and step attacks clear.
+            const float Surge=.76f+.22f*FMath::Sin(T*3.9f+.9f*FMath::Sin(T*5));
+            const float Air=(Slow-Sub)*Surge;
+            V=Voice==EVoice::Yard ? 1.65f*Air+.34f*Low :
+                Voice==EVoice::Shop ? .91f*Air+.064f*Ring(60,0)+.041f*Ring(120,0) :
+                1.19f*Air+.066f*Ring(86,0)+.037f*Ring(171,0)+.096f*Low*Surge;
+            break;
+        }
+        case EVoice::Idle:
+            V=(.22f*Ring(53,0)+.14f*Ring(106,0)+.045f*Ring(212,0)+.46f*Slow)
+                *(.69f+.28f*FMath::Sin(T*166)+.03f*FMath::Sin(T*18));
+            break;
         case EVoice::Count: checkNoEntry(); break;
         }
+        // Crossfade adjacent beds. Motor tails taper if a drill stops mid-cycle.
+        const float Fade=Bed(Voice)?.48f:Voice==EVoice::Idle?.24f:Voice==EVoice::Motor?.13f:0.f;
+        if (Fade>0) V*=FMath::SmoothStep(0.f,Fade,FMath::Min(T,Seconds-T));
         // Keep hard transients below full scale without flattening the attack.
         const float Excess=FMath::Max(0.f,FMath::Abs(V)-.8f);
         V-=FMath::Sign(V)*Excess*Excess/(.2f+Excess);
@@ -108,7 +175,7 @@ const TArray<int16>& Samples(EVoice Voice)
     return Wave;
 }
 
-void Play(UWorld& World,FVector Point,EVoice Voice,float Gain,bool Spatial=true,float Pitch=1.f)
+void Play(UWorld& World,FVector Point,EVoice Voice,float Gain,bool Spatial=true,float Pitch=1.f,bool Muffled=false)
 {
     if (!World.AllowAudioPlayback() || !World.GetGameState() || World.GetNetMode()==NM_DedicatedServer) return;
     auto* Audio=NewObject<UAudioComponent>(World.GetGameState());
@@ -118,7 +185,16 @@ void Play(UWorld& World,FVector Point,EVoice Voice,float Gain,bool Spatial=true,
     Audio->bOverrideAttenuation=Spatial;
     Audio->AttenuationOverrides.AttenuationShapeExtents=FVector(480,0,0);
     Audio->AttenuationOverrides.FalloffDistance=2300;
-    if (Voice==EVoice::Crack)
+    if (Step(Voice))
+    {
+        Audio->AttenuationOverrides.AttenuationShapeExtents=FVector(170,0,0);
+        Audio->AttenuationOverrides.FalloffDistance=1100;
+        Audio->AttenuationOverrides.bAttenuateWithLPF=true;
+        Audio->AttenuationOverrides.LPFRadiusMin=250;
+        Audio->AttenuationOverrides.LPFRadiusMax=1200;
+        Audio->AttenuationOverrides.LPFFrequencyAtMax=2400;
+    }
+    else if (Voice==EVoice::Crack)
     {
         Audio->AttenuationOverrides.AttenuationShapeExtents=FVector(85,0,0);
         Audio->AttenuationOverrides.FalloffDistance=230;
@@ -137,16 +213,26 @@ void Play(UWorld& World,FVector Point,EVoice Voice,float Gain,bool Spatial=true,
     auto* Wave=NewObject<USoundWaveProcedural>(Audio);
     Wave->SetSampleRate(Rate);
     Wave->NumChannels=1;
-    Wave->Duration=Seconds;
-    Wave->bLooping=false;
     const auto& Data=Samples(Voice);
+    Wave->Duration=float(Data.Num())/Rate;
+    Wave->bLooping=false;
     Wave->QueueAudio(reinterpret_cast<const uint8*>(Data.GetData()),Data.Num()*sizeof(int16));
     Audio->SetSound(Wave);
     Audio->SetVolumeMultiplier(Gain);
-    Pitch*=FMath::FRandRange(.94f,1.06f);
+    if (Muffled)
+    {
+        Audio->SetLowPassFilterEnabled(true);
+        Audio->SetLowPassFilterFrequency(900.f);
+    }
+    // New local cues must never advance AI or combat random draws.
+    if (Voice<EVoice::Sole && Voice!=EVoice::Motor)
+    {
+        static FRandomStream Variation(6379);
+        Pitch*=Variation.FRandRange(.94f,1.06f);
+    }
     Audio->SetPitchMultiplier(Pitch);
     Audio->Play();
-    Audio->StopDelayed(Seconds/Pitch+.035f);
+    Audio->StopDelayed(Wave->Duration/Pitch+.035f);
 }
 }
 
@@ -219,7 +305,14 @@ bool ADock04State::PlayReport(const AActor& Shooter,uint8 Slot,int32 Sequence,bo
     if (!GetWorld()->AllowAudioPlayback() || GetNetMode()==NM_DedicatedServer) return true;
     FVector Source=Shooter.GetActorLocation();
     Source.Z+=Shooter.IsA<ACoopOperator>()?50:130;
-    const bool Yard=FMath::Abs(Source.X)>2700 || FMath::Abs(Source.Y)>2000 || Source.Z>=920;
+    // Match the actual barrel used for ballistics, including a wounded
+    // shooter leaning around cover. Keep a fallback before the first pose.
+    if (const auto* Guard=Cast<ADockGuard>(&Shooter); Guard && Guard->Muzzle)
+    {
+        const FVector Barrel=Guard->Muzzle->GetComponentLocation();
+        if (FVector::DistSquared(Barrel,Source)<FMath::Square(170.)) Source=Barrel;
+    }
+    const bool Yard=DockSound::Outside(Source);
     // Control cab sits on its own elevated platform above the open floor.
     const bool Cab=Source.Z>400 && Source.X>=360 && Source.X<900 && Source.Y>=-220 && Source.Y<200;
     const bool SmallRoom=Cab || Source.Y>1200 || (Source.X<-1700 && Source.Y>500 && Source.Z<380) ||
@@ -239,6 +332,7 @@ bool ADock04State::PlayReport(const AActor& Shooter,uint8 Slot,int32 Sequence,bo
             FRotator View;
             PC->GetPlayerViewPoint(Listener,View);
             Distance=FVector::Dist(Listener,Source);
+            if (Distance>=5200.f) return true;
             FCollisionQueryParams Query(SCENE_QUERY_STAT(DockShot),false,&Shooter);
             Query.AddIgnoredActor(PC->GetViewTarget());
             Blocked=GetWorld()->LineTraceTestByChannel(Listener,Source,ECC_Visibility,Query);
@@ -271,8 +365,8 @@ bool ADock04State::PlayReport(const AActor& Shooter,uint8 Slot,int32 Sequence,bo
             FVector2f(900,4700),FVector2f(18500,3300),Distance));
     }
     Audio->Play();
-    if (FParse::Param(FCommandLine::Get(),TEXT("Dock04Audio")))
-        UE_LOG(LogTemp,Display,TEXT("PB Audio slot=%d room=%d take=%d local=%d blocked=%d"),Slot,Room,Take,Local,Blocked);
+    if (DockSound::TraceMix())
+        UE_LOG(LogTemp,Display,TEXT("PB Audio slot=%d room=%d take=%d local=%d blocked=%d distance=%.0f"),Slot,Room,Take,Local,Blocked,Distance);
     return true;
 }
 
@@ -320,28 +414,10 @@ void ADock04State::TickShiftCues()
             const float Period=(bLeaving || Final)?.72f:1.6f;
             const float Glow=.5f+.5f*FMath::Cos(2.f*PI*Left/Period);
             for (const auto& Lamp:TailLamps) Lamp->SetIntensity(1.4f+12.f*Glow*Glow);
-            if (Now>=NextEngineBeat)
-            {
-                Play(*GetWorld(),FruitCo::VanLoading,EVoice::Motor,bLeaving?.42f:.23f,true,bLeaving?.85f:.63f);
-                NextEngineBeat=Now+.23f;
-            }
         }
     }
-    const float End=DrillEnds.IsEmpty()?0.f:DrillEnds[0];
-    const FVector Safe=FruitCo::Objective_Payroll+FVector(0,0,112);
     if (DeliveryUntil>Now && !bHeardCall) Play(*GetWorld(),FruitCo::Intercom,EVoice::Chime,.65f);
     bHeardCall=DeliveryUntil>0;
-    if (bSecurityOff && !bHeardCut) Play(*GetWorld(),FruitCo::SecurityPanel,EVoice::Scanner,.6f);
-    bHeardCut=bSecurityOff;
-    if (LoadedCount() && !bHeardLoad) Play(*GetWorld(),FruitCo::VanLoading,EVoice::Bolt,.85f);
-    bHeardLoad=LoadedCount()!=0;
-    if (End>Now && Now>=NextMotor)
-    {
-        Play(*GetWorld(),Safe,EVoice::Motor,.42f);
-        NextMotor=Now+.22f;
-    }
-    if (LastDrillEnd>0 && End==0 && OpenSafes) Play(*GetWorld(),Safe,EVoice::Bolt,.88f);
-    LastDrillEnd=End;
     const bool Changed=SecurityLevel!=LastSignal;
     if (Changed) NextShiftCue=Now;
     if (Changed || SecurityLevel==2)
@@ -350,19 +426,11 @@ void ADock04State::TickShiftCues()
             SecurityLevel==3?230.f:0.f;
         for (const auto& Lamp:WarningLights) Lamp->SetIntensity(Power);
     }
-    if (Now>=NextShiftCue && !(bSecurityOff && SecurityLevel>=2))
+    if (SecurityLevel==2 && !bSecurityOff && Now>=NextShiftCue)
     {
-        if (SecurityLevel==2)
-        {
-            Play(*GetWorld(),FVector(-1780,220,245),EVoice::Horn,.52f);
-            Play(*GetWorld(),FVector(1610,0,245),EVoice::Horn,.52f);
-        }
-        else if (!SecurityLevel)
-        {
-            Play(*GetWorld(),FVector(160,880,105),EVoice::Scanner,.15f);
-            Play(*GetWorld(),FVector(2210,-140,100),EVoice::Motor,.2f);
-        }
-        NextShiftCue=Now+(SecurityLevel==2?(EscalateAt-Now<4?.65f:1.45f):7.f);
+        Play(*GetWorld(),FVector(-1780,220,245),EVoice::Horn,.36f);
+        Play(*GetWorld(),FVector(1610,0,245),EVoice::Horn,.36f);
+        NextShiftCue=Now+(EscalateAt-Now<4?.65f:1.45f);
     }
     if ((ClosedRoutes&1) && !(LastBarriers&1))
         Play(*GetWorld(),FruitCo::Shutter_Dock04_4_0x4_2,EVoice::Bolt,.9f);
@@ -373,3 +441,5 @@ void ADock04State::TickShiftCues()
 }
 
 #include "DockBreath.inl"
+
+#include "DockSoundscape.inl"

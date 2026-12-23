@@ -1,4 +1,6 @@
 #include "CoopMovement.h"
+#include "CoopRange.h"
+#include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "RangeMovement.h"
 
@@ -62,6 +64,10 @@ void UCoopMovement::UpdateFromCompressedFlags(uint8 Flags)
 float UCoopMovement::GetMaxSpeed() const
 {
     if (!CharacterOwner || !IsMovingOnGround()) return Super::GetMaxSpeed();
+    // Enforce the same session permission when replaying a client's saved moves.
+    if (const auto* Op=Cast<ACoopOperator>(CharacterOwner))
+        if (const auto* Rules=GetWorld()->GetGameState<ACoopRangeState>();
+            Rules && Rules->OperatorAccess(*Op)==EOperatorAccess::Inactive) return 0.f;
     FVector Input = Acceleration.GetSafeNormal2D();
     if (Input.IsNearlyZero()) Input = CharacterOwner->GetActorForwardVector();
     const FVector Local = CharacterOwner->GetActorRotation().UnrotateVector(Input);

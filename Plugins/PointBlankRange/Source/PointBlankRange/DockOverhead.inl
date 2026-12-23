@@ -27,7 +27,8 @@ static void CeilingLight(FDockBuilder& M,FVector P,uint32 Tint,float Power,float
     const double Ceiling=P.Z>400 ? 918. : (P.X==-2250 ? 362. : 375.);
     for (double X:{P.X-56,P.X+56}) Hanger(M,X,P.Y,Base.Z+19,Ceiling);
 
-    // The downward source follows the twin tubes. Keep the strips shadowless.
+    // The downward source follows the twin tubes. Only key work areas
+    // need large dynamic shadow maps. Other strips provide diffuse fill.
     auto* Fixture=NewObject<URectLightComponent>(M.Owner);
     Fixture->SetMobility(EComponentMobility::Movable);
     Fixture->SetWorldLocationAndRotation(Base-FVector(0,0,4),FRotator(-90,90,0));
@@ -41,7 +42,14 @@ static void CeilingLight(FDockBuilder& M,FVector P,uint32 Tint,float Power,float
     Fixture->SetSourceHeight(20.f);
     Fixture->SetAttenuationRadius(Reach);
     Fixture->SetSpecularScale(P.Z<=460 ? .28f : .66f);
-    Fixture->SetCastShadows(false);
+    const bool Key=SceneFinish::Active() && ((P.X==-2250 && P.Y==720) ||
+        (P.X==-1250 && P.Y==-540) || (P.X==2300 && P.Y==-540) || (P.X==700 && P.Y==720));
+    Fixture->SetCastShadows(Key);
+    if (SceneFinish::Active())
+    {
+        Fixture->SetVolumetricScatteringIntensity(Key?.52f:.1f);
+        if (Key) SceneFinish::Contact(*Fixture,11.f);
+    }
     Fixture->RegisterComponent();
 }
 

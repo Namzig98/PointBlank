@@ -10,7 +10,8 @@ const int32 Cargo=State->CargoValue();
 const FLinearColor Pen=Tone(24,42,46),Faint=Tone(92,108,108);
 const TCHAR* Titles[][2]={{TEXT("CREW"),TEXT("WIPED OUT")},{TEXT("MISSED"),TEXT("THE VAN")},{TEXT("NO"),TEXT("PAYDAY")},{TEXT("TRAINING"),TEXT("DONE")},{TEXT("CLEAN"),TEXT("GETAWAY")},{TEXT("HEAVY"),TEXT("HAUL")},{TEXT("GOT"),TEXT("AWAY")},{TEXT("HALF"),TEXT("A CUT")}};
 const auto& Heading=Titles[!Won?(State->Outcome==2?0:Payroll?1:2):PC->ExitResult==2?1:PC->ExitResult==3?7:Training?3:!Alarmed?4:PC->StyleBonus>0?5:6];
-const TCHAR* Status=PC->ExitResult==1?TEXT("You made the van."):PC->ExitResult==2?TEXT("The van left without you, so there's no cut."):
+const TCHAR* Status=State->bSettlementPending && PC->HasAuthority()?TEXT("Save pending. Left Shift + F5 leaves unsaved."):
+    PC->bBankError?TEXT("Save failed. Waiting for host retry."):PC->ExitResult==1?TEXT("You made the van."):PC->ExitResult==2?TEXT("The van left without you, so there's no cut."):
     PC->ExitResult==3?TEXT("You were killed. The crew got out, so you get half."):
     PC->ExitResult==4?(State->Outcome==2?TEXT("Nobody got out. What you carried is gone."):TEXT("The van left with nothing worth paying for.")):TEXT("Counting it up.");
 const float Reveal=FMath::InterpEaseOut(0.f,1.f,FMath::Clamp(PC->ReportAge/.75f,0.f,1.f),3.f);
@@ -178,7 +179,7 @@ if (Paid)
 Art(EArt::Logo,RC+134,Y+633,166,166*.2875f);
 if (PC->HasAuthority())
 {
-    const FString Go=DockDev::Enabled(*State)?TEXT("Run it again"):TEXT("Back to the garage");
+    const FString Go=State->bSettlementPending?TEXT("Retry saves and return"):DockDev::Enabled(*State)?TEXT("Run it again"):TEXT("Back to the garage");
     Hint(R-HintWidth(TEXT("F5"),Go,27),Y+646,TEXT("F5"),Go,27,White);
 }
 else Redline->Label(R,Y+646,TEXT("The host takes everyone back"),White,24,false,true);

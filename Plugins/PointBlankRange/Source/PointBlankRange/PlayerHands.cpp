@@ -1,4 +1,5 @@
 #include "PointBlankRange.h"
+#include "SceneFinish.h"
 #include "HandFits.h"
 #include "Camera/CameraComponent.h"
 #include "Animation/AnimationPoseData.h"
@@ -18,6 +19,7 @@ void ARangeShooter::SetupHands()
     Arms->SetSkinnedAssetAndUpdate(Mesh,true);
     Arms->SetRelativeLocationAndRotation(FVector(-23,0,-164),FRotator(0,-90,0));
     auto* Fabric=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/RangeWeapons/M_RangeGlove.M_RangeGlove"));
+    Fabric=SceneFinish::Material(TEXT("GloveDetail"),Fabric);
     for(int I=0;Fabric && I<Arms->GetNumMaterials();++I)
     {
         auto* M=UMaterialInstanceDynamic::Create(Fabric,Arms);
@@ -37,7 +39,7 @@ void ARangeShooter::SetupHands()
             || Path.IsEmpty() || Path==TEXT("None")) continue;
         UAnimSequence* Clip=Cast<UAnimSequence>(FSoftObjectPath(Path).TryLoad());
         if(!Clip || !Clip->GetSkeleton() || Clip->GetSkeleton()!=Mesh->GetSkeleton()
-            || Clip->GetAdditiveAnimType()!=AAT_None || !Clip->IsValidToPlay() || Clip->GetNumberOfSampledKeys()<2)
+            || Clip->GetAdditiveAnimType()!=AAT_None || !(Clip->GetPlayLength()>0.f) || Clip->GetNumberOfSampledKeys()<2)
         {
             UE_LOG(LogTemp,Warning,TEXT("First-person reload %s rejected %s; using procedural hands"),Keys[Slot],*Path);
             continue;
@@ -178,6 +180,46 @@ void ARangeShooter::PoseProceduralHands(double T)
         const FQuat Level=GripSpace.InverseTransformRotation(Heading.Quaternion());
         OffHand.Frame=FQuat::Slerp(OffHand.Frame,FQuat::Slerp(Level,Floor,Locomotion.Pull)*Palm,Crawl);
     }
+    double Squeeze=0.;
+    if(Gesture.Reach>0.)
+    {
+        const bool Pulling=Gesture.Action==EOperatorGesture::Pull;
+        const bool Pushing=Gesture.Action==EOperatorGesture::Push;
+        const bool Mounting=Gesture.Action==EOperatorGesture::Mount;
+        const double Held=FMath::SmoothStep(.20,Gesture.Release,Gesture.Age);
+        const double Press=FMath::Sin(PI*Held);
+        const double ReachWeight=Gesture.Reach;
+        Squeeze=FMath::SmoothStep(.15,.23,Gesture.Age)*
+            (1.-FMath::SmoothStep(Gesture.Release-.04,Gesture.Release+.06,Gesture.Age));
+
+        // Aim toward the actual contact point. Clamp long-distance interactions
+        // into reach instead of stretching the operator or pulling the camera.
+        const FQuat Basis=Inspection.Active?FRotator(0.,Aim.Yaw,0.).Quaternion():View->GetComponentQuat();
+        const FVector Origin=Inspection.Active?GetActorLocation()-FVector(0.,0.,Locomotion.Depth):View->GetComponentLocation();
+        const FVector LocalTarget=Basis.UnrotateVector(Gesture.Target-Origin);
+        const FVector Direction=LocalTarget.GetSafeNormal();
+        const double Forward=FMath::Clamp(LocalTarget.X-7.,35.,52.);
+        FVector Point(Forward,FMath::Clamp(Direction.Y*Forward,-25.,-5.),
+            FMath::Clamp(Direction.Z*Forward,Inspection.Active?-48.:-30.,Inspection.Active?8.:-7.));
+        if(Pulling) Point+=FVector(-9.,-3.,13.)*Held;
+        else if(Pushing)
+        {
+            // Meet the handle at its actual height, even when the target is
+            // farther forward than the wrist can reach.
+            if(Inspection.Active) Point.Z=FMath::Clamp(LocalTarget.Z+5.,-49.,-12.);
+            Point+=FVector(9.,1.,-3.)*(Held-1.);
+        }
+        else if(Mounting) Point+=FVector(2.*Press,1.5*Press,10.-5.*Held);
+        else Point+=FVector(3.5*Press,0.,-5.-3.*Held);
+
+        const FVector Axis=FVector(1.,.14,(Point.Z+20.)*.012+(Pulling?.24:0.)).GetSafeNormal();
+        const FVector Edge=Pulling?FVector(0.,.88,.48):Pushing?FVector(0.,.55,.83):FVector::UpVector;
+        const FQuat Palm=FRotationMatrix::MakeFromXZ(Axis,Edge).ToQuat();
+        const FVector ContactPoint=GripSpace.InverseTransformPosition(Origin+Basis.RotateVector(Point));
+        const FVector Clearance=GripSpace.InverseTransformVectorNoScale(Basis.RotateVector(FVector(-4.,-8.,-3.)));
+        OffHand.Knuckle=FMath::Lerp(OffHand.Knuckle,ContactPoint,ReachWeight)+Clearance*(4.*ReachWeight*(1.-ReachWeight));
+        OffHand.Frame=FQuat::Slerp(OffHand.Frame,GripSpace.InverseTransformRotation(Basis*Palm),ReachWeight);
+    }
     // Bake-only keys. Clear the grip heel in a shallow arc, square up
     // for the pull, then roll the palm out as the fresh magazine seats.
     const double SweepOut=Author?Ease(.025,.097)*(1.-Ease(.097,.18)):0.;
@@ -308,8 +350,13 @@ void ARangeShooter::PoseProceduralHands(double T)
                     (Trigger?Pull*(Link?6.:1.5):0.);
                 const double Pitch=FMath::Lerp(FMath::Lerp(From[J+1],To[J+1],Turn),Thumb?(36.-48.*Spread):0.,Release)+
                     IndexOut*5.+Catch*7.-Withdraw*(Link==0?2.3:Link==1?16.9:5.7);
-                const double Plant=Left?Crawl:0.;
-                const double Angle=FMath::DegreesToRadians(FMath::Lerp(Bend,Thumb?24.:4.,Plant));
+                const double Plant=Left?FMath::Max(Crawl,Gesture.Reach):0.;
+                // Lead a switch press with the index. Hook the other fingers
+                // under a lid or close them around the tool before pulling.
+                const bool Pointing=Gesture.Action==EOperatorGesture::Press && Finger==0;
+                const double Curl=Gesture.Action==EOperatorGesture::Push || Pointing?0.:
+                    (Gesture.Action==EOperatorGesture::Press?24.:39.)*Squeeze;
+                const double Angle=FMath::DegreesToRadians(FMath::Lerp(Bend,Thumb?24.:4.+Curl*(Link+.3),Plant));
                 const double Elevation=FMath::DegreesToRadians(FMath::Lerp(Pitch,Thumb?38.:3.-Finger*2.,Plant));
                 const FVector Target(FMath::Cos(Angle)*FMath::Cos(Elevation),
                     -Side*FMath::Sin(Angle)*FMath::Cos(Elevation),FMath::Sin(Elevation));

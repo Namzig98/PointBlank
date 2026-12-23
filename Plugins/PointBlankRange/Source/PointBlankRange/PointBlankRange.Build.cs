@@ -7,8 +7,9 @@ public class PointBlankRange : ModuleRules {
  RuntimeDependencies.Add("$(PluginDir)/Resources/Dock04/*.png", StagedFileType.UFS);
  PrivateDependencyModuleNames.Add("AIModule");
  PrivateDependencyModuleNames.Add("AudioMixer");
- PrivateDependencyModuleNames.Add("SlateCore");
- PrivateDependencyModuleNames.Add("Slate");
+ PrivateDependencyModuleNames.AddRange(new[]{"SlateCore","Slate","MoviePlayer","RenderCore"});
+ foreach (var Name in new[]{"Garage","Compound-Firefight"})
+     RuntimeDependencies.Add("$(ProjectDir)/Docs/Art/Style-B/"+Name+".png", StagedFileType.UFS);
  RuntimeDependencies.Add("$(PluginDir)/Resources/Dock04/HUD/*.png", StagedFileType.UFS);
  // Interface fonts and their licences ship as loose files.
  RuntimeDependencies.Add("$(PluginDir)/Resources/Dock04/Fonts/*.ttf", StagedFileType.NonUFS);

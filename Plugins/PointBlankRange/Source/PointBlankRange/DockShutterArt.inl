@@ -29,6 +29,7 @@ static bool ShutterLeaf(FDockBuilder& Map,UStaticMeshComponent* Door,bool AlongY
     const FVector Size=Door->GetComponentScale()*100.;
     auto* Leaf=NewObject<UStaticMeshComponent>(Map.Owner);
     Leaf->SetStaticMesh(Mesh);
+    SceneFinish::Art(*Leaf);
     Leaf->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Leaf->SetCanEverAffectNavigation(false);
     Leaf->SetGenerateOverlapEvents(false);

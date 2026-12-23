@@ -121,7 +121,9 @@ bool FDockNavigation::WarehousePath(const AActor& Guard,EDockMove Move,FVector T
         }
         else
         {
-            for (FVector P:{FVector(-750,1080,Deck),FVector(340,1080,Deck),FVector(655,-132,Deck),FVector(470,86,Deck),FVector(975,-650,Deck)})
+            // At the front rail, stand just inside the deck so the lowered
+            // sightline clears the top bar without relaxing weapon traces.
+            for (FVector P:{FVector(-750,1045,Deck),FVector(340,1045,Deck),FVector(655,-132,Deck),FVector(470,86,Deck),FVector(975,-650,Deck)})
             {
                 const FVector End=Target+(P-Target).GetSafeNormal()*90;
                 if (World.LineTraceTestByChannel(P+FVector(0,0,154),End,ECC_Visibility,Query) ||

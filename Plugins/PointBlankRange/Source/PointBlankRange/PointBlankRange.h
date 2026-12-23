@@ -10,6 +10,26 @@
 #include "RangeMovement.h"
 #include "PointBlankRange.generated.h"
 
+// One short cosmetic beat, played locally on each operator rig. No gameplay clock
+// or inventory state depends on this pose.
+enum class EOperatorGesture : uint8 { Press, Mount, Pull, Push };
+struct FOperatorGesturePose
+{
+    EOperatorGesture Action=EOperatorGesture::Press;
+    FVector Target=FVector::ZeroVector;
+    double Age=1.,Release=0.,Reach=0.,Lower=0.;
+    uint8 Slot=0;
+
+    void Advance(double Dt,bool Interrupted)
+    {
+        if (Age>=1.) return;
+        Age+=Dt;
+        if (Interrupted) Age=1.;
+        Reach=FMath::SmoothStep(.035,.20,Age)*(1.-FMath::SmoothStep(Release,Release+.20,Age));
+        Lower=FMath::SmoothStep(0.,.17,Age)*(1.-FMath::SmoothStep(Release+.055,Release+.25,Age));
+    }
+};
+
 // Signed side in Manny component space, +1 left, -1 right.
 struct FRangeStance
 {
@@ -322,6 +342,7 @@ public:
         float Age=1, Side=0, Power=1;
     };
     FDischarge Pulses[3];
+    FOperatorGesturePose Gesture;
     double StrikeTime=-1;
     float StrikeStrength=0, StrikeSide=0;
     struct FEjectedCase

@@ -10,6 +10,8 @@ class UDockManifest : public UGameInstanceSubsystem
     GENERATED_BODY()
 public:
     TMap<FString,int32> Outbound;
+    // Return travel has no loadout transaction. Remember only the expected seats.
+    TSet<FString> Returning;
 };
 
 // One local account per profile. Only completed server awards enter the journal.
@@ -21,7 +23,7 @@ public:
     static UDockBank* OpenLocal(FString& Slot);
     static UDockBank* OpenOrCreate(const FString& Slot);
     static UDockBank* LoadExisting(const FString& Slot);
-    bool SaveTo(const FString& Slot);
+    bool SaveTo(const FString& Slot,bool SimulateLostAck=false,bool SimulateShortWrite=false);
     bool EnsureSaved(const FString& Slot);
 
     UPROPERTY() bool bTrained=false;

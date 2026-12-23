@@ -6,6 +6,8 @@
 
 Polish the Garage, Tutorial and Night Shift. Park the district contracts and Dollhouse. Keep development ranges available for regression testing. See the [live board](Task-Board.md) and [game design](Game-Design.md#30-minute-vertical-slice).
 
+See the [playable checklist](Slice-Checklist.md) for the build, reproducible checks and open human review.
+
 ## Session review
 
 Proposed timing for an uncoached first session. The tutorial can be skipped. Night Shift has a ten-minute limit per attempt. The second attempt is optional. Record actual times and avoid padding.

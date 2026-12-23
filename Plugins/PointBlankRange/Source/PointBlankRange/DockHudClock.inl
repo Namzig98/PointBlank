@@ -19,6 +19,7 @@ else
         Redline->Headline(Far,Y,Money(Cut),Loaded?Gold:Muted,44,2);
         Redline->Label(Far-CutW-16,Y+12,TEXT("Your cut"),White,23,false,true,false,true);
         const FString Bonus=!Loaded?FString(TEXT("Nobody is paid until the payroll is in")):
+            HalfShare?FString(TEXT("Half share if the crew escapes")):
             !Alarmed?FString(TEXT("$600 of that is for no alarm")):
             Premium?FString(TEXT("$600 of that is for a heavy haul")):
             FString::Printf(TEXT("%s more in extras adds $600"),*Money(3000-Extras));

@@ -129,6 +129,12 @@ void ADock04Controller::GarageHit(FVector2D Point,float Width,float Height,bool 
 
 void ADock04Controller::ConfirmGarageSelection(bool StashPurchase)
 {
+    if (HQPanel==4 && HQSelection==0)
+    {
+        if (const auto* Garage=GetWorld()->GetGameState<ADockGarageState>())
+            ServerReady(Garage->PlanRevision,Kit,!bReady);
+        return;
+    }
     if (HQPanel==3 || HQPanel==4) { ServerStation(HQPanel,HQSelection); return; }
     if (HQPanel!=1 && HQPanel!=2 && HQPanel!=HQ::LoadoutPanel) return;
     const int Index=HQSelection+(HQPanel==2?3:HQPanel==HQ::LoadoutPanel?1:0);
@@ -141,6 +147,12 @@ void ADock04Controller::ConfirmGarageSelection(bool StashPurchase)
 
 bool ADock04Controller::GarageInput(const FInputKeyEventArgs& Params)
 {
+    // Never open an invisible station or consume the profile retry key.
+    if (bLocalProfileError || bBankError)
+    {
+        if (HQPanel) SetGaragePanel(0);
+        return false;
+    }
     const auto Key=Params.Key;
 #include "DockGearDrag.inl"
     if (HQPanel && Params.Event==IE_DoubleClick && Key==EKeys::LeftMouseButton) return true;

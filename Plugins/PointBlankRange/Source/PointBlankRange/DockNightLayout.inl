@@ -135,6 +135,12 @@ void Build(FDockBuilder& Map)
         Map.Box({X,1030,108},{126,72,12},Chalk,0,false);
         Map.Box({X,1030,70},{9,72,140},Teal,0,false);
     }
+    if (SceneFinish::Active())
+    {
+        // Mask the gap below the raised loading floor without changing collision.
+        Map.Box({-2450,2011,-62},{540,46,126},Iron,0,false);
+        Map.Light({-3760,2115,219},78,480,0xFFCF91);
+    }
     for (double X:{-3760.,-4320.})
     {
         Map.Box({X,2040,102},{32,14,444},Deep,0,false);

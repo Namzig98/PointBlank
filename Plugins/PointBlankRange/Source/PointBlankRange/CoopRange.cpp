@@ -1,4 +1,5 @@
 #include "CoopRange.h"
+#include "SceneFinish.h"
 #include "CombatLab.h"
 #include "Components/ChildActorComponent.h"
 #include "Components/AudioComponent.h"
@@ -207,6 +208,30 @@ void ACoopOperator::OnEndCrouch(float Adjust, float ScaledAdjust)
     if (Eyes) Eyes->SetWorldLocation(EyePosition());
 }
 
+void ACoopOperator::PlayInteraction(FVector Target,EOperatorGesture Action)
+{
+    if (HasAuthority() && !Life && !bReloading && !Target.ContainsNaN())
+        ShowInteraction(Target,uint8(Action));
+}
+
+void ACoopOperator::ShowInteraction_Implementation(FVector_NetQuantize Target,uint8 Action)
+{
+    if (!Rig || Life || bReloading || bAimView || Action>uint8(EOperatorGesture::Push)) return;
+    auto& Pose=Rig->Gesture;
+    // A single transfer can stow several items. Do not reset a moving wrist.
+    if (Pose.Age<Pose.Release+.25) return;
+    Pose.Action=EOperatorGesture(Action);
+    Pose.Target=Target;
+    Pose.Age=0.;
+    Pose.Slot=WeaponSlot;
+#if !UE_BUILD_SHIPPING
+    if (FParse::Param(FCommandLine::Get(),TEXT("NightCheck")))
+        UE_LOG(LogTemp,Display,TEXT("NS14 interaction kind=%d local=%d"),int(Action),IsLocallyControlled());
+#endif
+    Pose.Release=Pose.Action==EOperatorGesture::Mount?.52:Pose.Action==EOperatorGesture::Pull?.45:
+        Pose.Action==EOperatorGesture::Push?.43:.34;
+}
+
 void ACoopOperator::UpdatePresentation(float Dt)
 {
     Low = FMath::FInterpConstantTo(Low, (Life || bIsCrouched) ? 1.f : 0.f, Dt, 2.2f);
@@ -218,6 +243,15 @@ void ACoopOperator::UpdatePresentation(float Dt)
     if (!Rig || Dt <= 0) return;
     auto* Viewer = GetWorld()->GetFirstPlayerController();
     const bool External = !Viewer || Viewer->GetViewTarget() != this;
+    if (External!=Rig->Inspection.Active && SceneFinish::Active())
+    {
+        // The owner has a near-camera arm rig and collapsed neck joints.
+        // Only the actual assembled teammate casts a full body silhouette.
+        Rig->PlayerBody->SetCastShadow(External);
+        Rig->Weapon->SetCastShadow(External);
+        Rig->Slide->SetCastShadow(External);
+        Rig->Magazine->SetCastShadow(External);
+    }
     if (!External) Rig->EndInspection();
     Rig->Inspection.Active = External;
     // Spectating a teammate must never rotate the spectator's own body.
@@ -254,6 +288,7 @@ void ACoopOperator::UpdatePresentation(float Dt)
         PredictedShot = 0;
     }
     SeenShots = Shots;
+    Rig->Gesture.Advance(Dt,Life || bAimView || bReloading || WeaponSlot!=Rig->Gesture.Slot || Rig->SinceShot<.10f);
     Rig->Recoil->WeaponOffset = Spring.Weapon();
     Rig->UpdatePlayerBody(Dt);
     if (!External) Rig->View->SetWorldLocation(EyePosition());
@@ -356,6 +391,8 @@ void ACoopOperator::ServerEquip_Implementation(uint8 Slot)
 
 void ACoopOperator::CycleView(APlayerController* PC)
 {
+    const auto* State=GetWorld()->GetGameState<ACoopRangeState>();
+    if (Life!=2 && (!State || !State->AllowsLiveSpectating())) return;
     TArray<ACoopOperator*> Crew;
     for (TActorIterator<ACoopOperator> It(GetWorld()); It; ++It)
         if (It->GetPlayerState() && !It->Life) Crew.Add(*It);

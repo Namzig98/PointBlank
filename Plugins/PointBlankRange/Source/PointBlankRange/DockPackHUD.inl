@@ -123,7 +123,7 @@ if (PC->bPacking && !Op->Life)
     // Bag. Its head line answers the question you opened it for: what am I carrying, and does more fit?
     const float BagTop=GridY-60,BagH=(Pack.BagRows*154+204)*.5f;
     Layer(Expanded?EArt::Duffel4:EArt::Duffel3,GridX-32,BagTop,369,BagH);
-    Redline->Headline(X0+Left,Y0+BagTop-66,Money(StashValue(*State,*Op)),Gold,38);
+    Redline->Headline(X0+Left,Y0+BagTop-66,Money(State->IsTraining()?(PC->bTrained?0:ADock04State::TrainingAward):StashValue(*State,*Op)),Gold,38);
     Print(Right,BagTop-74,FString::Printf(TEXT("%d of %d cells full"),Load,Capacity),Load>=Capacity?Gold:White,21,true,true);
     if (State->IsNightShift() && !(State->Progress&Delivered) && State->Carrier!=Op)
         Print(Right,BagTop-47,PayrollFits?TEXT("Payroll still fits"):TEXT("No room for the payroll"),PayrollFits?Mint:Red,20,true,true);
@@ -153,7 +153,7 @@ if (PC->bPacking && !Op->Life)
     const float Under=BagTop+BagH+4;
     if (State->IsTraining())
     {
-        Print(Left,Under,TEXT("You only need the marked bills."),Mint,20,true);
+        Print(Left,Under,PC->bTrained?TEXT("Practice only. Award already claimed."):TEXT("Board with the marked bills to earn it."),Mint,20,true);
         Print(Left,Under+27,TEXT("Anything else is practice and pays nothing."),White,19);
     }
     if (State->OrderTypes.Num()==2)
@@ -233,8 +233,13 @@ if (PC->bPacking && !Op->Life)
     Redline->Headline(X0+45,Y0+752,FString::FromInt(PC->Health),Hurting?Red:White,34);
     Slashes(X0+118,Y0+752,25,PC->Health*.25f,7.5f,32,Hurting?Red:White);
     Glyph(EArt::IconVan,X0+336,Y0+754,32,White);
-    Redline->Headline(X0+380,Y0+755,Money(State->CargoValue()),Gold,28);
-    Print(392+Redline->HeadlineWidth(Money(State->CargoValue()),28),755,(State->Progress&Delivered)?TEXT("payroll is in"):TEXT("no payroll yet"),White,21,true);
+    if (State->IsTraining())
+        Print(380,755,(State->Progress&Delivered)?TEXT("bills loaded"):TEXT("no bills yet"),White,21,true);
+    else
+    {
+        Redline->Headline(X0+380,Y0+755,Money(State->CargoValue()),Gold,28);
+        Print(392+Redline->HeadlineWidth(Money(State->CargoValue()),28),755,(State->Progress&Delivered)?TEXT("payroll is in"):TEXT("no payroll yet"),White,21,true);
+    }
     Print(640,755,BoxPanel && !IsFind(Drag)?FString(TEXT("The payroll can't go in a box")):
         Full?FString(TEXT("Doesn't fit there")):
         Store?FString(TEXT("Let go to put it back")):

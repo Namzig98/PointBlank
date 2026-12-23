@@ -39,6 +39,10 @@ public:
     UPROPERTY(Replicated) EDockDuty Duty=EDockDuty::Defend;
     bool ReceiveShot(const FHitResult& Hit,uint8 Slot);
     UPROPERTY(Replicated) uint8 Post=0;
+    // Presentation reads the same remembered point and shelter decision on every peer.
+    FVector LookPoint() const { return Focus; }
+    UPROPERTY(Replicated) uint8 ShelterPose=0;
+    UPROPERTY(Replicated) FVector_NetQuantize100 LimbPose=FVector(1,1,0);
     bool Alerted() const { return Alert!=EDockAlert::Patrol; }
     UPROPERTY(Replicated) bool bDown=false;
     UPROPERTY(Replicated) int32 Reports=0;

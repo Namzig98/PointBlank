@@ -178,6 +178,17 @@ void ARangeShooter::PresentCharacter()
             Goal.X+=ArcWeight*(3.+26.*Up);
             Goal.Y+=ArcWeight*Arc*(Pistol?2.:6.);
         }
+        if(Gesture.Lower>0.)
+        {
+            // Keep the one-handed carry beside the chest on steep looks.
+            // When loading cargo, free the support hand and tuck the long
+            // gun beside the right hip before the cargo slides past the body.
+            const bool Push=Gesture.Action==EOperatorGesture::Push;
+            const FRotator Low=Push?FRotator(-61.+Aim.Pitch*.07,23.,-12.):FRotator(-32.+Aim.Pitch*.11,7.,-10.);
+            const FVector Carry=Push?FVector(24.,Pistol?25.:31.,-47.-PoseDepth):FVector(Pistol?32.:39.,19.,-37.-PoseDepth);
+            Target=FQuat::Slerp(Target,Eye.Inverse()*Facing.Quaternion()*Low.Quaternion(),Gesture.Lower);
+            Goal=FMath::Lerp(Goal,Carry,Gesture.Lower);
+        }
         const FQuat Delta=FQuat::Slerp(FQuat::Identity,Target*Weapon->GetRelativeRotation().Quaternion().Inverse(),Standing);
         const FVector Pivot=Weapon->GetRelativeLocation()*Grip->GetRelativeScale3D();
         const FVector Shift=Eye.UnrotateVector(Facing.RotateVector((Goal-Gun)*Standing));
@@ -193,6 +204,9 @@ void ARangeShooter::PresentCharacter()
             Magazine->AddWorldOffset(PocketShift);
         }
     }
+    // The remote carry has just moved the grip parent. Re-solve the free
+    // hand against its world target in this final frame, before copying bones.
+    if(Gesture.Reach>0.) PoseHands(0.,FTransform::Identity);
     // Use the live camera-space arms, including reload and finger motion.
     // Rebase at each shoulder to keep the hand/weapon relation in world space.
     for(FName Name:{FName("upperarm_l"),FName("upperarm_r")})
@@ -255,7 +269,11 @@ void ARangeShooter::PresentCharacter()
                 const FVector Preferred=FMath::Lerp(RunPole,AimPole,Down);
                 const FVector Raised=Facing.RotateVector(FVector(.8,Left?-.8:.8,-.25))-Neutral;
                 const FVector ServicePole=Facing.RotateVector(FVector(-.35,Left?-.8:.72,-1.))-.48*Neutral;
-                const FVector BendTarget=FMath::Lerp(FMath::Lerp(Preferred,Raised,Above),ServicePole,Service);
+                FVector BendTarget=FMath::Lerp(FMath::Lerp(Preferred,Raised,Above),ServicePole,Service);
+                // Keep the firing elbow behind the relaxed grip as the other
+                // arm reaches. The aimed wrist pole would flare it above the ribs.
+                const double Push=!Left && Gesture.Action==EOperatorGesture::Push?Gesture.Lower:0.;
+                if(Push>0.) BendTarget=FMath::Lerp(BendTarget,Facing.RotateVector(FVector(-.85,.28,-1.)),Push);
                 const FVector Pole=FMath::Lerp((Old-End).GetSafeNormal(),BendTarget,Solve);
                 const FVector Bend=FVector::VectorPlaneProject(Pole,Dir).GetSafeNormal();
                 FVector Joint=Root+Along*Dir+FMath::Sqrt(FMath::Max(0.,A*A-Along*Along))*Bend;
@@ -265,7 +283,7 @@ void ARangeShooter::PresentCharacter()
                     // Let the shoulder retract while holding both segment lengths.
                     const FVector Forearm=(End-Joint).GetSafeNormal();
                     const double Angle=FMath::Acos(FMath::Clamp(FVector::DotProduct(Forearm,Neutral),-1.,1.));
-                    const double Excess=Angle-FMath::DegreesToRadians(40.);
+                    const double Excess=Angle-FMath::DegreesToRadians(40.+15.*Push);
                     if(Excess>0.)
                     {
                         const double Ease=FMath::SmoothStep(0.,.16,Excess)*Solve;

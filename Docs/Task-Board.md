@@ -8,6 +8,41 @@
 
 Integration owns the [player and mission boundaries](Technical-Standards.md#player-and-mission-boundaries). Level design owns the Night Shift layout separately. Keep the current playable layout available through review of the Blender pass.
 
+## VS-02 · Rendering pass and playable review
+
+**23 December · Deployment and verification** — Anthony approved the visual playtest and requested synchronized loading before the development push. Can the crew start together with a clear view and the entire clock? Base `e271df5` plus the approved working build. VS-02-A Multiplayer reviewed travel, VS-02-B QA reviewed timing. Integration owns code, presentation and tests. Use the existing Style B Garage and Compound PNGs read-only. Review the first delayed four-player start, then compare packaged routes and frame times. Require an equipped crew, responsive profile retry, no pre-start guard or timer activity, and a way past missing seats. Preserve the Garage ready vote, all nine ranges and existing saves.
+
+**Director’s priority during integration** — Bring the whole playable slice to a consistent lighting and surface standard. Can an operator read the van, aim, an approaching guard and the next opening through mixed lighting? Keep the current geometry, collision, art direction, player response and HUD. The final session sign-off now follows the visual retest. Continue the isolated settlement and tutorial checks alongside art.
+
+Integration owns the shared scene setup, local performance measurements and all **new** assets in `/Game/PointBlank/Rendering/`. The two environment cubes are built-in engine assets. The new files are surface maps named `T_PB_*` and material derivatives named `M_PB_*`. Source is in `ArtSource/Rendering`. Existing NS-06 and character binaries stay with their artists. Compare the Windows `600833d3b616` baseline, stock lighting and updated settings at the same cameras. Inspect material response, contact, mid-distance visibility, silhouettes and motion at play speed. Require the same routes to pass, and report frame time, hardware and any art still in blockout.
+
+**23 December · Packaged review** — Windows `39f078855ec2` passed solo, delayed four-operator deployment, loss of a loading guest, impaired departures, both stair routes and contested cargo. The host held combat and the full clock. A three-trip, four-process session recovered $7,080 after restart. The [measurements](VS-01.md#packaged-deployment-review) include a short 1080p comparison. Anthony prioritized the UI-02 handoff now. Integration will run both full benchmarks during UI verification. QA and Anthony retain the [uncoached and LAN checks](Slice-Checklist.md).
+
+## VS-01 and VS-02 · Garage to replay
+
+**Review question.** After seeing the first payout, can the crew explain what they kept, what they lost and whether they would risk a second entry? Integration owns the full session. Work began on c706da2 with NS-14 in progress. The local integration now includes e271df5 and its NS-06 warehouse update. Stay within Garage, Tutorial and Night Shift. Leave the other contracts and rift parked.
+
+| Owner | Player-facing result | Evidence to review |
+| --- | --- | --- |
+| Audio 11 · NS-15 | Hear movement through the warehouse, distinguish handling from the drill and hear the van countdown. | Compare close and occluded footsteps, rooms, weapons and the last five seconds. Listen for masking. |
+| UI 10 · NS-16 | Find dispatch, understand the first-clear award, choose a tool, pack the bills and board. | Check first and repeat prompts, host and guest instructions and short displays. |
+| Multiplayer 02 and Integration · NS-17 | Claim goods once, share an order, retry failed writes and return to the right account. | Race the same item, stow two different goods, leave a guest behind, then reload every profile. |
+| QA 12 and Integration · VS-02 | Finish an uninterrupted sequence, preserve earlier cash through failure and verify standalone startup. | [Checklist and test evidence](Slice-Checklist.md), [session record](VS-01.md). Keep human playtime separate from fixture time. |
+
+**Integration evidence.** The [updated session record](VS-01.md#integrated-warehouse-and-recovery-checks) covers physical stealth exits, four-process combat, stale votes, camera ownership, payment recovery and the initial Garage exposure comparison. The [checklist](Slice-Checklist.md) distinguishes normal-start tests, scripted routes, fault injection and open human review.
+
+**Decision.** Anthony owns acceptance of the feel, clarity and desire to replay. QA owns the first uninterrupted uncoached solo and four-person observations. No later milestone starts automatically.
+
+## NS-14 · Guard and operator animation | VS-01 · Session review
+
+Integration, Animation 06, Gameplay 01 and QA 12 on c706da2. Can a player tell when a guard is listening, searching or about to fire, and whether a hand interaction worked before reading the HUD? Keep shot rules, inventory ownership, mission timers, camera input and art assets unchanged. QA owns [matched checks and uncoached session notes](VS-01.md).
+
+**Playable review.** Approach a guard from the side, make noise, cross a doorway and break contact. Check gaze before weapon raise, gait into cover, presentation after injury and grip during fire. At the security panel press E. Search a case, start the drill with F, then load payroll with E. Check that the off hand leaves and returns to the weapon while a nearby teammate sees the same action. Repeat while aiming, reloading and firing to check priority.
+
+**Implementation.** Existing clips now blend with gaze, torso, arm and carry adjustments based on perceived cues. The guard shares shelter and leg state with clients. Generic operator gestures receive a world target from the server after accepted interactions. The switch, case inspection hatch, mounted drill and van cargo animate from mission state with collision disabled. The first inspection leaves the hatch open. These are procedural overlays with bounded reach. Cosmetic gestures can be lost in transit or skipped during another action. Exact hand contact across the full interaction radius, new authored clips and dedicated corner peeks remain outside this pass.
+
+**Evidence and handoff.** Unreal Win64 Development and architecture passed. See the [VS-01 integration retest](VS-01.md#ns-14-integration-retest) for captures, injury movement, attention, tutorial, solo settlement and four-process successes and failures. One scripted stealth attempt ended in a downed operator. Repeat trips with matched guard temperaments completed the route. Guest events establish delivery only. Anthony owns the feel review. QA still needs uncoached solo and four-person sessions.
+
 ## NS-13 · Loot and supplier progression
 
 Integration, Systems 09, UI 10 and QA 12 on 49c2739. Decide whether to detour for a [two-item order](Payroll-Night-Shift.md#ns-13--side-orders) or leave with payroll. Only stowed goods qualify. A surviving passenger should see $750 once, the [next supplier tier](Garage.md#ns-13--supplier-discounts) and an affordable upgrade after returning. Existing combat, loss, security, payroll and map rules stand.

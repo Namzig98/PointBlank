@@ -6,10 +6,12 @@ Run `Garage.cmd` for solo or `Garage.cmd host` for a four-seat listen server. Ot
 
 From the entrance, head right for planning and the weapon wall. Supplies are on the left near the entrance. Continue past the counter to the van. Walk up to a station and press **E**. Click a row to inspect it, then click the action button on the right to confirm. The wheel or **Up/Down** changes selection and **Enter** confirms. Right-click, click **Close**, or press **E** or **Esc** to leave.
 
-1. The host picks a contract at the planning table. The van shows the selected job before deployment. Selecting a contract resets everyone's ready status.
+1. The host picks a contract at the planning table. The van shows the selected job before deployment. Selecting a contract or revising its entry plan resets everyone's ready status. Each Ready or Cancel action refers to the plan and kit visible when you pressed it. A delayed vote cannot ready you for a different loadout or job.
 2. Buy and equip at the weapon wall and supply counter. Enter on owned kit moves it between stash and loadout. Changing kit cancels your ready status. Equipping a rifle stashes the other one.
-3. Everyone readies at the van. The host selects Launch heist.
+3. Everyone readies at the van. The host selects Launch heist. Check the destination on the loading screen. The crew count shows how many players have finished loading. Everyone starts together once the characters, gear and scene are ready. The job clock starts then, so waiting for a teammate costs no heist time. If you see **Profile unavailable**, press **F6** to retry.
 4. Secure the shipment and load the van. Use **V** to call departure once loaded. Get aboard before the deadline. The host presses **F5** at the results screen to bring the crew home.
+
+If registration fails, the game retries once. Use **F6** to retry the same profile again. A failed settlement gets one automatic retry and the host can press **F5** to retry before returning. **Left Shift + F5** abandons any payment that still cannot be saved. Do this only if the crew accepts losing that payment.
 
 ## NS-07 planning and replacement
 
@@ -81,17 +83,17 @@ In the Killhouse, use **E** on the teal CUT panel in the first combat room or le
 
 - The yellow dashes mark camera coverage. Break sight or step away before four seconds of exposure.
 - Buy and equip the **$600 single-use slim lockpick** at Supplies to use the quiet shortcut. Press **E** to start the dial and **E** again in green. Only a successful opening consumes the opener’s pick, including in training. A miss keeps the pick but raises suspicion for six seconds. A second report during suspicion sounds the alarm.
-- Press **F** to start the included powered drill. Defend it for 22 seconds. You can move, aim and fire while it runs. When the timer ends, return to the safe and press **E** to search. In Night Shift, drilling can redirect two living guards. Only lockdown can bring in more, once, through the marked rear service shutter. Active security also triggers an alarm.
-- After 12 seconds of alarm, lockdown calls backup and closes shutters. The Killhouse swaps the cash-room entrance for a teal side exit. Use the staff route in Night Shift. Any occupied shutter waits until its opening clears.
+- Press **F** to start the included powered drill. Defend it for 22 seconds. You can move, aim and fire while it runs. When the timer ends, return to the safe and press **E** to search. In Night Shift, drilling raises the alarm and redirects available guards even if the sensors are offline. The alarm can bring guards into the yard. They avoid the van and visible or occupied spawn points.
+- With security powered, 12 seconds of alarm brings lockdown and closes shutters. Cutting the Night Shift panel prevents lockdown or reopens the route. It does not erase an alarm. The Killhouse swaps the cash-room entrance for a teal side exit. Use the staff route in Night Shift. Any occupied shutter waits until its opening clears.
 - A first Killhouse clear pays enough to buy a pick for a replay. Safes contain bonded gold (3×3, $4,500), a rifle case (4×1, $2,400), a sapphire (1×1, $1,600) and marked bills (1×1, $500). All four need 15 cells. A standard pack has 12 and a field pack has 16. Leave room for the bills during training.
 
 ## Checks
 
-After building PointBlankEditor, run `Ranges/Test-Slice.ps1`. Add `-Crew` for four local processes. Each section uses disposable profiles. These runs verify behavior across map travel and process restarts. They do not measure the pacing of an uninterrupted session.
+After building PointBlankEditor, run `Ranges/Test-Slice.ps1`. Add `-Crew` for four local processes. Add `-GuardSeed 9980` to match the guard temperaments in the [slice checks](Slice-Checklist.md). Each section uses disposable profiles. These runs verify behavior across map travel and process restarts. They do not measure the pacing of an uninterrupted session.
 
 | Focused command | Coverage |
 | --- | --- |
-| `Ranges/Test-Garage.ps1` | Station input, tagged anchor override, purchases, presets, stash, missing gear, insufficient funds and launch checks. With `-Crew` guests save and receive presets and the host checks personal ready reset and launch rules. |
+| `Ranges/Test-Garage.ps1` | Station input, tagged anchor override, purchases, presets, stash, missing gear, insufficient funds and launch checks. With `-Crew` guests save and receive presets. A guest readies, cancels and replays an old vote. The host checks personal kit changes, duplicate input, route changes and launch rules. |
 | `Ranges/Test-Slice.ps1 -Tutorial` | Two runs, three timed doors each, live guards, drill, lockdown, pack capacity, a purchased pick, first-clear payout and save reload. |
 | `Ranges/Test-NightShift.ps1` | Both warehouse routes, safe, payroll, reroute, extraction, single settlement and reload. Guests observe shared sensors and shutters. |
 | `Ranges/Test-NightShift.ps1 -Failures` | Force a wipe and a missed departure on disposable raids. Verify lost gear, no payout, two receipts and persistence. |

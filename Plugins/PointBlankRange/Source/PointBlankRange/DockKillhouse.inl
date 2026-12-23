@@ -82,12 +82,7 @@ void ADock04State::TickTraining()
     const float Now=GetServerWorldTimeSeconds();
     if (LessonUntil<=0)
     {
-        if (!TrainingDoor)
-        {
-            // Wait for the crew to finish travel, but tolerate a disconnected guest.
-            if (!RaidId.IsValid() || (Deadline-Now>285 &&
-                GetGameInstance()->GetSubsystem<UDockManifest>()->Outbound.Num())) return;
-        }
+        if (!TrainingDoor && !RaidId.IsValid()) return;
         for (TActorIterator<ADockGuard> It(GetWorld());It;++It)
             if (!It->bDown) return;
         LessonUntil=Now+Killhouse::ReadTime;

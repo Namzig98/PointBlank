@@ -59,7 +59,7 @@ inline void Build(FDockBuilder& Map)
             for (double N : {-8.,8.}) Trim(X+N,Y,402,5,171,5,Light);
         }
     }
-    Map.Light({-445,-154,350},3400,630,0xFFE1B7);
+    Map.Light({-445,-154,350},SceneFinish::Active()?2200:3400,630,0xFFE1B7);
     Map.Light({425,60,350},4200,640,0xC4DBFF);
     for (double X=-76;X<800;X+=46) Trim(X,65,.3,24,4,.3,Cream);
     // Open skyline through a barred security gate. No invisible perimeter wall.
@@ -144,8 +144,7 @@ inline void Build(FDockBuilder& Map)
             const FString Slot=Mesh->GetStaticMaterials()[I].MaterialSlotName.ToString();
             const uint32 Tone=Slot.Contains(TEXT("Walnut")) ? Pine : Slot.Contains(TEXT("Earth")) ? Khaki :
                 Slot.Contains(TEXT("Steel")) || Slot.Contains(TEXT("Slide")) ? Zinc : Ink;
-            auto* Tint=UMaterialInstanceDynamic::Create(Map.Finish,Part);
-            Tint->SetVectorParameterValue(TEXT("Color"),FLinearColor::FromSRGBColor(Paint(Tone)));
+            auto* Tint=SceneFinish::Weapon(Map.Finish,Part,Slot,FLinearColor::FromSRGBColor(Paint(Tone)));
             Part->SetMaterial(I,Tint);
         }
         Part->RegisterComponent();
@@ -200,7 +199,7 @@ inline void Build(FDockBuilder& Map)
         Map.Sign({X,568*Side,286},-90*Side,Side>0 ? TEXT("01   ARMORY") : TEXT("02   SUPPLIES"),27,Light);
         Trim(X,551*Side,262,344,80,6,Steel);
         Trim(X,516*Side,258,328,5,4,Light);
-        Map.Light({X,501*Side,220},830,348,0xFFCA84);
+        Map.Light({X,501*Side,220},SceneFinish::Active()?330:830,348,0xFFCA84);
     }
 
     // Walk-around plan table. Keep the top clear below standing sightlines.
@@ -229,7 +228,10 @@ inline void Build(FDockBuilder& Map)
     Trim(-235,225,192,17,73,3,Light);
     Map.Light({-235,225,175},360,262,0xFFE3AA);
     Map.Sign({-306,225,94},180,TEXT("03   PLANNING"),6,Light);
-    Map.Sign({-247,225,198},180,TEXT("PLANNING"),7,Light);
+    // A hanging placard stays legible from the crew starts, above the lamp.
+    Trim(-235,225,241,4,166,38,Ink);
+    Trim(-238,225,224,2,166,3,Ochre);
+    Map.Sign({-239,225,243},180,TEXT("03   PLANNING"),18,Light);
 
     // White panel van. The doors are folded against the flanks to keep a clear
     // route between the bumper and the supply counter for a four-player crew.
@@ -273,6 +275,7 @@ inline void Build(FDockBuilder& Map)
                     Part->SetCanEverAffectNavigation(false);
                     auto* Tint=UMaterialInstanceDynamic::Create(Map.Finish,Part);
                     Tint->SetVectorParameterValue(TEXT("Color"),FLinearColor::FromSRGBColor(Paint(RGB)));
+                    SceneFinish::Coat(*Tint,SurfaceFor(RGB));
                     Part->SetMaterial(0,Tint);
                     Part->RegisterComponent();
                 };
@@ -289,10 +292,25 @@ inline void Build(FDockBuilder& Map)
         Case(X,-144,69,Teal);
     }
     Trim(482,-210,165,14,143,53,Teal);
-    Map.Sign({473,-210,165},180,TEXT("DISPATCH"),18,Light);
+    Map.Sign({473,-210,165},180,TEXT("READY UP"),18,Light);
     Map.Sign({95,-210,235},180,TEXT("04   DEPLOY"),9,Ink);
-    Map.Light({166,-210,190},340,297,0xFFD29E);
-    Map.Light({61,-210,125},155,205,0xFF9D6A);
+    Map.Light({166,-210,190},SceneFinish::Active()?235:340,297,0xFFD29E);
+    Map.Light({61,-210,125},SceneFinish::Active()?110:155,205,0xFF9D6A);
     Map.FinishScene(true);
+    // A newly connected client can spend its first frames on a dark loading
+    // view. Briefly accelerate eye adaptation as the illuminated room appears.
+    // Keep the settled lighting and all mission cameras unchanged.
+    if (Map.Owner->GetNetMode()!=NM_DedicatedServer &&
+        !FParse::Param(FCommandLine::Get(),TEXT("StockGarageLighting")))
+    {
+        auto* Entry=NewObject<UPostProcessComponent>(Map.Owner);
+        Entry->bUnbound=true;
+        Entry->Settings.bOverride_AutoExposureSpeedUp=true;
+        Entry->Settings.AutoExposureSpeedUp=16.f;
+        Entry->RegisterComponent();
+        FTimerHandle Restore;
+        Map.Owner->GetWorldTimerManager().SetTimer(Restore,FTimerDelegate::CreateWeakLambda(Entry,
+            [Entry](){ Entry->DestroyComponent(); }),1.5f,false);
+    }
 }
 }

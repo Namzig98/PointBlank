@@ -12,7 +12,7 @@ void ADock04HUD::DrawHUD()
     auto* State=GetWorld()->GetGameState<ADock04State>();
     auto* Op=PC?Cast<ACoopOperator>(PC->GetPawn()):nullptr;
     auto* View=PC?Cast<ACoopOperator>(PC->GetViewTarget()):nullptr;
-    if (!Canvas || Canvas->SizeX<=0 || Canvas->SizeY<=0 || !State || !PC ||
+    if (!Canvas || (PC && !PC->CanPlay()) || Canvas->SizeX<=0 || Canvas->SizeY<=0 || !State || !PC ||
         (!State->Outcome && (!Op || !View)))
     {
         if (Redline) Redline->SetVisibility(ESlateVisibility::Collapsed);
@@ -41,6 +41,14 @@ void ADock04HUD::DrawHUD()
     ON_SCOPE_EXIT { Redline->FinishLayout(); };
 
     #include "DockRedline.inl"
+    if (!State->Outcome && (PC->bLocalProfileError || PC->bBankError))
+    {
+        const float X=W/(2*LayoutScale),Y=H/(2*LayoutScale);
+        Dim(X,Y,940,300,1.f);
+        Redline->Headline(X,Y-40,TEXT("PROFILE UNAVAILABLE"),Red,32,1);
+        Redline->Label(X,Y+15,TEXT("Check save access. Press F6 to retry."),White,23,false,false,true);
+        return;
+    }
     if (State->IsGarage())
     {
         #include "DockGarageHUD.inl"
@@ -69,12 +77,14 @@ void ADock04HUD::DrawHUD()
     // What the van holds and what this operator would be paid for leaving with it right now.
     const bool Loaded=(State->Progress&Delivered)!=0;
     const bool Aboard=State->AtVan(*Op) && !Op->Life;
-    const int HudCrewSize=FMath::Max(1,State->PlayerArray.Num());
+    const int HudCrewSize=FMath::Max(1,int(State->PayoutCrew));
     const int Extras=State->CargoValue()-(Loaded?State->PayrollValue():0);
     const bool Alarmed=State->AlarmSeconds>=0;
     // Keep in step with TickEscape. The server still settles the real payout.
-    const bool Premium=Night && (!Alarmed || Extras>=3000);
-    const int Cut=!Loaded?0:!Night?State->CargoValue():ADock04State::PayrollPerOperator+Extras/HudCrewSize+
+    const bool HalfShare=Op->Life==2;
+    const bool Premium=Night && !HalfShare && (!Alarmed || Extras>=3000);
+    const int BaseShare=ADock04State::PayrollPerOperator+Extras/HudCrewSize;
+    const int Cut=!Loaded?0:!Night?State->CargoValue():HalfShare?BaseShare/2:BaseShare+
         (Premium?600:0)+(State->OrderFilled()?ADock04State::OrderReward:0);
 
     // A short centered message. Shared by warnings and lab resets.

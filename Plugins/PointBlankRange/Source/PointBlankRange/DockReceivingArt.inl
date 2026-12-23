@@ -19,6 +19,7 @@ static bool Piece(FDockBuilder& Map,const TCHAR* Stem,FVector Base,double Yaw=0,
         Group=NewObject<UInstancedStaticMeshComponent>(Map.Owner);
         Group->SetMobility(EComponentMobility::Static);
         Group->SetStaticMesh(Mesh);
+        SceneFinish::Art(*Group);
         Group->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Group->SetCanEverAffectNavigation(false);
         Group->SetGenerateOverlapEvents(false);
@@ -32,7 +33,8 @@ static bool Piece(FDockBuilder& Map,const TCHAR* Stem,FVector Base,double Yaw=0,
 static UMaterialInterface* FloorFinish()
 {
     if (FParse::Param(FCommandLine::Get(),TEXT("StockFloors"))) return nullptr;
-    return LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/PointBlank/Environment/NightShift/M_PB_FruitFloor.M_PB_FruitFloor"));
+    return SceneFinish::Material(TEXT("FruitFloorDetail"),
+        LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/PointBlank/Environment/NightShift/M_PB_FruitFloor.M_PB_FruitFloor")));
 }
 
 #include "DockShutterArt.inl"
@@ -240,10 +242,12 @@ static void Finish(FDockBuilder& Map)
         Item.Value->RegisterComponent();
     }
     auto* Master=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/PointBlank/Environment/NightShift/M_PB_Warehouse.M_PB_Warehouse"));
+    Master=SceneFinish::Material(TEXT("WarehouseDetail"),Master);
     if (!Master) return;
     UE_LOG(LogTemp,Display,TEXT("NS06 slab %s"),Slab ? TEXT("installed") : TEXT("stock"));
     auto* Stack=FParse::Param(FCommandLine::Get(),TEXT("StockPallets")) ? nullptr :
         LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/PointBlank/Environment/NightShift/M_PB_FruitStack.M_PB_FruitStack"));
+    if (Stack) Stack=SceneFinish::Material(TEXT("FruitStackDetail"),Stack);
     for (auto& Item:Map.Groups)
     {
         if (Stack && (Item.Key&(NightShift::TallFruitLayer|NightShift::LowFruitLayer)))
@@ -267,6 +271,9 @@ static void Finish(FDockBuilder& Map)
         {
         case Tile: Mode=1; Tint=0x687577; Rough=.79f; Metal=0; break;
         case Wall: Mode=2; Tint=0xA0A89A; Rough=.85f; Metal=0; break;
+        case 0x83483B:
+            if (SceneFinish::Active()) { Mode=2; Tint=0x734D45; Metal=0; Rough=.78f; }
+            break;
         case 0xC9902F: Mode=3; Tint=0x9C783F; break;
         case Wood: case Paper: case Band: Mode=4; Metal=0; Rough=.78f; break;
         case Tin: case Iron: Metal=.49f; Rough=.42f; break;
@@ -278,6 +285,7 @@ static void Finish(FDockBuilder& Map)
         Mat->SetScalarParameterValue(TEXT("Finish"),Mode);
         Mat->SetScalarParameterValue(TEXT("Metallic"),Metal);
         Mat->SetScalarParameterValue(TEXT("Roughness"),Rough);
+        if (SceneFinish::Active()) SceneFinish::Coat(*Mat,SurfaceFor(C));
         if (C==Lamp || C==0xFFD490 || C==0xC7E9FF) Mat->SetScalarParameterValue(TEXT("Glow"),1.75f);
         Item.Value->SetMaterial(0,Mat);
     }

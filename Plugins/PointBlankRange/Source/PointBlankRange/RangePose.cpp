@@ -273,6 +273,40 @@ struct FBodyPose
         Orient(Hand,Wrist);
     }
 
+    void CloseGrip(int S,Index Wrist,double Close)
+    {
+        if(!Wrist.IsValid()) return;
+        // Curl around the grip, leaving the trigger finger straighter.
+        const Index First=Bone(S>0?"index_01_l":"index_01_r");
+        const Index Last=Bone(S>0?"pinky_01_l":"pinky_01_r");
+        if(!First.IsValid() || !Last.IsValid()) return;
+        const FVector Row=(At(First)-At(Last)).GetSafeNormal();
+        if(Row.IsNearlyZero()) return;
+        const FQuat Align=FQuat::Slerp(FQuat::Identity,FQuat::FindBetweenNormals(Row,FVector::UpVector),Close);
+        Orient(Wrist,Align*World(Wrist).GetRotation());
+        const FVector Axis=Align.RotateVector(Row)*double(S);
+        auto Curl=[&](FName A,FName B,FName C,double Amount)
+        {
+            Bend(A,Axis,33.*Amount);
+            Bend(B,Axis,53.*Amount);
+            Bend(C,Axis,25.*Amount);
+        };
+        if(S>0)
+        {
+            Curl("index_01_l","index_02_l","index_03_l",Close*.38);
+            Curl("middle_01_l","middle_02_l","middle_03_l",Close);
+            Curl("ring_01_l","ring_02_l","ring_03_l",Close);
+            Curl("pinky_01_l","pinky_02_l","pinky_03_l",Close);
+        }
+        else
+        {
+            Curl("index_01_r","index_02_r","index_03_r",Close*.38);
+            Curl("middle_01_r","middle_02_r","middle_03_r",Close);
+            Curl("ring_01_r","ring_02_r","ring_03_r",Close);
+            Curl("pinky_01_r","pinky_02_r","pinky_03_r",Close);
+        }
+    }
+
     void Prone(const FRangeStance& B,const FRangeFunction& F)
     {
         const Index Pelvis=Bone("pelvis");
@@ -441,6 +475,8 @@ struct FBodyPose
     }
 };
 
+#include "GuardIntent.inl"
+
 struct FRangeProxy final : FAnimInstanceProxy
 {
     explicit FRangeProxy(UAnimInstance* Owner):FAnimInstanceProxy(Owner){}
@@ -464,6 +500,7 @@ struct FRangeProxy final : FAnimInstanceProxy
     double LimpL=0, LimpR=0;
     double Exchange=-1, Slip=0, Tremor=0, Held=0;
     FNightGait NightGait;
+    FGuardIntent Intent;
     UAnimSequence* Clip=nullptr;
     UAnimSequence* Jog=nullptr;
     float JogWeight=0;
@@ -646,7 +683,9 @@ struct FRangeProxy final : FAnimInstanceProxy
             Lean=FMath::FInterpTo(Lean,PeekSide*Dummy->Relocate,Delta,9);
             ShotAge=Dummy->ShotAge;
             Clip=Dummy->Idle;
-            NightGait.Update(Cast<ADockGuard>(Dummy),Delta);
+            const auto* GuardActor=Cast<ADockGuard>(Dummy);
+            NightGait.Update(GuardActor,Delta);
+            Intent.Update(GuardActor,Delta,Clock,Ready);
             Jog=Dummy->Jog;
             const float Speed=Dummy->LateralSpeed;
             const bool Stepping=FMath::Abs(Speed)>5 && !Dummy->Stance.Grounded;
@@ -940,6 +979,8 @@ struct FRangeProxy final : FAnimInstanceProxy
             Rig.Bend("upperarm_l",FVector::RightVector,-Feet.Limp*(8.+Feet.Load*5.)*(1.-Ready));
             Rig.Bend("upperarm_r",FVector::RightVector,Feet.Limp*(8.-Feet.Load*5.)*(1.-Ready));
         }
+        if(Intent.Active && !Balance.Grounded && !Balance.Knee && !Snapshot.Drop && Supported<0)
+            Intent.Pose(Rig,Rest,Ready,Guard,Feet.Limp);
         // Brace the free hand above the raised thigh once the descent finishes.
         const int32 BraceSide=-Balance.Knee;
         const float Ability=BraceSide>0?Function.LeftArm:Function.RightArm;
@@ -985,7 +1026,9 @@ struct FRangeProxy final : FAnimInstanceProxy
             const Index Shoulder=Rig.Bone(Side>0?"upperarm_l":"upperarm_r");
             if(Wrist.IsValid() && Shoulder.IsValid())
             {
-                const FVector Low=Rig.At(Shoulder)+FVector(-Side*6.,31.+4.*SpeedBlend,-24.+FMath::Sin(Clock*3.)*1.6);
+                FVector Low=Rig.At(Shoulder)+FVector(-Side*6.,31.+4.*SpeedBlend,-24.+FMath::Sin(Clock*3.)*1.6);
+                if(Intent.Active && LowGrip)
+                    Low+=Intent.CarryOffset*Rest;
                 Rig.Reach(Wrist,Low,FVector(.55*Side,-.4,-1),(LowGrip?1.f:Carry)*(1-Ready),false,true);
                 if(LowGrip)
                     Rig.Orient(Wrist,FQuat::Slerp(Rig.World(Wrist).GetRotation(),GripRotation,1.-Ready));
@@ -1127,38 +1170,7 @@ struct FRangeProxy final : FAnimInstanceProxy
                     Rig.Reach(Wrist,SupportPoint,FVector(.75,-.32,-1.),Ready*Struggle,false,true);
                 }
                 const double Close=Held*FMath::Max(Owner,Gather*.7)*(1.-.3*Slip);
-                if(Close>.01)
-                {
-                    // Curl around the grip, leaving the trigger finger straighter.
-                    const Index First=Rig.Bone(S>0?"index_01_l":"index_01_r");
-                    const Index Last=Rig.Bone(S>0?"pinky_01_l":"pinky_01_r");
-                    if(!First.IsValid() || !Last.IsValid()) continue;
-                    const FVector Row=(Rig.At(First)-Rig.At(Last)).GetSafeNormal();
-                    if(Row.IsNearlyZero()) continue;
-                    const FQuat Align=FQuat::Slerp(FQuat::Identity,FQuat::FindBetweenNormals(Row,FVector::UpVector),Close);
-                    Rig.Orient(Wrist,Align*Rig.World(Wrist).GetRotation());
-                    const FVector Axis=Align.RotateVector(Row)*double(S);
-                    auto Curl=[&](FName A,FName B,FName C,double Amount)
-                    {
-                        Rig.Bend(A,Axis,33.*Amount);
-                        Rig.Bend(B,Axis,53.*Amount);
-                        Rig.Bend(C,Axis,25.*Amount);
-                    };
-                    if(S>0)
-                    {
-                        Curl("index_01_l","index_02_l","index_03_l",Close*.38);
-                        Curl("middle_01_l","middle_02_l","middle_03_l",Close);
-                        Curl("ring_01_l","ring_02_l","ring_03_l",Close);
-                        Curl("pinky_01_l","pinky_02_l","pinky_03_l",Close);
-                    }
-                    else
-                    {
-                        Curl("index_01_r","index_02_r","index_03_r",Close*.38);
-                        Curl("middle_01_r","middle_02_r","middle_03_r",Close);
-                        Curl("ring_01_r","ring_02_r","ring_03_r",Close);
-                        Curl("pinky_01_r","pinky_02_r","pinky_03_r",Close);
-                    }
-                }
+                if(Close>.01) Rig.CloseGrip(S,Wrist,Close);
             }
         }
         // Apply once after pose blending. The subsequent contact solves
@@ -1190,6 +1202,13 @@ struct FRangeProxy final : FAnimInstanceProxy
         if(Balance.Grounded && !Snapshot.Drop)
             for(int I=0;I<2;++I)
                 Rig.PullOnElbow(Balance,I);
+        // During ground fire the free palm still supports the torso. Close
+        // only the firing hand, after the crawling elbow solve has finished.
+        if(Intent.Active && Balance.Grounded && Function.Hand && !Snapshot.Drop && Exchange<0)
+        {
+            const double Close=Held*FMath::SmoothStep(.1,.8,double(Balance.Peek));
+            if(Close>.01) Rig.CloseGrip(Function.Hand,Rig.Bone(Function.Hand>0?"hand_l":"hand_r"),Close);
+        }
         Feet.Solve(Rig);
         if(Balance.FloorBlend>0 && !Snapshot.Drop)
             Rig.TrailLegs(Balance,Feet,LegLag,KneePose.Num()?StartFeet:nullptr);

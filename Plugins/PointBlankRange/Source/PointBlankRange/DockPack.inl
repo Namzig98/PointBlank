@@ -268,9 +268,11 @@ void ADock04Controller::StartRummage(uint8 Item)
 
 void ADock04Controller::ServerRummage_Implementation(uint8 Item)
 {
+    if (!CanPlay()) return;
     GetWorldTimerManager().ClearTimer(RummageTimer);
     PendingSearch=0;
     if (!Item) return;
+    if (AccountSlot.IsEmpty()) { ClientRummaged(Item,false); return; }
     if (!UnknownCase(*this,EJob(Item)))
     {
         ClientRummaged(Item,Identified.Contains(Item));
@@ -306,6 +308,8 @@ void ADock04Controller::ClientRummaged_Implementation(uint8 Item,bool Success)
 
 void ADock04Controller::ServerStoreFind_Implementation(uint8 Item,uint8 BoxId,uint8 Target)
 {
+    if (!CanPlay()) return;
+    if (AccountSlot.IsEmpty()) return;
     auto* State=GetWorld()->GetGameState<ADock04State>();
     auto* Op=Cast<ACoopOperator>(GetPawn());
     if (!State || !Op || Op->Life || State->Outcome ||
@@ -330,6 +334,8 @@ void ADock04Controller::ServerStoreFind_Implementation(uint8 Item,uint8 BoxId,ui
 
 void ADock04Controller::ServerPack_Implementation(uint8 Item,bool Drop,uint8 Place,bool Move)
 {
+    if (!CanPlay()) return;
+    if (AccountSlot.IsEmpty()) return;
     const auto Kind=EJob(Item);
     if (Move)
     {
@@ -374,6 +380,7 @@ void ADock04Controller::ServerPack_Implementation(uint8 Item,bool Drop,uint8 Pla
             F.Type=OffBooks::Clean;
             RaidState->DyeAt=0;
         }
+        PlayerOp->PlayInteraction(F.Drop.IsZero()?BoxLocation(*RaidState,F.BoxId):FVector(F.Drop),EOperatorGesture::Pull);
         F.DroppedBy.Reset();
         F.Holder=PlayerOp;
         F.Drop=FVector::ZeroVector;
@@ -547,6 +554,7 @@ bool ADock04Controller::PackInput()
 // finish between ticks, in which case polling sees only its end point.
 bool ADock04Controller::InputKey(const FInputKeyEventArgs& Params)
 {
+    if (!CanPlay()) return Super::InputKey(Params); // F6 still reaches profile recovery.
     if (GetWorld() && GetWorld()->GetGameState<ADockGarageState>())
         return GarageInput(Params) || Super::InputKey(Params);
 #if !UE_BUILD_SHIPPING
