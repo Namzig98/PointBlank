@@ -127,8 +127,9 @@ void ADock04State::TickEscape()
         UE_LOG(LogTemp,Display,TEXT("NS12 raid clock seconds=%.0f training=%d"),Deadline-Now,IsTraining());
         ForceNetUpdate();
     }
-    if (Passengers!=Aboard)
+    if (Passengers!=Aboard || PayoutCrew!=Crew.Num())
     {
+        PayoutCrew=uint8(Crew.Num());
         Passengers=uint8(Aboard);
         ForceNetUpdate();
     }

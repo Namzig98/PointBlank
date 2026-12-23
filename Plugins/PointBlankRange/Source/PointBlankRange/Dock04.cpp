@@ -44,6 +44,7 @@
 #include "Engine/World.h"
 #include "GameFramework/GameSession.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
 #include "GameFramework/PlayerStart.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -572,6 +573,7 @@ void ADock04State::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
     DOREPLIFETIME(ADock04State,ElapsedSeconds);
     DOREPLIFETIME(ADock04State,AlarmSeconds);
     DOREPLIFETIME(ADock04State,DeployedCrew);
+    DOREPLIFETIME(ADock04State,PayoutCrew);
     DOREPLIFETIME(ADock04State,Survived);
     DOREPLIFETIME(ADock04State,bLeaving);
     DOREPLIFETIME(ADock04State,Passengers);

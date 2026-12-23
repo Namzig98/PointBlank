@@ -1,6 +1,7 @@
 #include "Dock04.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/PlayerState.h"
 #include "DockSound.h"
 
 // Only rounds that actually pass an operator's head or shoulders can crack.
@@ -83,20 +84,26 @@ void ADock04Controller::TickDistress(const ACoopOperator& Op)
     DockSound::Pulse(World);
 }
 
-bool ADock04Controller::TryRevive()
+ACoopOperator* ADock04Controller::FindReviveTarget() const
 {
-    auto* State=GetWorld()->GetGameState<ADock04State>();
-    auto* Helper=Cast<ACoopOperator>(GetPawn());
-    if (!HasAuthority() || !State || State->Outcome || !Helper || Helper->Life!=0) return false;
+    const auto* State=GetWorld()->GetGameState<ADock04State>();
+    const auto* Helper=Cast<ACoopOperator>(GetPawn());
+    if (!State || State->Outcome || !Helper || Helper->Life) return nullptr;
 
+    const double Now=State->GetServerWorldTimeSeconds();
+    const bool Server=HasAuthority();
     ACoopOperator* Patient=nullptr;
     double Best=FMath::Square(220.);
     for (TActorIterator<ACoopOperator> It(GetWorld()); It; ++It)
     {
-        if (It->Life!=1 || It->RescueEnd<=State->GetServerWorldTimeSeconds() ||
-            !Cast<ADock04Controller>(It->GetController())) continue;
+        if (*It==Helper || It->Life!=1 || It->RescueEnd<=Now) continue;
         const double Distance=FVector::DistSquared(Helper->GetActorLocation(),It->GetActorLocation());
         if (Distance>Best) continue;
+        // Other players' controllers exist only on the server. Actor order can differ on guests.
+        const auto* TargetState=It->GetPlayerState();
+        if (Server ? !Cast<ADock04Controller>(It->GetController()) : !IsValid(TargetState)) continue;
+        if (Patient && Distance==Best && TargetState && Patient->GetPlayerState() &&
+            TargetState->GetPlayerId()>=Patient->GetPlayerState()->GetPlayerId()) continue;
         FCollisionQueryParams Query(SCENE_QUERY_STAT(DockRevive),false,Helper);
         Query.AddIgnoredActor(*It);
         if (GetWorld()->LineTraceTestByChannel(Helper->GetPawnViewLocation(),
@@ -104,6 +111,13 @@ bool ADock04Controller::TryRevive()
         Patient=*It;
         Best=Distance;
     }
+    return Patient;
+}
+
+bool ADock04Controller::TryRevive()
+{
+    if (!HasAuthority()) return false;
+    auto* Patient=FindReviveTarget();
     if (!Patient) return false;
     auto* OwnerPC=CastChecked<ADock04Controller>(Patient->GetController());
     Patient->Life=0;
@@ -112,7 +126,7 @@ bool ADock04Controller::TryRevive()
     Patient->ForceNetUpdate();
     OwnerPC->Health=48;
     OwnerPC->ForceNetUpdate();
-    UE_LOG(LogTemp,Display,TEXT("Dock revived %s by %s"),*GetNameSafe(Patient),*GetNameSafe(Helper));
+    UE_LOG(LogTemp,Display,TEXT("Dock revived %s by %s"),*GetNameSafe(Patient),*GetNameSafe(GetPawn()));
     return true;
 }
 
@@ -122,6 +136,8 @@ void ADock04State::TickSurvival(float Dt)
     const double Now=GetServerWorldTimeSeconds();
     for (TActorIterator<ACoopOperator> It(GetWorld()); It; ++It)
     {
+        if (const auto* Seat=Cast<ADock04Controller>(It->GetController()))
+            It->Condition=uint8(FMath::Clamp(Seat->Health,0,100));
         if (It->Life!=1 || It->RescueEnd>Now) continue;
         It->Life=2;
         It->RescueEnd=0;

@@ -1,35 +1,33 @@
-// Contract intel only. Route selection changes the diagram, never deployment.
+// The real floor plan, printed, folded and taped up. ArtSource/HUD/plan.py bakes the sheet, the
+// room names and each route's marker notes. Route choice is advice, never deployment.
 {
     const int Route=FMath::Clamp<int>(PC->PlanRoute,0,2);
-    const TCHAR* Entries[]={TEXT("01    STAFF    /    QUIET"),TEXT("02    LOADING    /    LOUD"),TEXT("03    REEFER    /    HIGH")};
-    const TCHAR* Advice[]={TEXT("Use the intercom. Cut power before picking the safe."),
-        TEXT("Cross live beams and backup comes. Cover the drill."),
-        TEXT("Take the north stairs. Plan a way back before dropping.")};
-    Redline->Label(InfoX,GM-116,TEXT("NIGHT SHIFT   /   10 MIN"),Paper,21,false,false,false,true);
-    Redline->Label(GC+550,GM-112,TEXT("[ Q / R ]    STUDY ENTRY"),Gold,16,false,true);
+    const TCHAR* Styles[]={TEXT("Quiet"),TEXT("Loud"),TEXT("Over the roof")};
+    const TCHAR* Pitches[]={TEXT("Bring a lockpick. No alarm pays $600 more."),TEXT("Bring armor and ammo. Speed over silence."),TEXT("Fewest doors. No way back once you drop.")};
     for (int N=0;N<3;++N)
     {
-        const float RowY=GM-79+40*N;
-        Redline->Image(nullptr,GC+290,RowY,260,39,N==Route?Amber:Coal);
-        Redline->Label(GC+300,RowY+8,Entries[N],N==Route?Coal:Paper,16);
+        const float RX=GC+UI::RouteX,RY=GM+UI::RouteY+N*UI::RoutePitch;
+        const bool On=N==Route,Set=State->Contract==6 && State->BriefRoute==N;
+        if (On)
+        {
+            Art(EArt::Slash,RX-9,RY-3,32,60,Red);
+            Art(EArt::Halo,RX-160,RY-70,760,196,White.CopyWithNewOpacity(.07f));
+        }
+        const float TX=RX+(On?34:20);
+        Redline->Label(TX,RY-2,RouteNames[N],On?White:Muted,25,false,false,false,true);
+        Redline->Label(TX+Redline->TextWidth(RouteNames[N],25,true)+14,RY+1,Set?FString(TEXT("crew plan")):FString(Styles[N]).ToLower(),Set?Mint:On?Gold:Muted,22,false,false,false,true);
+        Redline->Label(TX,RY+27,Pitches[N],On?White:Muted,21);
     }
+    float KeyX=GX;
+    KeyX+=Keycap(KeyX,GM+224,TEXT("Q"),20)+4;
+    KeyX+=Keycap(KeyX,GM+224,TEXT("R"),20)+12;
+    Redline->Label(KeyX,GM+224,TEXT("Another way in. All three pay the same."),White,21);
+    Redline->Headline(GX,GM+276,Money(ADock04State::PayrollPerOperator),Gold,28);
+    Redline->Label(GX+Redline->HeadlineWidth(Money(ADock04State::PayrollPerOperator),28)+12,GM+272,TEXT("each, plus an even split of the extras"),White,22,false,false,false,true);
 
-    // West yard feeds the three approaches into the warehouse.
-    const auto PlanRoom=[&](float X,float Y,float Span,float Tall,const TCHAR* Name,int Entry)
-    {
-        Redline->Image(nullptr,InfoX+X,GM+Y,Span,Tall,Route==Entry?Amber:Rule);
-        Redline->Image(nullptr,InfoX+X+2,GM+Y+2,Span-4,Tall-4,Coal);
-        Redline->Label(InfoX+X+Span*.5f,GM+Y+Tall*.5f-10,Name,Route==Entry?Gold:Paper,14,false,false,true);
-    };
-    PlanRoom(48,-79,152,32,TEXT("03   REEFER"),2);
-    PlanRoom(48,-44,99,47,TEXT("02   LOAD"),1);
-    PlanRoom(48,6,99,34,TEXT("01   STAFF"),0);
-    PlanRoom(150,-44,50,84,TEXT("PAY"),-1);
-    const float EntryY=Route==0?22:Route==1?-21:-64;
-    Redline->Image(nullptr,InfoX+19,GM+EntryY,3,23-EntryY,Amber);
-    Redline->Image(nullptr,InfoX+19,GM+EntryY,29,3,Amber);
-    Redline->Label(InfoX,GM+24,TEXT("VAN"),Paper,14);
-    Redline->Label(InfoX,GM+49,Advice[Route],Paper,17);
-    Redline->Label(InfoX,GM+75,TEXT("Pack payroll, load the van and board. Extras optional."),Gold,17);
-    Redline->Label(InfoX,GM+101,TEXT("+$600 aboard   /   No alarm or $3,000 in extras"),Paper,16);
+    const float MapW=690,MapH=MapW*1040/1520,MX=GC-68,MY=GM-338;
+    Redline->Tilt(FVector2D(MX+MapW*.5f,MY+MapH*.5f),-1.4f);
+    Art(EArt::Plan,MX,MY,MapW,MapH);
+    Art(EArt(uint8(EArt::RouteStaff)+Route),MX,MY,MapW,MapH);
+    Redline->Tilt();
 }

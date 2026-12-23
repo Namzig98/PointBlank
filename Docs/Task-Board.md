@@ -8,6 +8,12 @@
 
 Integration owns the [player and mission boundaries](Technical-Standards.md#player-and-mission-boundaries). Level design owns the Night Shift layout separately. Keep the current playable layout available through review of the Blender pass.
 
+## UI-02 · Interface review
+
+**23 December · Integration** — Can two operators rely on what the display says about their partner and their payout? Anthony approved the new look for development after a Windows performance comparison and local multiplayer tests. The [review](UI-02-Verification.md) compares `a349440`, `221fdaa` and the final interface with separate disposable profiles.
+
+**Results** — The two-client check showed matching health and distinct cuts after rescue and departure. Gameplay and HUD now share the revive check. The van distinguishes extras and payroll, even during departure. All four clients retained their receipts after interrupted writes and a separate launch. The default 1080p build held a median 60 FPS through both heists on this PC. The first Garage hold increased by 0.71 seconds. Anthony and QA own [uncoached play and the second-PC check](Slice-Checklist.md).
+
 ## VS-02 · Rendering pass and playable review
 
 **23 December · Deployment and verification** — Anthony approved the visual playtest and requested synchronized loading before the development push. Can the crew start together with a clear view and the entire clock? Base `e271df5` plus the approved working build. VS-02-A Multiplayer reviewed travel, VS-02-B QA reviewed timing. Integration owns code, presentation and tests. Use the existing Style B Garage and Compound PNGs read-only. Review the first delayed four-player start, then compare packaged routes and frame times. Require an equipped crew, responsive profile retry, no pre-start guard or timer activity, and a way past missing seats. Preserve the Garage ready vote, all nine ranges and existing saves.
@@ -16,7 +22,7 @@ Integration owns the [player and mission boundaries](Technical-Standards.md#play
 
 Integration owns the shared scene setup, local performance measurements and all **new** assets in `/Game/PointBlank/Rendering/`. The two environment cubes are built-in engine assets. The new files are surface maps named `T_PB_*` and material derivatives named `M_PB_*`. Source is in `ArtSource/Rendering`. Existing NS-06 and character binaries stay with their artists. Compare the Windows `600833d3b616` baseline, stock lighting and updated settings at the same cameras. Inspect material response, contact, mid-distance visibility, silhouettes and motion at play speed. Require the same routes to pass, and report frame time, hardware and any art still in blockout.
 
-**23 December · Packaged review** — Windows `39f078855ec2` passed solo, delayed four-operator deployment, loss of a loading guest, impaired departures, both stair routes and contested cargo. The host held combat and the full clock. A three-trip, four-process session recovered $7,080 after restart. The [measurements](VS-01.md#packaged-deployment-review) include a short 1080p comparison. Anthony prioritized the UI-02 handoff now. Integration will run both full benchmarks during UI verification. QA and Anthony retain the [uncoached and LAN checks](Slice-Checklist.md).
+**23 December · Packaged review** — Windows `39f078855ec2` passed solo, delayed four-operator deployment, loss of a loading guest, impaired departures, both stair routes and contested cargo. The host held combat and the full clock. A three-trip, four-process session recovered $7,080 after restart. The [measurements](VS-01.md#packaged-deployment-review) include a short 1080p comparison. Anthony prioritized the UI-02 handoff. Integration completed the [matched real-time comparisons](UI-02-Verification.md#frame-timing) during that work. QA and Anthony retain the [uncoached and LAN checks](Slice-Checklist.md).
 
 ## VS-01 and VS-02 · Garage to replay
 

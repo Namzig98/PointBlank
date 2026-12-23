@@ -27,6 +27,7 @@ public:
     int32 HealStartShots=0;
     void CancelHeal();
     void TickHeal(const class ADock04State& State);
+    ACoopOperator* FindReviveTarget() const;
     bool TryRevive();
     UPROPERTY(Replicated) int64 Balance=0;
     UPROPERTY(Replicated) int32 Stock=1;
@@ -41,6 +42,7 @@ public:
     UPROPERTY(Replicated) bool bBankError=false;
     UPROPERTY(Replicated) bool bAccountReady=false;
     int GearDrag=INDEX_NONE, PlanRoute=0;
+    FVector2D GearPointer=FVector2D::ZeroVector;
     int HQPanel=0, HQSelection=0;
     FString HQNote, AccountSlot;
     float NoteUntil=0;
@@ -286,6 +288,8 @@ public:
     UPROPERTY(Replicated) int32 ElapsedSeconds=0;
     UPROPERTY(Replicated) int32 AlarmSeconds=-1;
     UPROPERTY(Replicated) int32 DeployedCrew=1;
+    // Operators still registered for this split. Payroll size is fixed at dispatch.
+    UPROPERTY(Replicated) uint8 PayoutCrew=1;
     UPROPERTY(Replicated) int32 Survived=0;
     UPROPERTY(Replicated) bool bLeaving=false;
     UPROPERTY(Replicated) uint8 Passengers=0;

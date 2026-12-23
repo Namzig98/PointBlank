@@ -1,4 +1,10 @@
-param([switch]$LeaveDuringLoad,[switch]$LoadingImages,[switch]$DelayGuest,[switch]$StockRendering,[switch]$FullHD,[switch]$DefaultRHI,[switch]$TeamEntry,[switch]$LostAck,[switch]$LiveRaid,[switch]$LeaveOnRetry,[switch]$Compact,[switch]$PeerView,[switch]$NoCaptures,[string]$WindowsGame,[switch]$Impaired,[switch]$Realtime,[switch]$Departure,[switch]$Session,[switch]$SaveRetry,[switch]$SplitOrder,[switch]$Audio,[ValidateRange(-1,999999)][int]$GuardSeed=-1,[switch]$Order,[switch]$Yard,[switch]$Risk,[switch]$Panel,[switch]$Cut,[switch]$Crew,[switch]$High,[switch]$Failures,[switch]$Contact,[switch]$Stairs,[switch]$Roster,[switch]$Awareness,[switch]$Pressure,[switch]$FullRoster,[switch]$FixedCrew,[ValidateRange(1,4)][int]$Players=1,[int]$Port=18130)
+param([switch]$LateLoad,[switch]$CrewVitals,[switch]$LeaveDuringLoad,[switch]$LoadingImages,[switch]$DelayGuest,[switch]$StockRendering,[switch]$FullHD,[ValidateSet('1280x720','2560x1080')][string]$ReviewSize,[switch]$DefaultRHI,[switch]$TeamEntry,[switch]$LostAck,[switch]$LiveRaid,[switch]$LeaveOnRetry,[switch]$Compact,[switch]$PeerView,[switch]$NoCaptures,[string]$WindowsGame,[switch]$Impaired,[switch]$Realtime,[switch]$Departure,[switch]$Session,[switch]$SaveRetry,[switch]$SplitOrder,[switch]$Audio,[ValidateRange(-1,999999)][int]$GuardSeed=-1,[switch]$Order,[switch]$Yard,[switch]$Risk,[switch]$Panel,[switch]$Cut,[switch]$Crew,[switch]$High,[switch]$Failures,[switch]$Contact,[switch]$Stairs,[switch]$Roster,[switch]$Awareness,[switch]$Pressure,[switch]$FullRoster,[switch]$FixedCrew,[ValidateRange(1,4)][int]$Players=1,[int]$Port=18130)
+if ($CrewVitals) {
+    $options='CrewVitals','FullHD','Compact','DefaultRHI','StockRendering','WindowsGame','Port','Players'
+    if (($PSBoundParameters.Keys | Where-Object { $_ -notin $options }) -or
+        ($PSBoundParameters.ContainsKey('Players') -and $Players -ne 2)) { throw 'Run -CrewVitals separately with two players.' }
+    $Players=2
+}
 if ($LeaveDuringLoad) {
     if ($Session -or $Departure -or $SplitOrder -or $DelayGuest) { throw 'Run -LeaveDuringLoad separately.' }
     $Crew=$true
@@ -15,6 +21,13 @@ if ($LoadingImages) {
 }
 if ($DelayGuest -and (!$Crew -or (!$Session -and !$Departure))) { throw 'Use -DelayGuest with -Crew and -Session or -Departure.' }
 if ($FullHD -and $Compact) { throw 'Select one resolution.' }
+if ($ReviewSize) {
+    # Fixed route with the same cameras at 16:9 and ultrawide. This is a visual check.
+    $allowed='ReviewSize','DefaultRHI','GuardSeed','WindowsGame','Port'
+    if ($PSBoundParameters.Keys | Where-Object { $_ -notin $allowed }) {
+        throw 'Use -ReviewSize on a solo visual run with optional -WindowsGame, -GuardSeed, -DefaultRHI and -Port.'
+    }
+}
 if ($TeamEntry -and (!$Session -or !$Crew -or $SplitOrder)) { throw 'Use -TeamEntry with -Crew -Session.' }
 # The host's map travel countdown advances in simulation seconds, while
 # connection teardown and network delivery use real time. Four unthrottled
@@ -24,6 +37,9 @@ if ($Crew -and ($Session -or $Departure) -and (!$FixedCrew -or $TeamEntry)) { $R
 if ($LostAck -and ((!$Session -and !$SplitOrder) -or $LeaveOnRetry)) { throw 'Use -LostAck with -Session or -SplitOrder without -LeaveOnRetry' }
 if ($LiveRaid -and (!$Session -or $Cut -or $High)) { throw 'Use -LiveRaid with -Session through Loading' }
 if ($LeaveOnRetry -and (!$SplitOrder -or !$SaveRetry -or $PeerView)) { throw 'Use -LeaveOnRetry with -SplitOrder -SaveRetry and without -PeerView' }
+if ($LateLoad -and (!$SplitOrder -or !$WindowsGame -or $PeerView -or $LeaveOnRetry -or $FixedCrew)) {
+    throw 'Use -LateLoad with -SplitOrder and -WindowsGame, without -PeerView, -FixedCrew or -LeaveOnRetry.'
+}
 if ($PeerView -and !$SplitOrder) { throw 'Use -PeerView with -SplitOrder' }
 if ($NoCaptures -and (!$Session -or $Crew)) { throw 'Use -NoCaptures for solo -Session pacing' }
 if ($Impaired -and !($SplitOrder -or ($Crew -and $Departure))) { throw 'Use -Impaired with -SplitOrder or -Crew -Departure' }
@@ -53,7 +69,7 @@ if ($Pressure) { $Stairs=$true }
 if ($Awareness -and ($Crew -or $Players -ne 1 -or $Roster)) { throw "Run -Awareness separately" }
 if ($Awareness -or $Roster) { $Stairs=$true }
 if ($Crew) { $Players=4 }
-if ($Players -in 2,3 -and !$Stairs) { throw "Intermediate crew sizes are supported by -Stairs" }
+if ($Players -in 2,3 -and !$Stairs -and !$CrewVitals) { throw "Intermediate crew sizes are supported by -Stairs" }
 if ($Contact -and $Stairs) { throw "Run -Contact and -Stairs separately" }
 $Crew=($Players -gt 1)
 $ErrorActionPreference='Stop'
@@ -91,10 +107,15 @@ function Start-NightParticipant([int]$slot,[string]$url) {
         $flags+=if ($slot) { " -StaffCrew=$slot" } else { ' -StaffCrew' }
     }
     if ($LiveRaid) { $flags+=" -NightLive" }
+    if ($CrewVitals) { $flags=$flags.Replace("-nullrhi","-NightCrewVitals -windowed -ResX=1280 -ResY=800 -RenderOffscreen") }
     if ($Departure) { $flags+=" -NightDeparture" }
     if ($SaveRetry -and !$pass) { $flags+=" -SliceIOCheck"; if ($Session) { $flags+=" -SliceShortWrite" } }
     if ($LostAck -and !$pass) { $flags+=" -SliceLostAck" }
     if ($SplitOrder) { $flags+=" -NightSplitOrder" }
+    if ($LateLoad -and !$pass) {
+        $flags+=" -NightLateLoad"
+        if ($slot) { $flags=$flags.Replace("-nullrhi","-windowed -ResX=960 -ResY=540 -RenderOffscreen") }
+    }
     if ($LeaveOnRetry -and !$pass) { $flags+=" -NightLeaveOnRetry" }
     if ($NoCaptures) { $flags+=" -SliceNoCaptures" }
     if ($PeerView -and !$pass) {
@@ -121,6 +142,10 @@ function Start-NightParticipant([int]$slot,[string]$url) {
     # worlds can run through the full treatment before the client gets a frame.
     if ($StockRendering) { $flags+=" -StockRendering" }
     if ($DefaultRHI) { $flags=$flags.Replace("-NoRayTracing","") }
+    if ($ReviewSize) {
+        $width,$height=$ReviewSize -split 'x'
+        $flags=$flags.Replace("-ResX=1280 -ResY=800","-ResX=$width -ResY=$height")
+    }
     if ($FullHD) { $flags=$flags.Replace("-ResX=1280 -ResY=800","-ResX=1920 -ResY=1080") }
     if ($Compact) { $flags=$flags.Replace("-ResX=1280 -ResY=800","-ResX=960 -ResY=540") }
     if ($Realtime -and !$Crew -and !$pass) { $flags=$flags.Replace("t.MaxFPS 30","t.MaxFPS 60") }
@@ -283,6 +308,55 @@ function Test-StagedSession {
     }
     Write-Host 'Windows content, both warehouse loads and guard policies verified'
 }
+function Test-CrewVitals {
+    # Both views render. Wait for independent completion markers and refuse
+    # cached captures from a different raid, including concurrent editor runs.
+    $logs=@($log,"$root/Saved/Logs/${tag}_0_1.log")
+    $limit=(Get-Date).AddSeconds(180)
+    do {
+        if (@($procs | Where-Object HasExited).Count) { throw "CrewVitals process exited early for $tag" }
+        if ((Get-Date) -gt $limit) { throw "Timed out waiting for CrewVitals. See $($logs -join ', ')" }
+        Start-Sleep -Milliseconds 350
+        if (!(Test-Path -LiteralPath $logs[1])) { continue }
+        if (Select-String -LiteralPath $logs -Pattern 'Error:|Ensure condition failed|Fatal error' -Quiet) { throw "Check logs for $tag" }
+        $done=@(Select-String -LiteralPath $logs -Pattern 'UI02 vitals (Host|Guest) verified')
+    } until ($done.Count -ge 2)
+
+    $states=@('Healthy hp=100 life=0','Hit hp=88 life=0','Critical hp=28 life=0','Down hp=0 life=1',
+        'Rescued hp=48 life=0','DownAgain hp=0 life=1','Dead hp=0 life=2','Leaving hp=0 life=2','Receipt hp=0 life=2')
+    $expected=if ($FullHD) { '1920x1080' } elseif ($Compact) { '960x540' } else { '1280x800' }
+    Add-Type -AssemblyName System.Drawing
+    foreach ($slot in 0,1) {
+        $side=@('Host','Guest')[$slot]
+        $award=@(2250,5100)[$slot]
+        $path=$logs[$slot]
+        $rows=@(Select-String -LiteralPath $path -Pattern "UI02 vitals $side ")
+        if ($rows.Count -ne ($states.Count+1) -or
+            $rows[-1].Line -notmatch "UI02 vitals $side verified payout=$award total=7350 raid=([0-9A-F]{32})") {
+            throw "Missing $side settlement in $path"
+        }
+        if (!$slot) { $raid=$Matches[1] }
+        elseif ($raid -ne $Matches[1]) { throw "CrewVitals peers did not share one raid in $path" }
+        $folder=if ($slot -and $WindowsGame) { "$userDir/Peer1/Saved/Screenshots/Windows" } else { $screenDir }
+        $ready=Get-Item -LiteralPath "$folder/UI02_Ready_${tag}_$slot.png"
+        if ($ready.LastWriteTime -lt $procs[$slot].StartTime -or $ready.Length -lt 10240) { throw "Invalid ready capture $ready" }
+        for ($index=0;$index -lt $states.Count;$index++) {
+            $state=$states[$index]
+            if (!$rows[$index].Line.Contains("UI02 vitals $side $state")) { throw "Missing $side $state in $path" }
+            $name=$state.Split(' ')[0]
+            $shot=Get-Item -LiteralPath "$folder/UI02_${raid}_${side}_$name.png"
+            if ($shot.LastWriteTime -lt $procs[$slot].StartTime -or $shot.Length -lt 10240) { throw "Invalid $shot" }
+            $image=[System.Drawing.Image]::FromFile($shot.FullName)
+            try {
+                if ("$($image.Width)x$($image.Height)" -ne $expected) { throw "Expected $expected for $shot" }
+            } finally { $image.Dispose() }
+        }
+        Write-Host "Verified $side payout $award and $($states.Count) frames at $folder/UI02_${raid}_${side}_*.png"
+    }
+    foreach ($pattern in 'Dock revived ','Dock rescue window expired ','Dock departure called seconds=15','Dock settlement id=') {
+        if (@(Select-String -LiteralPath $log -Pattern $pattern).Count -ne 1) { throw "Expected one '$pattern' in $log" }
+    }
+}
 function Wait-NightEvent([string]$pattern) {
     $until=(Get-Date).AddSeconds($(if ($Realtime) { 820 } else { 530 }))
     do {
@@ -330,6 +404,7 @@ foreach ($pass in 0,1) {
             Wait-NightEvent "IpNetDriver listening on port $Port"
             foreach ($i in 1..($Players-1)) { $procs+=Start-NightParticipant $i "127.0.0.1:$Port" }
         } else { $procs+=Start-NightParticipant 0 $base }
+        if ($CrewVitals) { Test-CrewVitals; break }
         if ($Impaired) {
             Wait-NightEvent 'PktLag set to 50\b'
             Wait-NightEvent 'PktLoss set to 2\b'
@@ -427,6 +502,13 @@ foreach ($pass in 0,1) {
                     }
                     $result.Matches[0].Groups[1].Value
                 }
+                if ($LateLoad) {
+                    $late=@(Select-String -Path "$root/Saved/Logs/${tag}_0_[123].log" -Pattern 'UI02 guest stowing during departure')
+                    if ($late.Count -ne 1 -or $late[0].Path -notmatch '_0_([123])\.log$') { throw "Missing guest unload in $tag" }
+                    $frame=Get-Item -LiteralPath "$userDir/Peer$($Matches[1])/Saved/Screenshots/Windows/UI02_LateLoad.png"
+                    if ($frame.Length -lt 10240 -or $frame.LastWriteTime -lt $procs[0].StartTime) { throw "Invalid $frame" }
+                    Write-Host "Checked late delivery in $frame"
+                }
                 $delivered=@(Select-String -Path "$root/Saved/Logs/${tag}_0_[123].log" -Pattern 'NS17 guest stow sent item=(\d+)')
                 if ($delivered.Count -ne 2 -or $delivered[0].Path -eq $delivered[1].Path -or
                     $delivered[0].Matches[0].Groups[1].Value -eq $delivered[1].Matches[0].Groups[1].Value) {
@@ -465,7 +547,14 @@ foreach ($pass in 0,1) {
         if ($Stairs) {
             if ($Yard) { Wait-NightEvent "NS12 yard verified" }
             elseif ($Order) { Wait-NightEvent "NS13 order verified" }
-            elseif ($Risk) { Wait-NightEvent "NS12 risk verified" }
+            elseif ($Risk) {
+                Wait-NightEvent "NS12 risk verified .*payout=8100"
+                foreach ($name in 'OuterVan','StillCarrying','AtDoors') {
+                    $frame=Get-Item -LiteralPath "$screenDir/UI02_$name.png"
+                    if ($frame.LastWriteTime -lt $procs[0].StartTime -or $frame.Length -lt 10240) { throw "Invalid $frame" }
+                }
+                Write-Host "Verified loading extras before payroll in $screenDir"
+            }
             elseif ($Pressure) { Wait-NightEvent "NS02 pressure verified" }
             elseif ($Awareness) { Wait-NightEvent "NS01 awareness verified" }
             elseif ($Roster) { Wait-NightEvent "NS01 roster verified players=$Players" }
@@ -539,6 +628,18 @@ foreach ($pass in 0,1) {
                 Start-Sleep -Milliseconds 150
             }
             Start-Sleep -Milliseconds 350
+        }
+        if ($ReviewSize -and !$pass) {
+            Add-Type -AssemblyName System.Drawing
+            foreach ($name in 'NS01_0_Lane','NS01_0_Receiving','NS01_0_Pack','NS08_Return_0') {
+                $shot=Get-Item -LiteralPath "$screenDir/$name.png"
+                if ($shot.LastWriteTime -lt $procs[0].StartTime -or $shot.Length -lt 10240) { throw "Invalid $shot" }
+                $image=[System.Drawing.Image]::FromFile($shot.FullName)
+                try {
+                    if ("$($image.Width)x$($image.Height)" -ne $ReviewSize) { throw "Expected $ReviewSize for $shot" }
+                } finally { $image.Dispose() }
+            }
+            Write-Host "Verified yard, alarm, inventory and receipt at $ReviewSize in $screenDir"
         }
         Test-DeploymentTrace
         Test-StagedSession

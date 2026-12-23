@@ -67,7 +67,7 @@ Use `-WindowsGame` with the staged inner executable for `-Session` or `-SplitOrd
 ## Acceptance still open
 
 - [x] Windows `39f078855ec2` ran the deployment and short matched 1080p combat checks. See the [timings and limits](VS-01.md#packaged-deployment-review).
-- [ ] Run the two full real-time benchmarks during UI-02 verification. Check paired views of the alley seam, Tutorial wood and mixed light with the final shadow settings.
+- [x] Compare stock `34c28cfa2e0e`, prior UI `3c4e9d789ec8` and final UI `23531478194c` in real time. [UI-02](UI-02-Verification.md#frame-timing) includes the paired alley, Tutorial wood and mixed-light reviews and the limits of the timing data.
 
 - [ ] Time a fresh uncoached solo run and one four-person run. Record discoveries, actual entry, abandoned loot, boarding, what the players think was paid and whether they voluntarily replay. Use the [observer protocol](VS-01.md#human-review-protocol).
 - [ ] Anthony reviews perceived guard and hand animation, audio direction and masking, compact HUD readability, the pressure curve and whether spending the first reward feels worthwhile.

@@ -1,6 +1,7 @@
 #include "Dock04.h"
 #include "DockBank.h"
 #include "DockGuard.h"
+#include "DockRedlineWidget.h"
 #include "DockTravelScreen.h"
 #include "ContentStreaming.h"
 #include "Engine/GameInstance.h"
@@ -48,6 +49,11 @@ struct FDockArrival
         const auto* Training=Cast<ADockTrainingState>(&State);
         if (!WarmSince)
         {
+            if (!State.GetGameInstance()->GetSubsystem<UDockRedlineAssets>()->Warm())
+            {
+                Phase=TEXT("PREPARING INTERFACE");
+                return false;
+            }
             WarmSince=Now;
             Fence.BeginFence();
         }

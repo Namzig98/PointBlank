@@ -124,6 +124,8 @@ public:
     // Authority retains possession through the rescue window, including while spectating.
     UPROPERTY(ReplicatedUsing=ApplyLife) uint8 Life = 0; // 0 active, 1 awaiting rescue, 2 dead
     UPROPERTY(Replicated) float RescueEnd = 0;
+    // Health as teammates see it. Display only, so the owner's controller stays the source of truth.
+    UPROPERTY(Replicated) uint8 Condition = 100;
     UFUNCTION() void ApplyLife();
     UPROPERTY(Replicated) uint8 WeaponSlot = 0;
     virtual void BeginPlay() override;
