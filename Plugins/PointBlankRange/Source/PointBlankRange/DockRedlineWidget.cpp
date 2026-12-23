@@ -13,13 +13,17 @@
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Misc/Paths.h"
+#include "Misc/FileHelper.h"
 #include "Rendering/SlateRenderer.h"
 #include "Styling/CoreStyle.h"
 
 UTexture2D* UDockRedlineWidget::LoadArt(const FString& Path,int Width,int Height)
 {
     FImage Source;
-    if (!FImageUtils::LoadImage(*Path,Source)) return nullptr;
+    // Read through Unreal's virtual file system in both the editor and cooked archives.
+    TArray<uint8> Png;
+    if (!FFileHelper::LoadFileToArray(Png,*Path) || Png.IsEmpty() ||
+        !FImageUtils::DecompressImage(Png.GetData(),Png.Num(),Source)) return nullptr;
     // Runtime PNG brushes have no mip chains. Filter large illustrations once at design scale.
     if (Width>0 && Source.SizeX>Width*1.25f)
     {
