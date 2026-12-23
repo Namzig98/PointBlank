@@ -4,7 +4,8 @@ Every Dock 04 screen is drawn by `ADock04HUD::DrawHUD` through `UDockRedlineWidg
 
 | File | Screen |
 | --- | --- |
-| DockRedline.inl | Colors, art list and shared parts (keys, slash meters, titles, clock digits) |
+| DockRedline.inl | Shared drawing helpers for keys, slash meters, titles and clock digits |
+| DockRedlineWidget.cpp and DockArrival.cpp | The game instance prepares the art and fonts before release. The widget uses Slate layout scaling for legible text. |
 | DockHudJob, Clock, Alarm, Prompt, Operator | Combat HUD, one file per part of the screen |
 | DockPackHUD, DockEquipment | Bag and loot |
 | DockGarageHUD, DockPlanning, DockGearSlots | Garage stations. Click areas live in `DockStationUI` in DockGarage.inl |
@@ -21,7 +22,7 @@ Every Dock 04 screen is drawn by `ADock04HUD::DrawHUD` through `UDockRedlineWidg
 - Write what happens in plain words. No slashes between labels, no capitals for body text.
 - Check new work over a bright yard and a dark room, at 720p and on an ultrawide.
 
-"Your cut" repeats the settlement rule in `ADock04State::TickEscape`. Change both together. `ACoopOperator::Condition` copies health to teammates for display only.
+"Your cut" mirrors `ADock04State::TickEscape`. Share extras across the registered crew at settlement. A dead operator gets half the base share and no bonuses if the crew succeeds. The Tutorial pays on first boarding only. `ACoopOperator::Condition` copies health to teammates for display only. See the [current review](Task-Board.md#ui-02--interface-review) for checks still due.
 
 ## Rebuilding art
 

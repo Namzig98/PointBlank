@@ -68,6 +68,20 @@ constexpr float CloseW=152,CloseH=40;
 // Entry routes under the job list, and the two loadout drop targets.
 constexpr float RouteX=ListX,RouteY=32,RouteW=RowW,RouteH=56,RoutePitch=60;
 constexpr float DropX=60,DropY=-326,DropW=262,DropH=74,DropPitch=268;
+int DropTarget(FVector2D Offset)
+{
+    const double X=Offset.X-DropX,Y=Offset.Y-DropY;
+    if (X<0 || X>=DropPitch+DropW || Y<0 || Y>=DropH) return INDEX_NONE;
+    return X<DropW?0:X>=DropPitch?1:INDEX_NONE;
+}
+void ReleaseGear(ADock04Controller& PC,FVector2D Offset)
+{
+    const int Item=PC.GearDrag;
+    PC.GearDrag=INDEX_NONE;
+    const int Target=DropTarget(Offset);
+    if (PC.HQPanel==HQ::LoadoutPanel && Item!=INDEX_NONE && Target!=INDEX_NONE)
+        PC.ServerGear(Target?EDockGearAction::Stash:EDockGearAction::Equip,Item);
+}
 int Rows(int Panel) { return Panel==HQ::LoadoutPanel?HQ::ItemCount-1:Panel==1?3:Panel==2?HQ::SupplyRows:Panel==3?HQ::JobCount():2; }
 }
 
@@ -107,6 +121,7 @@ void ADock04Controller::GarageHit(FVector2D Point,float Width,float Height,bool 
 {
     using namespace DockStationUI;
     const float CX=Width*.5f,CY=Height*.5f;
+    GearPointer=Point-FVector2D(CX,CY);
     auto Inside=[&](float X,float Y,float W,float H)
     {
         return Point.X>=X && Point.X<X+W && Point.Y>=Y && Point.Y<Y+H;
@@ -124,7 +139,12 @@ void ADock04Controller::GarageHit(FVector2D Point,float Width,float Height,bool 
     HQNote.Reset();
     if (HQHover==Close) SetGaragePanel(0);
     else if (HQHover==Confirm) ConfirmGarageSelection((GarageModifiers&12)!=0);
-    else HQSelection=HQHover;
+    else
+    {
+        HQSelection=HQHover;
+        if (HQPanel==HQ::LoadoutPanel && (Stock&HQ::ItemBit(HQSelection+1)))
+            GearDrag=HQSelection+1;
+    }
 }
 
 void ADock04Controller::ConfirmGarageSelection(bool StashPurchase)

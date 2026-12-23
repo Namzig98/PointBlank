@@ -9,7 +9,13 @@
     const bool Dropped=Night?!State->DropPoint.IsZero():Bills && !Bills->Drop.IsZero();
     const TCHAR* Prize=Night?TEXT("payroll"):TEXT("marked bills");
     FString Goal,Next;
-    if (State->bLeaving)
+    if (Op->Life==2)
+    {
+        Goal=State->bLeaving?TEXT("Crew departing"):TEXT("Watching the crew");
+        Next=Night?TEXT("You get half a share if the crew gets the payroll out."):
+            TEXT("Only operators aboard earn a training award.");
+    }
+    else if (State->bLeaving)
     {
         Goal=Aboard?TEXT("Stay in the van"):TEXT("Get in the van");
         Next=Aboard?TEXT("Anyone still outside gets left behind."):TEXT("It goes with or without you.");

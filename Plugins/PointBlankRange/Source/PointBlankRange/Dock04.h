@@ -41,6 +41,7 @@ public:
     UPROPERTY(Replicated) bool bBankError=false;
     UPROPERTY(Replicated) bool bAccountReady=false;
     int GearDrag=INDEX_NONE, PlanRoute=0;
+    FVector2D GearPointer=FVector2D::ZeroVector;
     int HQPanel=0, HQSelection=0;
     FString HQNote, AccountSlot;
     float NoteUntil=0;

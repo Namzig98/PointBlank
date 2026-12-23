@@ -9,10 +9,11 @@ const int32 Payroll=State->LoadedCount()?State->PayrollValue():0;
 const int32 Cargo=State->CargoValue();
 const FLinearColor Pen=Tone(24,42,46),Faint=Tone(92,108,108);
 const TCHAR* Titles[][2]={{TEXT("CREW"),TEXT("WIPED OUT")},{TEXT("MISSED"),TEXT("THE VAN")},{TEXT("NO"),TEXT("PAYDAY")},{TEXT("TRAINING"),TEXT("DONE")},{TEXT("CLEAN"),TEXT("GETAWAY")},{TEXT("HEAVY"),TEXT("HAUL")},{TEXT("GOT"),TEXT("AWAY")},{TEXT("HALF"),TEXT("A CUT")}};
-const auto& Heading=Titles[!Won?(State->Outcome==2?0:Payroll?1:2):PC->ExitResult==2?1:PC->ExitResult==3?7:Training?3:!Alarmed?4:PC->StyleBonus>0?5:6];
+const auto& Heading=Titles[!Won?(State->Outcome==2?0:Payroll?1:2):PC->ExitResult==2?1:Training?3:PC->ExitResult==3?7:!Alarmed?4:PC->StyleBonus>0?5:6];
 const TCHAR* Status=State->bSettlementPending && PC->HasAuthority()?TEXT("Save pending. Left Shift + F5 leaves unsaved."):
     PC->bBankError?TEXT("Save failed. Waiting for host retry."):PC->ExitResult==1?TEXT("You made the van."):PC->ExitResult==2?TEXT("The van left without you, so there's no cut."):
-    PC->ExitResult==3?TEXT("You were killed. The crew got out, so you get half."):
+    PC->ExitResult==3?(Training?TEXT("The crew got out. Only riders earn the training award."):
+        TEXT("The crew got out. You get half a share.")):
     PC->ExitResult==4?(State->Outcome==2?TEXT("Nobody got out. What you carried is gone."):TEXT("The van left with nothing worth paying for.")):TEXT("Counting it up.");
 const float Reveal=FMath::InterpEaseOut(0.f,1.f,FMath::Clamp(PC->ReportAge/.75f,0.f,1.f),3.f);
 
@@ -46,7 +47,8 @@ Redline->Label(L,Y+152,Status,PC->ExitResult==1?Mint:Gold,27,false,false,false,t
     {
         const int Base=PC->Payout-PC->StyleBonus-PC->OrderBonus;
         const bool Half=PC->ExitResult==3;
-        if (Training) Entry(PC->Payout?TEXT("First time through"):TEXT("Already paid for this one"),PC->Payout,Pen);
+        if (Training) Entry(PC->ExitResult!=1?TEXT("Did not board"):PC->Payout?TEXT("First time through"):
+            TEXT("Practice. Already paid"),PC->Payout,Pen);
         else if (PC->ExitResult==1 || Half)
         {
             // Rebuild the split from what was paid, so the column always foots.
@@ -114,12 +116,20 @@ Redline->Label(L,Y+152,Status,PC->ExitResult==1?Mint:Gold,27,false,false,false,t
 // Numbers first, then what they count.
 const auto Fact=[&](int Column,int Line,const FString& Value,const FString& Name,FLinearColor Tint)
 {
-    const float FX=L+Column*(Column==1?330:330),FY=Y+340+Line*36;
+    const float FX=L+Column*330,FY=Y+340+Line*36;
     Redline->Headline(FX,FY+5,Value,Tint,22);
     Redline->Label(FX+Redline->HeadlineWidth(Value,22)+12,FY,Name,White,23);
 };
-Fact(0,0,Money(Payroll),TEXT("payroll in the van"),Payroll?White:Muted);
-Fact(0,1,Money(Cargo-Payroll),TEXT("in extras"),Cargo>Payroll?White:Muted);
+if (Training)
+{
+    Fact(0,0,Payroll?TEXT("YES"):TEXT("NO"),TEXT("marked bills loaded"),Payroll?Mint:Gold);
+    Fact(0,1,Money(ADock04State::TrainingAward),TEXT("first boarding award"),White);
+}
+else
+{
+    Fact(0,0,Money(Payroll),TEXT("payroll in the van"),Payroll?White:Muted);
+    Fact(0,1,Money(Cargo-Payroll),TEXT("in extras"),Cargo>Payroll?White:Muted);
+}
 Fact(0,2,State->bDevSandbox?FString(TEXT("--")):Money(State->CrewPaid),TEXT("paid to the crew"),State->CrewPaid?White:Muted);
 Fact(1,0,FString::Printf(TEXT("%d of %d"),int32(State->Passengers),State->DeployedCrew),TEXT("got out"),State->Passengers<State->DeployedCrew?Gold:White);
 Fact(1,1,FString::FromInt(State->GuardsDown),State->GuardsDown==1?TEXT("guard down"):TEXT("guards down"),White);
@@ -146,7 +156,8 @@ const auto KitLine=[&](const TCHAR* What,const FString& List,FLinearColor Tint)
 };
 KitLine(TEXT("Lost"),Gone,Red);
 KitLine(TEXT("Used up"),UsedUp,Gold);
-if (Gone.IsEmpty() && UsedUp.IsEmpty()) KitLine(TEXT("Kit"),TEXT("came home in one piece"),Mint);
+if (Training) KitLine(TEXT("Loaner"),TEXT("returned to the garage"),Mint);
+else if (Gone.IsEmpty() && UsedUp.IsEmpty()) KitLine(TEXT("Kit"),TEXT("came home in one piece"),Mint);
 
 // Why go again. Name the next thing the money or the escapes will buy.
 if (Paid && !Training)

@@ -52,9 +52,11 @@ void ADock04State::CheckNightShift()
     auto* Host=Cast<ADock04Controller>(GetWorld()->GetFirstPlayerController());
     if (!Host || !Host->GetPawn() || !GetWorld()->NextURL.IsEmpty()) return;
     const bool Stairs=FParse::Param(FCommandLine::Get(),TEXT("NightStairs"));
-    int Count=GetNetMode()==NM_Standalone?1:4;
+    const bool CrewVitals=FParse::Param(FCommandLine::Get(),TEXT("NightCrewVitals"));
+    int Count=CrewVitals?2:GetNetMode()==NM_Standalone?1:4;
     if (Stairs) FParse::Value(FCommandLine::Get(),TEXT("NightCrew="),Count);
     if (Count<1 || Count>4) return;
+#include "DockCrewVitalsCheck.inl"
 #include "DockSplitOrderCheck.inl"
     if (!HasAuthority())
     {

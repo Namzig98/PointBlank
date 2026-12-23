@@ -79,7 +79,8 @@
         Dim(Mid,Y+70,1300,420,Dusk);
         Redline->Headline(Mid,Y,FString(Cue.Title).ToUpper(),White,34,1);
         Redline->Label(Mid,Y+48,Cue.First,White,24,false,false,true);
-        Redline->Label(Mid,Y+79,Cue.Second,White,24,false,false,true);
+        Redline->Label(Mid,Y+79,State->TrainingDoor==1 && State->bSecurityOff?
+            TEXT("Security is off. Watch the next doorway."):Cue.Second,White,24,false,false,true);
         Slashes(Mid-150,Y+120,25,Left/Killhouse::ReadTime*25,12,22,Gold);
     }
 }

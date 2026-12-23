@@ -1,13 +1,11 @@
 // Loadout only. Drag a row onto one of these, or use Enter.
 {
-    float MX=0,MY=0;
-    const bool Dragging=PC->GearDrag!=INDEX_NONE && PC->GetMousePosition(MX,MY);
-    MX/=LayoutScale;
-    MY/=LayoutScale;
+    const bool Dragging=PC->GearDrag!=INDEX_NONE;
+    const float MX=GC+PC->GearPointer.X,MY=GM+PC->GearPointer.Y;
     for (int32 Slot=0;Dragging && Slot<2;++Slot)
     {
         const float SlotLeft=GC+UI::DropX+Slot*UI::DropPitch,SlotTop=GM+UI::DropY;
-        const bool Target=MX>=SlotLeft && MX<SlotLeft+UI::DropW && MY>=SlotTop && MY<SlotTop+UI::DropH;
+        const bool Target=UI::DropTarget(PC->GearPointer)==Slot;
         Art(EArt::Rip,SlotLeft,SlotTop,UI::DropW,UI::DropH,Target?Red:Deep.CopyWithNewOpacity(.85f));
         Redline->Label(SlotLeft+UI::DropW*.47f,SlotTop+UI::DropH*.5f-16,Slot?TEXT("Leave it here"):TEXT("Bring it"),White,24,false,false,true,true);
     }

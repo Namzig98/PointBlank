@@ -5,19 +5,24 @@
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/Image.h"
+#include "Components/ScaleBox.h"
+#include "Components/ScaleBoxSlot.h"
 #include "Components/TextBlock.h"
+#include "Engine/GameInstance.h"
 #include "Engine/Texture2D.h"
 #include "ImageCore.h"
 #include "ImageUtils.h"
 #include "Fonts/CompositeFont.h"
+#include "Fonts/FontCache.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Misc/App.h"
 #include "Misc/Paths.h"
 #include "Misc/FileHelper.h"
 #include "Rendering/SlateRenderer.h"
 #include "Styling/CoreStyle.h"
 
-UTexture2D* UDockRedlineWidget::LoadArt(const FString& Path,int Width,int Height)
+UTexture2D* UDockRedlineAssets::LoadArt(const FString& Path,int Width,int Height)
 {
     FImage Source;
     // Read through Unreal's virtual file system in both the editor and cooked archives.
@@ -32,6 +37,101 @@ UTexture2D* UDockRedlineWidget::LoadArt(const FString& Path,int Width,int Height
         return FImageUtils::CreateTexture2DFromImage(Filtered);
     }
     return FImageUtils::CreateTexture2DFromImage(Source);
+}
+
+// Run only on the game thread behind the viewport loading card. Yield between
+// images so the world, replication and the loading indicator keep ticking.
+bool UDockRedlineAssets::Warm()
+{
+    if (!FApp::CanEverRender() || IsRunningDedicatedServer() || IsRunningCommandlet() ||
+        !FSlateApplication::IsInitialized()) return true;
+    static const TCHAR* const Names[]={TEXT("Pistol"),TEXT("Carbine"),TEXT("Rifle"),TEXT("Daypack"),
+        TEXT("Armor"),TEXT("Cash"),TEXT("Ledger"),TEXT("Phone"),TEXT("Watch"),TEXT("Halo"),
+        TEXT("Passport"),TEXT("Drive"),TEXT("Ingot"),TEXT("Cigars"),TEXT("Sapphire"),TEXT("Chip"),TEXT("Freight"),
+        TEXT("GoldBars"),TEXT("LongCase"),TEXT("Manager"),TEXT("OffBooksCash"),TEXT("Stained"),
+        TEXT("CustomsSeal"),TEXT("CashTips"),TEXT("ColdShipment"),TEXT("Manifest"),TEXT("Relay"),TEXT("SilverBars"),TEXT("StolenJewels"),TEXT("SealedKilo"),TEXT("Bonds"),TEXT("CipherKit"),
+        TEXT("HUD/Logo"),TEXT("HUD/Slash"),TEXT("HUD/Sliver"),TEXT("HUD/Rip"),TEXT("HUD/RiftOpen"),TEXT("HUD/RiftInside"),TEXT("HUD/Edge"),TEXT("HUD/Key"),TEXT("HUD/KeyWide"),TEXT("HUD/Glow"),TEXT("HUD/Bundle"),TEXT("HUD/Stamp"),
+        TEXT("HUD/Plan"),TEXT("HUD/RouteStaff"),TEXT("HUD/RouteLoading"),TEXT("HUD/RouteReefer"),TEXT("HUD/Duffel3"),TEXT("HUD/Duffel4"),TEXT("HUD/Case"),TEXT("HUD/Mat"),TEXT("HUD/ReceiptLong"),TEXT("HUD/ReceiptShort"),
+        TEXT("HUD/IconVan"),TEXT("HUD/IconBag"),TEXT("HUD/IconVest"),TEXT("HUD/IconTrauma"),TEXT("HUD/IconInjector"),TEXT("HUD/IconPick"),TEXT("HUD/IconAmmo"),
+        TEXT("HUD/IconSeen"),TEXT("HUD/IconHidden"),TEXT("HUD/IconDown"),TEXT("HUD/IconDead"),TEXT("HUD/IconDrill"),TEXT("HUD/IconPayroll")};
+    static_assert(UE_ARRAY_COUNT(Names)==uint8(EArt::Count));
+    const int32 Count=int32(EArt::Count);
+    const bool Reused=Icons.Num()==Count;
+    if (Icons.IsEmpty()) Icons.Reserve(Count);
+    const double Until=FPlatformTime::Seconds()+.004;
+    while (Icons.Num()<Count)
+    {
+        const FString Path=FPaths::ProjectPluginsDir()/TEXT("PointBlankRange/Resources/Dock04")/(FString(Names[Icons.Num()])+TEXT(".png"));
+        const auto Kind=EArt(Icons.Num());
+        // Runtime PNGs have no mip chain. Match the aspect ratio of each prop when prefiltering.
+        FIntPoint Size(0,0);
+        if (Kind>=EArt::IconVan) Size={48,48};
+        else if (Kind==EArt::Pistol) Size={260,208};
+        else if (Kind==EArt::Carbine) Size={768,208};
+        else if (Kind==EArt::Rifle) Size={768,192};
+        else if (Kind==EArt::Cash) Size={133,89};
+        else if (Kind==EArt::Daypack) Size={216,240};
+        else if (Kind==EArt::Watch || Kind==EArt::Phone) Size={36,60};
+        else if (Kind==EArt::Ingot || Kind==EArt::Cigars || Kind==EArt::Freight) Size={100,60};
+        else if (Kind==EArt::Armor) Size={213,240};
+        else if (Kind==EArt::Sapphire || Kind==EArt::Chip) Size={72,72};
+        else if (Kind==EArt::Ledger) Size={60,72};
+        else if (Kind==EArt::Drive) Size={96,60};
+        else if (Kind==EArt::Passport) Size={60,80};
+        else if (Kind==EArt::LongCase) Size={192,64};
+        else if (Kind==EArt::Manager || Kind==EArt::OffBooksCash || Kind==EArt::GoldBars || Kind==EArt::Stained) Size={144,112};
+        UTexture2D* Texture=LoadArt(Path,Size.X,Size.Y);
+        if (!Texture) UE_LOG(LogTemp,Warning,TEXT("Dock UI image missing or invalid: %s"),*Path);
+        Icons.Add(Texture);
+        if (Icons.Num()<Count && FPlatformTime::Seconds()>=Until) return false;
+    }
+
+    // Constructing a LazyLoad face does not read the font. Measure on each
+    // arrival in case Slate flushed its font cache during the map change.
+    const auto& Renderer=FSlateApplication::Get().GetRenderer();
+    const TCHAR* Files[]={TEXT("BarlowCondensed-SemiBold"),TEXT("BarlowCondensed-Bold"),TEXT("RiftHeadline")};
+    static_assert(UE_ARRAY_COUNT(Files)==int32(EFace::Count));
+    int32 LoadedFaces=0;
+    for (int32 I=0;I<int32(EFace::Count);++I)
+    {
+        if (!Faces[I])
+        {
+            const FString Path=FPaths::ProjectPluginsDir()/TEXT("PointBlankRange/Resources/Dock04/Fonts")/(FString(Files[I])+TEXT(".ttf"));
+            if (!FPaths::FileExists(Path))
+            {
+                UE_LOG(LogTemp,Warning,TEXT("Dock UI font missing: %s"),*Path);
+                continue;
+            }
+            Faces[I]=MakeShared<FStandaloneCompositeFont>(NAME_None,Path,EFontHinting::Default,EFontLoadingPolicy::LazyLoad);
+        }
+        // Check against the actual face, without Slate substituting another font.
+        const auto& Face=Faces[I]->DefaultTypeface.Fonts[0].Font;
+        if (Renderer->GetFontCache()->CanLoadCodepoint(Face,'R')) ++LoadedFaces;
+        else UE_LOG(LogTemp,Warning,TEXT("Dock UI font unavailable: %s"),Files[I]);
+        Renderer->GetFontMeasureService()->Measure(FStringView(TEXT("RIFT HEIST 0123456789 $:")),
+            FSlateFontInfo(Faces[I],I==int32(EFace::Headline)?40.f:16.f));
+    }
+    int32 LoadedIcons=0;
+    for (const auto& Icon:Icons) if (Icon) ++LoadedIcons;
+    UE_LOG(LogTemp,Display,TEXT("Dock UI warm images=%d/%d fonts=%d/%d reused=%d"),
+        LoadedIcons,Count,LoadedFaces,int32(EFace::Count),Reused);
+    return true;
+}
+
+void UDockRedlineAssets::Deinitialize()
+{
+    Icons.Reset();
+    for (auto& Face:Faces) Face.Reset();
+    Super::Deinitialize();
+}
+
+bool UDockRedlineWidget::BindAssets(TArray<TObjectPtr<UTexture2D>>& OutIcons)
+{
+    const auto* Assets=UGameInstance::GetSubsystem<UDockRedlineAssets>(GetGameInstance());
+    if (!Assets || Assets->Icons.Num()!=int32(UDockRedlineAssets::EArt::Count)) return false;
+    OutIcons=Assets->Icons;
+    for (int32 I=0;I<int32(EFace::Count);++I) Faces[I]=Assets->Faces[I];
+    return true;
 }
 
 // One soft oval per HUD. Stretch the upper/lower falloff more than the
@@ -62,19 +162,15 @@ void UDockRedlineWidget::Suppression(float Width,float Height,float Amount)
 void UDockRedlineWidget::NativeOnInitialized()
 {
     Super::NativeOnInitialized();
+    // Use a layout transform so Slate rasterizes each glyph at the final
+    // resolution. Magnifying the whole board after paint softened the lettering.
+    LayoutBox=WidgetTree->ConstructWidget<UScaleBox>();
+    WidgetTree->RootWidget=LayoutBox;
+    LayoutBox->SetStretch(EStretch::UserSpecified);
     Board=WidgetTree->ConstructWidget<UCanvasPanel>();
-    WidgetTree->RootWidget=Board;
-    Board->SetRenderTransformPivot(FVector2D::ZeroVector);
-    // Barlow Condensed, and Anton leaned to match the logo. Both SIL Open Font License, staged beside the art.
-    const TCHAR* Files[]={TEXT("BarlowCondensed-SemiBold"),TEXT("BarlowCondensed-Bold"),TEXT("RiftHeadline")};
-    static_assert(UE_ARRAY_COUNT(Files)==int32(EFace::Count));
-    for (int32 I=0;I<int32(EFace::Count);++I)
-    {
-        const FString Path=FPaths::ProjectPluginsDir()/TEXT("PointBlankRange/Resources/Dock04/Fonts")/(FString(Files[I])+TEXT(".ttf"));
-        if (FPaths::FileExists(Path))
-            Faces[I]=MakeShared<FStandaloneCompositeFont>(NAME_None,Path,EFontHinting::Default,EFontLoadingPolicy::LazyLoad);
-        else UE_LOG(LogTemp,Warning,TEXT("Dock UI font missing: %s"),*Path);
-    }
+    auto* BoardSlot=CastChecked<UScaleBoxSlot>(LayoutBox->AddChild(Board));
+    BoardSlot->SetHorizontalAlignment(HAlign_Fill);
+    BoardSlot->SetVerticalAlignment(VAlign_Fill);
 }
 
 void UDockRedlineWidget::BeginLayout(float Scale)
@@ -82,7 +178,7 @@ void UDockRedlineWidget::BeginLayout(float Scale)
     ImageCount=LineCount=PanelCount=Layer=0;
     Tilt();
     const float Factor=Scale/FMath::Max(.01f,UWidgetLayoutLibrary::GetViewportScale(this));
-    Board->SetRenderScale({Factor,Factor});
+    if (LayoutBox->GetUserSpecifiedScale()!=Factor) LayoutBox->SetUserSpecifiedScale(Factor);
     SetVisibility(ESlateVisibility::HitTestInvisible);
 }
 

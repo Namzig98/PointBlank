@@ -267,6 +267,24 @@ void ADock04Controller::CheckGarage(ADock04State& State)
                 Saved->Presets[0]==3 && Saved->Presets[1]==Kit);
             HQNote.Reset();
         }
+        if (Step==85)
+        {
+            // Use the same row and drop coordinates as the loadout view.
+            using namespace DockStationUI;
+            const FVector2D RowPoint(640+ListX+20,360+ListY+7*RowPitch(HQ::LoadoutPanel)+12);
+            const FVector2D Bring(DropX+DropW*.5f,DropY+DropH*.5f);
+            const FVector2D Leave=Bring+FVector2D(DropPitch,0);
+            ensureAlways(DropTarget({DropX+DropW+1,Bring.Y})==INDEX_NONE);
+            GarageHit(RowPoint,1280,720,true);
+            if (!ensureAlways(GearDrag==8)) return;
+            ReleaseGear(*this,Leave);
+            if (!ensureAlways(Kit==3 && GearDrag==INDEX_NONE)) return;
+            GarageHit(RowPoint,1280,720,true);
+            ReleaseGear(*this,Bring);
+            if (!ensureAlways(Kit==(3|HQ::PickKit) && GearDrag==INDEX_NONE && Balance==600)) return;
+            HQNote.Reset();
+            UE_LOG(LogTemp,Display,TEXT("Garage loadout drop targets verified"));
+        }
         if (Step==86) Shot(TEXT("GarageLoadout.png"));
         if (Step==87)
         {

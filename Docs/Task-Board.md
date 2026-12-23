@@ -8,6 +8,14 @@
 
 Integration owns the [player and mission boundaries](Technical-Standards.md#player-and-mission-boundaries). Level design owns the Night Shift layout separately. Keep the current playable layout available through review of the Blender pass.
 
+## UI-02 · Interface review
+
+**23 December · Saved for review** — Can an operator choose an entry, pack the kit, recognize danger and explain the actual cut? Integration brought the two handoff commits onto `a349440` in `ui/heist-hud-v2`. UI owns the screens and art cache. Multiplayer owns the replicated health display and the two-process check. The scope is the Garage, Tutorial, Night Shift and settlement. Keep the loading barrier, gameplay authority and existing bank format intact. Anthony owns visual acceptance.
+
+The first Unreal preview `28f1eca` reached Night Shift from the Garage, extracted one operator with a $6,150 base share and returned to the Garage. The editor checks `5aefab6bb5f8` and `3ae96b3041a8` exercised station actions, loadout presets, planning, dispatch and profile retry. The compact run recorded 67 of 67 images and 3 of 3 fonts before release. After layout scaling and drag adjustments, the UE 5.9 editor build, dependency checks and Garage run `52496f44c173` passed. The test used both kit drop targets, rejected their gap and verified the balance. Integration inspected the final planning and loadout captures at 1280 × 800.
+
+**Next review** — QA should package the new branch, check fonts and art across travel, run the complete solo and crew suites and `Test-NightShift.ps1 -CrewVitals -FullHD`, then compare the two views in a human co-op run. The editor pair `8260c1a766a6` was stopped under memory pressure while the preview was open. The full rendering comparison remains open. The stock driver died in `d3cfa7da9ee4`, and the overlapping current run and later stock retry were stopped. Use an idle machine for both. Keep the UI in review until these checks and sign-off.
+
 ## VS-02 · Rendering pass and playable review
 
 **23 December · Deployment and verification** — Anthony approved the visual playtest and requested synchronized loading before the development push. Can the crew start together with a clear view and the entire clock? Base `e271df5` plus the approved working build. VS-02-A Multiplayer reviewed travel, VS-02-B QA reviewed timing. Integration owns code, presentation and tests. Use the existing Style B Garage and Compound PNGs read-only. Review the first delayed four-player start, then compare packaged routes and frame times. Require an equipped crew, responsive profile retry, no pre-start guard or timer activity, and a way past missing seats. Preserve the Garage ready vote, all nine ranges and existing saves.
